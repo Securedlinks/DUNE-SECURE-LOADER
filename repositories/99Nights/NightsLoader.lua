@@ -1,13 +1,13 @@
--- 99 LOader
+-- 99 Loader
 -- Made by RE:FACTOR Team
 -- Version 1.0
 
 print("RE:FACTOR: Loading 99 Nights...")
 
--- Load the main Universal Aimbot script
+-- Load the main script
 spawn(function()
     local success, error = pcall(function()
-        loadstring(game:HttpGet(https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/99Nights/mains99.lua.?key=U2VjdXJlQXV0aEtleQ"))()
+        loadstring(game:HttpGet("https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/99Nights/mains99.lua?key=U2VjdXJlQXV0aEtleQ"))()
     end)
     
     if success then
