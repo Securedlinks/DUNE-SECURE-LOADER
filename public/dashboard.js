@@ -341,7 +341,7 @@ function showFileInfo(repoName = currentFile?.repo, fileName = currentFile?.name
     
     const baseUrl = window.location.origin;
     const loadstringUrl = `${baseUrl}/loadstring/${repoName}/${fileName}`;
-    const rawUrl = `${baseUrl}/raw/${repoName}/${fileName}?key=coldbind_access_2024`;
+    const rawUrl = `${baseUrl}/raw/${repoName}/${fileName}?key=U2VjdXJlQXV0aEtleQ`;
     
     const infoHtml = `
         <div class="file-info-content">

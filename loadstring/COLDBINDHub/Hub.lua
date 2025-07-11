@@ -286,21 +286,21 @@ local growButton = createScriptButton(
     "Grow A Garden",
     "Auto farming script for Grow A Garden",
     UDim2.new(0, 0, 0, 0),
-    "https://coldbind-script-host.onrender.com/api/raw/GrowAGarden/Grow.lua?key=coldbind_access_2024"
+    "https://coldbind-script-host.onrender.com/api/raw/GrowAGarden/Grow.lua?key=U2VjdXJlQXV0aEtleQ"
 )
 
 local aimbotButton = createScriptButton(
     "Universal Aimbot",
     "Advanced aimbot with ESP and features",
     UDim2.new(0, 0, 0, 85),
-    "https://coldbind-script-host.onrender.com/api/raw/UniAimbot/UniAimbot.lua?key=coldbind_access_2024"
+    "https://coldbind-script-host.onrender.com/api/raw/UniAimbot/UniAimbot.lua?key=U2VjdXJlQXV0aEtleQ"
 )
 
 local digButton = createScriptButton(
     "Dig Script",
     "Auto strong hit for dig minigames",
     UDim2.new(0, 0, 0, 170),
-    "https://coldbind-script-host.onrender.com/api/raw/DigScript/Dig.lua?key=coldbind_access_2024"
+    "https://coldbind-script-host.onrender.com/api/raw/DigScript/Dig.lua?key=U2VjdXJlQXV0aEtleQ"
 )
 
 -- Status Label
