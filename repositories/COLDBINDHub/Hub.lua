@@ -95,9 +95,32 @@ local gameId = game.PlaceId
 local gameIds = {
     dig = 126244816328678,
     growAGarden = 126884695634066,
-    nights99 = 79546208627805, -- 99 Nights main
+    nights99 = 79546208627805, -- 99 Nights main (old)
+    nights99_new = 126509999114328, -- 99 Nights main (new)
     nightsTeleport = 7326934954 -- 99 Nights teleport
 }
+
+-- Debug: Print current game ID
+print("RE:FACTOR Hub: Current game ID: " .. tostring(gameId))
+print("RE:FACTOR Hub: Game name: " .. game.Name)
+
+-- Check if current game ID matches any supported games
+local isSupported = false
+for gameName, supportedId in pairs(gameIds) do
+    if gameId == supportedId then
+        print("RE:FACTOR Hub: Game detected as: " .. gameName)
+        isSupported = true
+        break
+    end
+end
+
+if not isSupported then
+    print("RE:FACTOR Hub: WARNING - Game ID " .. tostring(gameId) .. " is not in the supported list!")
+    print("RE:FACTOR Hub: Supported game IDs:")
+    for gameName, supportedId in pairs(gameIds) do
+        print("  " .. gameName .. ": " .. tostring(supportedId))
+    end
+end
 
 -- Function to validate key with server
 local function validateKeyWithServer(inputKey)
@@ -125,7 +148,7 @@ local function executeScript(validatedKey)
     elseif gameId == gameIds.growAGarden then
         scriptUrl = "https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/GrowAGarden/GrowLoader.lua?key=" .. serverKey
         scriptName = "Grow A Garden"
-    elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport then
+    elseif gameId == gameIds.nights99 or gameId == gameIds.nights99_new or gameId == gameIds.nightsTeleport then
         scriptUrl = "https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/99Nights/NightsLoader.lua?key=" .. serverKey
         scriptName = "99 Nights"
     else
@@ -188,7 +211,7 @@ local function main()
             createNotification("✅ Key Valid", "Loading Dig Script...", false)
         elseif gameId == gameIds.growAGarden then
             createNotification("✅ Key Valid", "Loading Grow A Garden...", false)
-        elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport then
+        elseif gameId == gameIds.nights99 or gameId == gameIds.nights99_new or gameId == gameIds.nightsTeleport then
             createNotification("✅ Key Valid", "Loading 99 Nights...", false)
         else
             -- This will be handled in executeScript function
