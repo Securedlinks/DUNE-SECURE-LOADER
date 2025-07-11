@@ -62,7 +62,6 @@ Tabs = { -- Made global for CRAFTERTAB
 	Auto = Window:AddTab("Auto", "zap"),
 	Store = Window:AddTab("Store", "shopping-cart"),
 	Essential = Window:AddTab("Essential", "star"),
-	Event = Window:AddTab("Event", "calendar"),
 	["UI Settings"] = Window:AddTab("UI Settings", "settings"),
 }
 
@@ -75,7 +74,6 @@ local seedShopOpen = false
 local cosmeticShopOpen = false
 local gearShopOpen = false
 local merchantStoreOpen = false
-local summerStoreOpen = false
 local daileyQuestsOpen = false
 
 -- Add GuiController reference
@@ -222,36 +220,6 @@ StoresGroupBox:AddToggle("MerchantStoreToggle", {
     end,
 })
 
--- Summer Store Toggle
-StoresGroupBox:AddToggle("SummerStoreToggle", {
-    Text = "Open Summer Store",
-    Tooltip = "Toggle the summer harvest store window",
-    Default = false,
-
-    Callback = function(Value)
-        print("[cb] Summer Store toggle:", Value)
-        summerStoreOpen = Value
-
-        if Value then
-            -- Open summer store
-            if LocalPlayer.PlayerGui:FindFirstChild("EventShop_UI") then
-                GuiController:Open(LocalPlayer.PlayerGui.EventShop_UI)
-                print("Opened EventShop_UI!")
-                Library:Notify("🏪 Summer Shop opened!", 2)
-            else
-                print("EventShop_UI not found!")
-                Library:Notify("❌ Summer Store not available!", 3)
-            end
-        else
-            -- Close summer store
-            if LocalPlayer.PlayerGui:FindFirstChild("EventShop_UI") then
-                GuiController:Close(LocalPlayer.PlayerGui.EventShop_UI)
-                print("Closed EventShop_UI!")
-                Library:Notify("🏪 Summer Shop closed!", 2)
-            end
-        end
-    end,
-})
 
 -- Daily Quests Toggle
 StoresGroupBox:AddToggle("DaileyQuestsToggle", {
@@ -303,7 +271,7 @@ local SeedStoreGroupBox = Tabs.Store:AddLeftGroupbox("Seed Store")
 -- Add seed store functionality
 SeedStoreGroupBox:AddDropdown("StoreItems", {
     Values = {
-        -- ONLY seeds that are actually available in the shop (DisplayInShop = true)
+        -- ALL seeds available in the shop (DisplayInShop = true) - Complete 2025 Update
         "Apple",
         "Avocado",
         "Bamboo",
@@ -311,6 +279,7 @@ SeedStoreGroupBox:AddDropdown("StoreItems", {
         "Beanstalk",
         "Bell Pepper",
         "Blueberry",
+        "Burning Bud",
         "Cacao",
         "Cactus",
         "Carrot",
@@ -330,8 +299,10 @@ SeedStoreGroupBox:AddDropdown("StoreItems", {
         "Orange Tulip",
         "Pepper",
         "Pineapple",
+        "Pitcher Plant",
         "Prickly Pear",
         "Pumpkin",
+        "Rafflesia",
         "Strawberry",
         "Sugar Apple",
         "Tomato",
@@ -341,7 +312,7 @@ SeedStoreGroupBox:AddDropdown("StoreItems", {
     Multi = true, -- Allows multiple selections
 
     Text = "Select Items to Purchase",
-    Tooltip = "Choose multiple items from the store",
+    Tooltip = "Choose multiple items from the store - Updated with ALL 34 shop seeds!",
 
     Callback = function(Value)
         print("[cb] Store items selection changed:")
@@ -626,16 +597,14 @@ end)
 -- EGGS GROUPBOX - Auto Buy Pet Eggs System (From Pet Tab)
 -- ================================================================
 
--- Eggs GroupBox  
+-- Eggs GroupBox
 local EggsGroupBox = Tabs.Store:AddRightGroupbox("Eggs")
 
--- List of available pet eggs (exactly from GrowAGardenSloppyCoding)
+-- List of available pet eggs (from PetEggData - only eggs available at buy egg store)
 local PetEggTypes = {
 	"Common Egg",
-	"Uncommon Egg",
-	"Rare Egg",
-	"Legendary Egg",
 	"Mythical Egg",
+	"Bee Egg",
 	"Bug Egg",
 	"Common Summer Egg",
 	"Rare Summer Egg",
@@ -885,277 +854,153 @@ function buyPetEgg(eggName)
 	return boughtAny
 end
 
+
+
 -- ================================================================
--- JULY 4TH SPECIAL EVENT (Auto-removes on July 5th)
+-- HONEY MERCHANT GROUPBOX
 -- ================================================================
 
--- Check if July 4th event should be active (before July 5th)
-local function isJuly4thEventActive()
-    -- Use game's server time to match the game's internal timing
-    local serverTime = workspace:GetServerTimeNow()
-    local currentDate = os.date("*t", serverTime)
-    -- Event is active until July 5th 2:00 PM (server time) - 14 hour extension
-    if currentDate.month == 7 and currentDate.day == 5 then
-        -- On July 5th, check if it's before 2 PM (14:00)
-        return currentDate.hour < 14
-    elseif currentDate.month == 7 and currentDate.day > 5 then
-        -- After July 5th, event is over
-        return false
-    elseif currentDate.month > 7 then
-        -- After July, event is over
-        return false
-    else
-        -- Before July 5th, event is still active
-        return true
+-- Honey Merchant GroupBox
+local HoneyMerchantGroupBox = Tabs.Store:AddLeftGroupbox("Honey Merchant")
+
+-- Honey Merchant items list
+local honeyMerchantItems = {
+    "Flower Seed Pack",
+    "Honey Sprinkler",
+    "Bee Egg",
+    "Bee Crate",
+    "Honey Crafters Crate"
+}
+
+-- Initialize honey merchant variables
+local honeyMerchantSelectedItems = {}
+local honeyMerchantAutoBuyEnabled = false
+local honeyMerchantAutoBuyConnection = nil
+
+-- Get the honey merchant buy remote
+local BuyTravelingMerchantShopStock = Services.ReplicatedStorage:WaitForChild("GameEvents"):WaitForChild("BuyTravelingMerchantShopStock")
+
+-- Add honey merchant functionality
+HoneyMerchantGroupBox:AddLabel("🍯 Honey Merchant Auto Buy System")
+HoneyMerchantGroupBox:AddDivider()
+
+-- Dropdown for honey merchant item selection
+HoneyMerchantGroupBox:AddDropdown("HoneyMerchantItemSelection", {
+    Values = honeyMerchantItems,
+    Default = 1,
+    Multi = true, -- Allow multiple selections
+    Text = "Select Honey Merchant Items",
+    Tooltip = "Choose which honey merchant items to auto buy",
+    Callback = function(Value)
+        print("[cb] Selected honey merchant items for auto buy changed:")
+        honeyMerchantSelectedItems = Value
+        for item, selected in next, Options.HoneyMerchantItemSelection.Value do
+            print(item, selected)
+        end
+    end
+})
+
+-- Function to buy honey merchant items using the provided remote
+local function buyHoneyMerchantItems()
+    if not honeyMerchantSelectedItems or not next(honeyMerchantSelectedItems) then
+        print("❌ No honey merchant items selected for purchase")
+        return
+    end
+
+    for itemName, isSelected in pairs(honeyMerchantSelectedItems) do
+        if isSelected and honeyMerchantAutoBuyEnabled then
+            local success, err = pcall(function()
+                BuyTravelingMerchantShopStock:FireServer(itemName)
+            end)
+
+            if success then
+                print("✅ Successfully bought:", itemName)
+            else
+                print("❌ Failed to buy:", itemName, "Error:", err)
+            end
+
+            task.wait(0.1) -- Small delay between purchases
+        end
     end
 end
 
--- Only add July 4th features if event is still active
-if isJuly4thEventActive() then
-    local July4thGroupBox = Tabs.Store:AddLeftGroupbox("🇺🇸 July 4th Event")
-    
-    -- July 4th items available
-    local July4thItems = {
-        "Liberty Lily",
-        "Firework Flower", 
-        "Firework",
-        "Bald Eagle",
-        "July 4th Crate"
-    }
-    
-    -- Variables for July 4th auto-buy
-    local July4thAutoBuyEnabled = false
-    local SelectedJuly4thItems = {}
-    
-    -- Dropdown for July 4th item selection
-    July4thGroupBox:AddDropdown("July4thItems", {
-        Values = July4thItems,
-        Default = 1,
-        Multi = true,
-        Text = "Select July 4th Items",
-        Tooltip = "Choose which July 4th items to auto purchase from the traveling merchant",
-        Callback = function(Value)
-            SelectedJuly4thItems = Value
-            print("[cb] July 4th items selection changed:")
-            for item, selected in pairs(SelectedJuly4thItems) do
-                print("  " .. item .. ":", selected)
+-- Auto Buy Honey Merchant Items Toggle
+HoneyMerchantGroupBox:AddToggle("AutoBuyHoneyMerchant", {
+    Text = "Auto Buy Honey Merchant Items",
+    Default = false,
+    Tooltip = "Automatically buy selected honey merchant items continuously until disabled",
+    Callback = function(Value)
+        honeyMerchantAutoBuyEnabled = Value
+        if Value then
+            -- Check if items are selected
+            if not honeyMerchantSelectedItems or not next(honeyMerchantSelectedItems) then
+                Library:Notify("⚠️ Please select honey merchant items first!", 3)
+                Toggles.AutoBuyHoneyMerchant:SetValue(false)
+                return
             end
-        end,
-    })
-    
-    -- Auto-buy toggle for July 4th items
-    July4thGroupBox:AddToggle("AutoBuyJuly4th", {
-        Text = "🎆 Auto Buy Selected Items",
-        Tooltip = "Automatically purchase selected July 4th items when available",
-        Default = false,
-        Callback = function(Value)
-            July4thAutoBuyEnabled = Value
-            print("[cb] July 4th Auto Buy toggled:", Value)
-            
-            if Value then
-                Library:Notify("🎆 July 4th Auto Buy enabled!", 3)
-                -- Start auto buying loop
-                task.spawn(function()
-                    while July4thAutoBuyEnabled and Toggles.AutoBuyJuly4th and Toggles.AutoBuyJuly4th.Value do
-                        -- Check if any items are selected
-                        local hasSelectedItems = false
-                        for itemName, selected in pairs(SelectedJuly4thItems) do
-                            if selected then
-                                hasSelectedItems = true
-                                break
-                            end
-                        end
-                        
-                        if hasSelectedItems then
-                            -- Try to buy all selected July 4th items
-                            for itemName, selected in pairs(SelectedJuly4thItems) do
-                                if selected and July4thAutoBuyEnabled then
-                                    local success, err = pcall(function()
-                                        local BuyTravelingMerchantShopStock = Services.ReplicatedStorage.GameEvents:FindFirstChild("BuyTravelingMerchantShopStock")
-                                        if BuyTravelingMerchantShopStock then
-                                            BuyTravelingMerchantShopStock:FireServer(itemName)
-                                            print("🎆 Auto purchased July 4th item:", itemName)
-                                        else
-                                            print("❌ BuyTravelingMerchantShopStock remote not found!")
-                                        end
-                                    end)
-                                    
-                                    if not success then
-                                        print("❌ Failed to buy July 4th item", itemName, ":", err)
-                                    end
-                                    
-                                    task.wait(0.05) -- Faster delay between purchases
-                                end
-                            end
-                        end
-                        
-                        task.wait(0.2) -- Faster cycle time
-                    end
-                end)
-            else
-                Library:Notify("🎆 July 4th Auto Buy disabled!", 3)
+
+            local selectedCount = 0
+            for _, selected in pairs(honeyMerchantSelectedItems) do
+                if selected then selectedCount = selectedCount + 1 end
             end
-        end,
-    })
-    
-    -- Function to calculate time remaining until July 5th
-    local function getTimeUntilEventEnd()
-        -- Use game's server time instead of local machine time
-        local currentTime = workspace:GetServerTimeNow()
-        local currentDate = os.date("*t", currentTime)
-        
-        -- Create July 5th date (2 PM July 5th) - use server time (extended 14 hours total)
-        local eventEndDate = {
-            year = currentDate.year,
-            month = 7,
-            day = 5,
-            hour = 14,
-            min = 0,
-            sec = 0
-        }
-        
-        -- If we're already past July 5th 2 PM this year, calculate for next year
-        if currentDate.month > 7 or 
-           (currentDate.month == 7 and currentDate.day > 5) or
-           (currentDate.month == 7 and currentDate.day == 5 and currentDate.hour >= 14) then
-            eventEndDate.year = eventEndDate.year + 1
-        end
-        
-        local eventEndTime = os.time(eventEndDate)
-        local timeRemaining = eventEndTime - currentTime
-        
-        -- If time remaining is 0 or negative, event has ended
-        if timeRemaining <= 0 then
-            return "Event Ended"
-        end
-        
-        local days = math.floor(timeRemaining / 86400)
-        local hours = math.floor((timeRemaining % 86400) / 3600)
-        local minutes = math.floor((timeRemaining % 3600) / 60)
-        local seconds = timeRemaining % 60
-        
-        -- Format the countdown display
-        if days > 0 then
-            return string.format("%dd %02dh %02dm %02ds", days, hours, minutes, seconds)
-        elseif hours > 0 then
-            return string.format("%02dh %02dm %02ds", hours, minutes, seconds)
-        elseif minutes > 0 then
-            return string.format("%02dm %02ds", minutes, seconds)
-        else
-            return string.format("%02ds", seconds)
-        end
-    end
-    
-    -- Add countdown timer label
-    local initialTimeText = getTimeUntilEventEnd()
-    print("🕒 July 4th Event Timer initialized - Time remaining:", initialTimeText)
-    local CountdownLabel = July4thGroupBox:AddLabel("🕒 Event ends: " .. initialTimeText)
-    
-    -- Update countdown timer every second
-    task.spawn(function()
-        while isJuly4thEventActive() do
-            local timeText = getTimeUntilEventEnd()
-            if CountdownLabel and CountdownLabel.SetText then
-                CountdownLabel:SetText("🕒 Event ends: " .. timeText)
-            end
-            
-            -- Check if event has ended
-            if timeText == "Event Ended" then
-                print("🎆 July 4th Event has ended - initiating cleanup...")
-                break
-            end
-            
-            task.wait(1) -- Update every second
-        end
-        
-        -- COMPLETE EVENT CLEANUP WHEN JULY 5TH ARRIVES
-        print("🎆 July 4th Event cleanup starting...")
-        
-        -- Auto-disable the toggle when event ends
-        if Toggles.AutoBuyJuly4th then
-            Toggles.AutoBuyJuly4th:SetValue(false)
-            print("✅ Disabled July 4th auto-buy toggle")
-        end
-        
-        -- Hide the entire groupbox when event ends
-        if July4thGroupBox then
-            if July4thGroupBox.Container then
-                July4thGroupBox.Container.Visible = false
-                print("✅ Hidden July 4th GroupBox container")
-            end
-            
-            -- Also try to completely remove from parent if possible
-            pcall(function()
-                if July4thGroupBox.Container and July4thGroupBox.Container.Parent then
-                    July4thGroupBox.Container:Destroy()
-                    print("✅ Destroyed July 4th GroupBox")
+
+            Library:Notify("🍯 Auto Buy Honey Merchant enabled! Will buy " .. selectedCount .. " selected items continuously.", 3)
+
+            -- Start auto buy loop
+            task.spawn(function()
+                while honeyMerchantAutoBuyEnabled do
+                    buyHoneyMerchantItems()
+                    task.wait(0.5) -- Fixed 0.5s interval for honey merchant
                 end
             end)
-        end
-        
-        -- Clear July 4th variables
-        July4thAutoBuyEnabled = false
-        SelectedJuly4thItems = {}
-        print("✅ Cleared July 4th variables")
-        
-        -- Final notification
-        Library:Notify("🎆 July 4th Event has ended! All July 4th features automatically removed until next year.", 8)
-        print("🎆 July 4th Event cleanup completed successfully!")
-    end)
-    
-    -- Manual buy button
-    July4thGroupBox:AddButton("🎆 Buy Selected Items Now", function()
-        local itemsBought = 0
-        for itemName, selected in pairs(SelectedJuly4thItems) do
-            if selected then
-                local success, err = pcall(function()
-                    local BuyTravelingMerchantShopStock = Services.ReplicatedStorage.GameEvents:FindFirstChild("BuyTravelingMerchantShopStock")
-                    if BuyTravelingMerchantShopStock then
-                        BuyTravelingMerchantShopStock:FireServer(itemName)
-                        print("🎆 Manually purchased July 4th item:", itemName)
-                        itemsBought = itemsBought + 1
-                    else
-                        print("❌ BuyTravelingMerchantShopStock remote not found!")
-                    end
-                end)
-                
-                if not success then
-                    print("❌ Failed to buy July 4th item", itemName, ":", err)
-                end
-                
-                task.wait(0.2) -- Small delay between purchases
-            end
-        end
-        
-        if itemsBought > 0 then
-            Library:Notify("🎆 Purchased " .. itemsBought .. " July 4th items!", 3)
         else
-            Library:Notify("⚠️ No July 4th items selected or purchase failed!", 3)
+            Library:Notify("🍯 Auto Buy Honey Merchant disabled!", 3)
         end
-    end)
-    
-    July4thGroupBox:AddDivider()
-    July4thGroupBox:AddLabel("🎆 Happy Independence Day! 🇺🇸")
-    July4thGroupBox:AddLabel("🕒 This feature automatically removes on July 5th")
-    
-    local currentTimeText = getTimeUntilEventEnd()
-    print("🎆 July 4th Event features loaded successfully!")
-    print("🕒 Current countdown: " .. currentTimeText)
-    print("📅 Event will automatically end and remove itself on July 5th at midnight")
-else
-    print("🎆 July 4th Event has ended - features not loaded")
-    print("📅 July 4th Event is only active until July 5th at midnight")
-end
+    end
+})
+
+-- Manual buy button
+HoneyMerchantGroupBox:AddButton("🍯 Buy Selected Items Now", function()
+    if not honeyMerchantSelectedItems or not next(honeyMerchantSelectedItems) then
+        Library:Notify("⚠️ Please select honey merchant items first!", 3)
+        return
+    end
+    buyHoneyMerchantItems()
+end)
+
+-- Select All Honey Merchant Items button
+HoneyMerchantGroupBox:AddButton("Select All Honey Merchant Items", function()
+    -- Select all items in the dropdown
+    local allSelected = {}
+    for _, item in pairs(honeyMerchantItems) do
+        allSelected[item] = true
+    end
+
+    if Options.HoneyMerchantItemSelection then
+        Options.HoneyMerchantItemSelection:SetValue(allSelected)
+    end
+
+    Library:Notify("✅ Selected all honey merchant items", 2)
+end)
+
+-- Clear All Selections button
+HoneyMerchantGroupBox:AddButton("Clear All Selections", function()
+    if Options.HoneyMerchantItemSelection then
+        Options.HoneyMerchantItemSelection:SetValue({})
+    end
+
+    Library:Notify("🗑️ Cleared all honey merchant item selections", 2)
+end)
 
 -- ================================================================
 -- STORE TAB TABBOX SYSTEM (Summer Store & Additional Store)
 -- ================================================================
 
--- Right Tabbox for Store Features  
+-- Right Tabbox for Store Features
 local RightStoreTabBox = Tabs.Store:AddRightTabbox("Store Tabs")
 
--- Tab 1: Summer Store
-local SummerStoreTab = RightStoreTabBox:AddTab("Summer Store")
+-- Tab 1: Summer Merchant
+local SummerMerchantTab = RightStoreTabBox:AddTab("Summer Merchant")
 
 -- Tab 2: Merchant Store
 local MerchantStoreTab = RightStoreTabBox:AddTab("Merchant")
@@ -1164,12 +1009,12 @@ local MerchantStoreTab = RightStoreTabBox:AddTab("Merchant")
 local merchantItems = {
     -- Sky Merchant items
     "Night Staff",
-    "Star Caller", 
+    "Star Caller",
     "Mutation Spray Cloudtouched",
     -- Gnome Merchant items
     "Common Gnome Crate",
     "Farmers Gnome Crate",
-    "Classic Gnome Crate", 
+    "Classic Gnome Crate",
     "Iconic Gnome Crate"
 }
 
@@ -1207,19 +1052,19 @@ local function buyMerchantItems()
         print("❌ No merchant items selected for purchase")
         return
     end
-    
+
     for itemName, isSelected in pairs(merchantSelectedItems) do
         if isSelected and merchantAutoBuyEnabled then
             local success, err = pcall(function()
                 BuyTravelingMerchantShopStock:FireServer(itemName)
             end)
-            
+
             if success then
                 print("✅ Successfully bought:", itemName)
             else
                 print("❌ Failed to buy:", itemName, "Error:", err)
             end
-            
+
             task.wait(0.1) -- Small delay between purchases
         end
     end
@@ -1274,11 +1119,11 @@ MerchantStoreTab:AddButton("Select All Merchant Items", function()
     for _, item in pairs(merchantItems) do
         allSelected[item] = true
     end
-    
+
     if Options.MerchantItemSelection then
         Options.MerchantItemSelection:SetValue(allSelected)
     end
-    
+
     Library:Notify("✅ Selected all merchant store items", 2)
 end)
 
@@ -1287,64 +1132,67 @@ MerchantStoreTab:AddButton("Clear All Selections", function()
     if Options.MerchantItemSelection then
         Options.MerchantItemSelection:SetValue({})
     end
-    
+
     Library:Notify("🗑️ Cleared all merchant item selections", 2)
 end)
 
 -- ================================================================
--- SUMMER STORE SYSTEM
+-- SUMMER MERCHANT SYSTEM
 -- ================================================================
 
--- Global variables for Summer Store
-local AutoBuySummerEnabled = false
-local SelectedSummerItems = {}
+-- Global variables for Summer Merchant
+local AutoBuySummerMerchantEnabled = false
+local SelectedSummerMerchantItems = {}
 
--- All Summer Store items based on the provided remote examples
-local AllSummerItems = {
-    "Delphinium",
-    "Lily of the Valley", 
-    "Traveler's Fruit",
-    "Mutation Spray Burnt",
-    "Oasis Crate",
-    "Oasis Egg",
-    "Hamster",
-    "Summer Seed Pack"
+-- All Summer Merchant items (from SummerMerchantShopData)
+local AllSummerMerchantItems = {
+    "Cauliflower",
+    "Rafflesia",
+    "Green Apple",
+    "Avocado",
+    "Banana",
+    "Pineapple",
+    "Kiwi",
+    "Bell Pepper",
+    "Prickly Pear",
+    "Loquat",
+    "Feijoa",
+    "Pitcher Plant"
 }
 
--- Add elements directly to Summer Store Tab (no groupbox needed in tabbox tabs)
-SummerStoreTab:AddLabel("🛒 Summer Store Auto Buy System")
-SummerStoreTab:AddDivider()
+-- Add elements directly to Summer Merchant Tab (no groupbox needed in tabbox tabs)
+SummerMerchantTab:AddLabel("🏪 Summer Merchant Auto Buy System")
+SummerMerchantTab:AddDivider()
 
--- Dropdown for summer item selection
-SummerStoreTab:AddDropdown("SummerItemSelection", {
-    Values = AllSummerItems,
+-- Dropdown for summer merchant item selection
+SummerMerchantTab:AddDropdown("SummerMerchantItemSelection", {
+    Values = AllSummerMerchantItems,
     Default = 1,
     Multi = true, -- Allow multiple selections
-    Text = "Select Summer Items",
-    Tooltip = "Choose which summer store items to auto buy",
+    Text = "Select Summer Merchant Items",
+    Tooltip = "Choose which summer merchant items to auto buy",
     Callback = function(Value)
-        print("[cb] Selected summer items for auto buy changed:")
-        SelectedSummerItems = Value
-        for item, selected in next, Options.SummerItemSelection.Value do
+        print("[cb] Selected summer merchant items for auto buy changed:")
+        SelectedSummerMerchantItems = Value
+        for item, selected in next, Options.SummerMerchantItemSelection.Value do
             print(item, selected)
         end
     end
 })
 
--- Function to buy summer items using the provided remote
-local function buySummerItems()
-    if not SelectedSummerItems or not next(SelectedSummerItems) then
-        print("❌ No summer items selected for purchase")
+-- Function to buy summer merchant items using the provided remote
+local function buySummerMerchantItems()
+    if not SelectedSummerMerchantItems or not next(SelectedSummerMerchantItems) then
+        print("❌ No summer merchant items selected for purchase")
         return
     end
 
-    local BuyEventShopStock = game:GetService("ReplicatedStorage"):WaitForChild("GameEvents"):WaitForChild("BuyEventShopStock")
+    local BuyTravelingMerchantShopStock = game:GetService("ReplicatedStorage"):WaitForChild("GameEvents"):WaitForChild("BuyTravelingMerchantShopStock")
     
-    for itemName, isSelected in pairs(SelectedSummerItems) do
-        if isSelected and AutoBuySummerEnabled then
+    for itemName, isSelected in pairs(SelectedSummerMerchantItems) do
+        if isSelected and AutoBuySummerMerchantEnabled then
             local success, err = pcall(function()
-                local args = {itemName}
-                BuyEventShopStock:FireServer(unpack(args))
+                BuyTravelingMerchantShopStock:FireServer(itemName)
             end)
             
             if success then
@@ -1358,53 +1206,53 @@ local function buySummerItems()
     end
 end
 
--- Auto Buy Summer Items Toggle
-SummerStoreTab:AddToggle("AutoBuySummer", {
-    Text = "Auto Buy Summer Items",
+-- Auto Buy Summer Merchant Items Toggle
+SummerMerchantTab:AddToggle("AutoBuySummerMerchant", {
+    Text = "Auto Buy Summer Merchant Items",
     Default = false,
-    Tooltip = "Automatically buy selected summer store items continuously until disabled",
+    Tooltip = "Automatically buy selected summer merchant items continuously until disabled",
     Callback = function(Value)
-        AutoBuySummerEnabled = Value
+        AutoBuySummerMerchantEnabled = Value
         if Value then
             -- Check if items are selected
-            if not SelectedSummerItems or not next(SelectedSummerItems) then
-                Library:Notify("⚠️ Please select summer items first!", 3)
-                Toggles.AutoBuySummer:SetValue(false)
+            if not SelectedSummerMerchantItems or not next(SelectedSummerMerchantItems) then
+                Library:Notify("⚠️ Please select summer merchant items first!", 3)
+                Toggles.AutoBuySummerMerchant:SetValue(false)
                 return
             end
 
             local selectedCount = 0
-            for _, selected in pairs(SelectedSummerItems) do
+            for _, selected in pairs(SelectedSummerMerchantItems) do
                 if selected then selectedCount = selectedCount + 1 end
             end
 
-            Library:Notify("🛒 Auto Buy Summer enabled! Will buy " .. selectedCount .. " selected items continuously.", 3)
+            Library:Notify("🏪 Auto Buy Summer Merchant enabled! Will buy " .. selectedCount .. " selected items continuously.", 3)
 
             -- Start auto buy loop
             task.spawn(function()
-                while AutoBuySummerEnabled do
-                    buySummerItems()
-                    local interval = Options.SummerBuyInterval and Options.SummerBuyInterval.Value or 2
+                while AutoBuySummerMerchantEnabled do
+                    buySummerMerchantItems()
+                    local interval = Options.SummerMerchantBuyInterval and Options.SummerMerchantBuyInterval.Value or 2
                     task.wait(interval) -- Use the slider value for interval
                 end
             end)
         else
-            Library:Notify("🛒 Auto Buy Summer disabled!", 3)
+            Library:Notify("🏪 Auto Buy Summer Merchant disabled!", 3)
         end
     end
 })
 
 -- Manual buy button
-SummerStoreTab:AddButton("🛒 Buy Selected Items Now", function()
-    if not SelectedSummerItems or not next(SelectedSummerItems) then
-        Library:Notify("⚠️ Please select summer items first!", 3)
+SummerMerchantTab:AddButton("🏪 Buy Selected Items Now", function()
+    if not SelectedSummerMerchantItems or not next(SelectedSummerMerchantItems) then
+        Library:Notify("⚠️ Please select summer merchant items first!", 3)
         return
     end
-    buySummerItems()
+    buySummerMerchantItems()
 end)
 
 -- Purchase interval slider
-SummerStoreTab:AddSlider("SummerBuyInterval", {
+SummerMerchantTab:AddSlider("SummerMerchantBuyInterval", {
     Text = "Buy Interval (seconds)",
     Default = 2,
     Min = 1,
@@ -1413,650 +1261,39 @@ SummerStoreTab:AddSlider("SummerBuyInterval", {
     Compact = false,
     Tooltip = "How often to attempt purchasing selected items (1-10 seconds)",
     Callback = function(Value)
-        print("[cb] Summer buy interval changed to", Value, "seconds")
+        print("[cb] Summer merchant buy interval changed to", Value, "seconds")
     end
 })
 
--- Select All Summer Items button
-SummerStoreTab:AddButton("Select All Summer Items", function()
+-- Select All Summer Merchant Items button
+SummerMerchantTab:AddButton("Select All Summer Merchant Items", function()
     -- Select all items in the dropdown
     local allSelected = {}
-    for _, item in pairs(AllSummerItems) do
+    for _, item in pairs(AllSummerMerchantItems) do
         allSelected[item] = true
     end
     
-    if Options.SummerItemSelection then
-        Options.SummerItemSelection:SetValue(allSelected)
+    if Options.SummerMerchantItemSelection then
+        Options.SummerMerchantItemSelection:SetValue(allSelected)
     end
     
-    Library:Notify("✅ Selected all summer store items", 2)
+    Library:Notify("✅ Selected all summer merchant items", 2)
 end)
 
 -- Clear All Selections button
-SummerStoreTab:AddButton("Clear All Selections", function()
-    if Options.SummerItemSelection then
-        Options.SummerItemSelection:SetValue({})
+SummerMerchantTab:AddButton("Clear All Selections", function()
+    if Options.SummerMerchantItemSelection then
+        Options.SummerMerchantItemSelection:SetValue({})
     end
     
-    Library:Notify("🗑️ Cleared all summer item selections", 2)
+    Library:Notify("🗑️ Cleared all summer merchant item selections", 2)
 end)
 
 -- ================================================================
--- EVENT TAB STRUCTURE - Collect Summer Plants System
+-- EVENT TAB (Empty - Features Removed)
 -- ================================================================
 
--- Collect Summer Plants GroupBox
-local CollectSummerPlantsGroupBox = Tabs.Event:AddLeftGroupbox("Collect Summer Plants")
-
--- Global variables for Summer Plant Collection
-local AutoCollectSummerPlantsEnabled = false
-local SelectedSummerPlantsToCollect = {}
-
--- All Summer Plants (based on PlantTraitsData.Summer from the game)
-local AllSummerPlants = {
-    "Aloe Vera", "Avocado", "Banana", "Bell Pepper", "Blueberry", "Burning Bud",
-    "Cantaloupe", "Carrot", "Cauliflower", "Delphinium", "Elephant Ears", "Feijoa",
-    "Green Apple", "Guanabana", "Kiwi", "Lily of the Valley", "Loquat", "Parasol Flower",
-    "Peace Lily", "Pear", "Pineapple", "Pitcher Plant", "Prickly Pear", "Rafflesia",
-    "Rosy Delight", "Strawberry", "Sugar Apple", "Tomato", "Traveler's Fruit",
-    "Watermelon", "White Mullberry", "Wild Carrot"
-}
-
--- Function to get player's farm (same as Auto Farm tab)
-local function getMyFarmForSummer()
-    for _, farm in workspace.Farm:GetChildren() do
-        local important = farm:FindFirstChild("Important")
-        if important then
-            local data = important:FindFirstChild("Data")
-            if data and data.Owner.Value == LocalPlayer.Name then
-                return farm
-            end
-        end
-    end
-    return nil
-end
-
--- Function to harvest/collect a plant
-local function harvestSummerPlant(plant)
-    local success, result = pcall(function()
-        -- Find the ProximityPrompt for harvesting
-        local prompt = plant:FindFirstChild("ProximityPrompt", true)
-        if not prompt then
-            print("❌ No ProximityPrompt found for:", plant.Name)
-            return false
-        end
-
-        if not prompt.Enabled then
-            print("⏳ Plant not ready for harvest:", plant.Name)
-            return false
-        end
-
-        -- Teleport to the plant
-        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-            local plantPosition = plant.PrimaryPart and plant.PrimaryPart.Position or plant:GetModelCFrame().Position
-            LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(plantPosition + Vector3.new(0, 5, 0))
-            task.wait(0.5) -- Wait for teleport
-        end
-
-        -- Trigger the harvest
-        if prompt and prompt.Enabled then
-            print("🌱 Harvesting:", plant.Name)
-            fireproximityprompt(prompt)
-            task.wait(0.5)
-            return true
-        end
-
-        return false
-    end)
-
-    if success then
-        return result
-    else
-        print("❌ Error harvesting plant:", result)
-        return false
-    end
-end
-
--- Function to find and collect summer plants
-local function collectSummerPlants()
-    if not AutoCollectSummerPlantsEnabled then
-        return
-    end
-
-    -- Get player's farm
-    local myFarm = getMyFarmForSummer()
-    if not myFarm then
-        print("❌ No farm found")
-        Library:Notify("❌ Could not find your farm!", 3)
-        return
-    end
-
-    local important = myFarm:FindFirstChild("Important")
-    local plantsPhysical = important and important:FindFirstChild("Plants_Physical")
-    if not plantsPhysical then
-        print("❌ No plants found in farm")
-        Library:Notify("❌ No plants found in your farm!", 3)
-        return
-    end
-
-    print("🌞 Searching for summer plants to collect...")
-
-    local originalPosition = nil
-    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-        originalPosition = LocalPlayer.Character.HumanoidRootPart.CFrame
-    end
-
-    local collectedCount = 0
-    local totalSummerPlants = 0
-
-    -- Process each plant in the farm
-    for _, plant in pairs(plantsPhysical:GetChildren()) do
-        if not AutoCollectSummerPlantsEnabled then break end
-
-        -- Check if this is a summer plant we want to collect
-        local isSummerPlant = false
-        local plantName = plant.Name
-
-        for _, summerPlantName in pairs(AllSummerPlants) do
-            if string.find(plantName, summerPlantName) then
-                isSummerPlant = true
-                break
-            end
-        end
-
-        if isSummerPlant then
-            -- Check if player has selected this plant type or if no specific selection
-            local shouldCollect = false
-            
-            if not next(SelectedSummerPlantsToCollect) then
-                -- No specific selection, collect all summer plants
-                shouldCollect = true
-            else
-                -- Check if this plant type is selected
-                for selectedPlant, selected in pairs(SelectedSummerPlantsToCollect) do
-                    if selected and string.find(plantName, selectedPlant) then
-                        shouldCollect = true
-                        break
-                    end
-                end
-            end
-
-            if shouldCollect then
-                totalSummerPlants = totalSummerPlants + 1
-                print("🌞 Found summer plant:", plantName)
-
-                -- Look for fruits/collectibles in this plant
-                local fruitsFolder = plant:FindFirstChild("Fruits")
-                if fruitsFolder then
-                    for _, fruit in pairs(fruitsFolder:GetChildren()) do
-                        if not AutoCollectSummerPlantsEnabled then break end
-
-                        local success = harvestSummerPlant(fruit)
-                        if success then
-                            collectedCount = collectedCount + 1
-                            Library:Notify("✅ Collected " .. fruit.Name, 1)
-                        end
-                        task.wait(0.3) -- Delay between collections
-                    end
-                else
-                    -- Try to harvest the plant itself if no fruits folder
-                    local success = harvestSummerPlant(plant)
-                    if success then
-                        collectedCount = collectedCount + 1
-                        Library:Notify("✅ Collected " .. plant.Name, 1)
-                    end
-                    task.wait(0.3)
-                end
-            end
-        end
-
-        task.wait(0.1) -- Small delay between plants
-    end
-
-    -- Return to original position
-    if originalPosition and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-        LocalPlayer.Character.HumanoidRootPart.CFrame = originalPosition
-    end
-
-    if collectedCount > 0 then
-        Library:Notify("🌞 Collected " .. collectedCount .. " summer plants/fruits and returned!", 3)
-    else
-        if totalSummerPlants > 0 then
-            Library:Notify("🌞 Found " .. totalSummerPlants .. " summer plants but none were ready to harvest", 3)
-        else
-            Library:Notify("❌ No summer plants found in your farm!", 3)
-        end
-    end
-end
-
--- Summer Plants Selection Dropdown
-CollectSummerPlantsGroupBox:AddDropdown("SummerPlantsToCollect", {
-    Values = AllSummerPlants,
-    Default = 1,
-    Multi = true, -- Allow multiple selections
-    Text = "Select Summer Plants",
-    Tooltip = "Choose which summer plants to automatically collect. Leave empty to collect all summer plants.",
-    Callback = function(Value)
-        SelectedSummerPlantsToCollect = Value
-        print("[cb] Selected summer plants for collection changed:")
-        for plant, selected in next, Options.SummerPlantsToCollect.Value do
-            print(plant, selected)
-        end
-    end,
-})
-
--- Auto Collect Summer Plants Toggle
-CollectSummerPlantsGroupBox:AddToggle("AutoCollectSummerPlants", {
-    Text = "Auto Collect Summer Plants",
-    Tooltip = "Automatically teleport to and collect mature summer plants/fruits from your farm",
-    Default = false,
-    Callback = function(Value)
-        print("[cb] Auto Collect Summer Plants toggled:", Value)
-        AutoCollectSummerPlantsEnabled = Value
-        
-        if Value then
-            -- Check if any plants are selected
-            local selectedCount = 0
-            if SelectedSummerPlantsToCollect then
-                for _, selected in pairs(SelectedSummerPlantsToCollect) do
-                    if selected then selectedCount = selectedCount + 1 end
-                end
-            end
-
-            if selectedCount > 0 then
-                Library:Notify("🌞 Auto Collect Summer Plants enabled! (" .. selectedCount .. " types selected)", 3)
-            else
-                Library:Notify("🌞 Auto Collect Summer Plants enabled! (All summer plants)", 3)
-            end
-
-            -- Start auto collection loop
-            task.spawn(function()
-                while AutoCollectSummerPlantsEnabled do
-                    if AutoCollectSummerPlantsEnabled then
-                        collectSummerPlants()
-                    end
-                    
-                    -- Wait between collection cycles
-                    for i = 1, 20 do -- 10 seconds total wait
-                        if not AutoCollectSummerPlantsEnabled then
-                            break
-                        end
-                        task.wait(0.5)
-                    end
-                end
-                print("Summer plant collection loop ended")
-            end)
-        else
-            Library:Notify("🌞 Auto Collect Summer Plants disabled!", 3)
-        end
-    end,
-})
-
--- Select All Summer Plants Button
-CollectSummerPlantsGroupBox:AddButton("Select All Summer Plants", function()
-    -- Select all items in the dropdown
-    local allSelected = {}
-    for _, plant in pairs(AllSummerPlants) do
-        allSelected[plant] = true
-    end
-    
-    if Options.SummerPlantsToCollect then
-        Options.SummerPlantsToCollect:SetValue(allSelected)
-    end
-    
-    Library:Notify("✅ Selected all " .. #AllSummerPlants .. " summer plants", 2)
-end)
-
--- Clear Summer Plants Selection Button
-CollectSummerPlantsGroupBox:AddButton("Clear Selection", function()
-    if Options.SummerPlantsToCollect then
-        Options.SummerPlantsToCollect:SetValue({})
-    end
-    
-    Library:Notify("🗑️ Cleared summer plants selection", 2)
-end)
-
--- ================================================================
--- AUTO GIVE SUMMER PLANT GROUPBOX (Right side of Event tab)
--- ================================================================
-local AutoGiveSummerPlantGroupBox = Tabs.Event:AddRightGroupbox("Auto Give Summer Plant")
-
--- Global variables for Auto Give Summer Plant
-local AutoGiveSummerPlantEnabled = false
-local SelectedSummerFruitsToGive = {}
-
--- Get the summer harvest remote
-local SummerHarvestRemoteEvent = Services.ReplicatedStorage.GameEvents:WaitForChild("SummerHarvestRemoteEvent")
-
--- All available summer fruits that can be submitted (from AllSummerPlants list)
-local SummerFruitsToSubmit = {
-    "Aloe Vera", "Avocado", "Banana", "Bell Pepper", "Blueberry", "Burning Bud",
-    "Cantaloupe", "Carrot", "Cauliflower", "Delphinium", "Elephant Ears", "Feijoa",
-    "Green Apple", "Guanabana", "Kiwi", "Lily of the Valley", "Loquat", "Parasol Flower",
-    "Peace Lily", "Pear", "Pineapple", "Pitcher Plant", "Prickly Pear", "Rafflesia",
-    "Rosy Delight", "Strawberry", "Sugar Apple", "Tomato", "Traveler's Fruit",
-    "Watermelon", "White Mullberry", "Wild Carrot"
-}
-
--- Function to check if Summer Harvest Event is currently active
-local function IsSummerHarvestEventActive()
-    local success, result = pcall(function()
-        -- Primary check: workspace SummerEvent attribute (this is the most reliable indicator)
-        if workspace:GetAttribute("SummerEvent") then
-            print("✅ Summer Event is active (SummerEvent attribute)")
-            return true
-        end
-
-        -- Secondary check: workspace SummerHarvest attribute (from SummerHarvestHandler)
-        if workspace:GetAttribute("SummerHarvest") then
-            print("✅ Summer Harvest is active (SummerHarvest attribute)")
-            return true
-        end
-
-        -- Check current weather attribute as fallback
-        if workspace:GetAttribute("CurrentWeatherEvent") == "Summer" then
-            print("✅ Summer Event is active (CurrentWeatherEvent is Summer)")
-            return true
-        end
-
-        -- If none of the above are true, event is not active
-        print("❌ Summer Harvest Event is not active - no workspace attributes found")
-        return false
-    end)
-    
-    if success then
-        return result
-    else
-        print("❌ Error checking summer harvest event status:", result)
-        return false -- If error, assume event is not active
-    end
-end
-
--- Function to get player's available summer fruits
-local function getPlayerSummerFruits()
-    local fruits = {}
-
-    -- Check character inventory
-    if LocalPlayer.Character then
-        for _, tool in pairs(LocalPlayer.Character:GetChildren()) do
-            if tool:IsA("Tool") and tool:HasTag("FruitTool") then
-                -- Check if this fruit is a summer fruit
-                for _, summerFruit in pairs(SummerFruitsToSubmit) do
-                    if string.find(tool.Name, summerFruit) then
-                        table.insert(fruits, tool.Name)
-                        break
-                    end
-                end
-            end
-        end
-    end
-
-    -- Check backpack
-    if LocalPlayer.Backpack then
-        for _, tool in pairs(LocalPlayer.Backpack:GetChildren()) do
-            if tool:IsA("Tool") and tool:HasTag("FruitTool") then
-                -- Check if this fruit is a summer fruit
-                for _, summerFruit in pairs(SummerFruitsToSubmit) do
-                    if string.find(tool.Name, summerFruit) then
-                        table.insert(fruits, tool.Name)
-                        break
-                    end
-                end
-            end
-        end
-    end
-
-    -- Remove duplicates
-    local uniqueFruits = {}
-    local seen = {}
-    for _, fruit in pairs(fruits) do
-        if not seen[fruit] then
-            seen[fruit] = true
-            table.insert(uniqueFruits, fruit)
-        end
-    end
-
-    return uniqueFruits
-end
-
--- Function to submit summer fruits
-local function submitSummerFruits()
-    if not AutoGiveSummerPlantEnabled then
-        return
-    end
-
-    -- Check if summer harvest event is currently active
-    if not IsSummerHarvestEventActive() then
-        print("❌ Summer Harvest Event is not active - skipping submission")
-        Library:Notify("⏸️ Summer Harvest Event not active - waiting for event to start...", 2)
-        return false
-    end
-
-    print("=== SUBMITTING SUMMER FRUITS ===")
-    print("✅ Summer Harvest Event is active - proceeding with submission")
-
-    -- Get available summer fruits
-    local availableFruits = {}
-    for fruitName, selected in pairs(SelectedSummerFruitsToGive) do
-        if selected then
-            -- Check if player has this fruit in inventory
-            local hasFruit = false
-            local fruitTool = nil
-
-            -- Check character first
-            if LocalPlayer.Character then
-                for _, tool in pairs(LocalPlayer.Character:GetChildren()) do
-                    if tool:IsA("Tool") and tool:HasTag("FruitTool") and string.find(tool.Name, fruitName) then
-                        fruitTool = tool
-                        hasFruit = true
-                        break
-                    end
-                end
-            end
-
-            -- Check backpack if not found in character
-            if not hasFruit and LocalPlayer.Backpack then
-                for _, tool in pairs(LocalPlayer.Backpack:GetChildren()) do
-                    if tool:IsA("Tool") and tool:HasTag("FruitTool") and string.find(tool.Name, fruitName) then
-                        fruitTool = tool
-                        hasFruit = true
-                        break
-                    end
-                end
-            end
-
-            if hasFruit and fruitTool then
-                table.insert(availableFruits, { name = fruitName, tool = fruitTool })
-            end
-        end
-    end
-
-    print("Available summer fruits to submit:", #availableFruits)
-    for i, fruit in pairs(availableFruits) do
-        print("Fruit #" .. i .. ":", fruit.name)
-    end
-
-    if #availableFruits == 0 then
-        print("No selected summer fruits available in inventory")
-        Library:Notify("❌ No selected summer fruits found in inventory!", 3)
-        return false
-    end
-
-    local submittedCount = 0
-
-    -- Submit each fruit type
-    for fruitIndex, fruitData in pairs(availableFruits) do
-        if not AutoGiveSummerPlantEnabled then
-            break
-        end
-
-        print("=== SUBMITTING FRUIT #" .. fruitIndex .. ": " .. fruitData.name .. " ===")
-
-        -- Equip the fruit if not already equipped
-        if fruitData.tool.Parent ~= LocalPlayer.Character then
-            print("Equipping fruit:", fruitData.name)
-            LocalPlayer.Character.Humanoid:EquipTool(fruitData.tool)
-            task.wait(0.3) -- Wait for equip (reduced from 1 second)
-        end
-
-        -- Verify fruit is equipped
-        local currentTool = LocalPlayer.Character:FindFirstChildWhichIsA("Tool")
-        if not currentTool or not currentTool:HasTag("FruitTool") then
-            print("ERROR: Failed to equip fruit", fruitData.name)
-            Library:Notify("❌ Failed to equip " .. fruitData.name, 2)
-            continue
-        end
-
-        print("Successfully equipped:", currentTool.Name)
-
-        -- Submit the fruit using the remote
-        local success, err = pcall(function()
-            SummerHarvestRemoteEvent:FireServer("SubmitHeldPlant")
-        end)
-
-        if success then
-            submittedCount = submittedCount + 1
-            print("✅ Successfully submitted:", fruitData.name)
-            Library:Notify("✅ Submitted " .. fruitData.name, 2)
-        else
-            print("❌ Failed to submit:", fruitData.name, "Error:", err)
-            Library:Notify("❌ Failed to submit " .. fruitData.name, 3)
-        end
-
-        -- Wait between different fruit submissions
-        if AutoGiveSummerPlantEnabled and fruitIndex < #availableFruits then
-            task.wait(0.5) -- Reduced from 2 seconds for faster submission
-        end
-    end
-
-    print("=== SUBMISSION COMPLETE ===")
-    print("Submitted", submittedCount, "out of", #availableFruits, "fruits")
-
-    if submittedCount > 0 then
-        Library:Notify("🌞 Successfully submitted " .. submittedCount .. " summer fruits!", 3)
-    else
-        Library:Notify("❌ No summer fruits were submitted", 3)
-    end
-
-    return submittedCount > 0
-end
-
--- Auto submit summer fruits loop
-local function autoSubmitSummerFruits()
-    if not AutoGiveSummerPlantEnabled then
-        return
-    end
-
-    task.spawn(function()
-        while AutoGiveSummerPlantEnabled do
-            -- Check if summer harvest event is active
-            if IsSummerHarvestEventActive() then
-                -- Event is active, proceed with submission
-                submitSummerFruits()
-                
-                -- Very short wait between cycles when event is active for fast submission
-                task.wait(0.5) -- Reduced from 2 seconds to 0.5 seconds
-            else
-                -- Event is not active, wait longer and check again
-                print("⏸️ Summer Harvest Event not active - waiting for event to start...")
-                
-                -- Wait when event is inactive (check every 5 seconds instead of 10)
-                task.wait(5) -- Reduced from 10 seconds to 5 seconds
-            end
-        end
-        print("Auto submit summer fruits loop ended")
-    end)
-end
-
--- Summer Fruits Selection Dropdown
-AutoGiveSummerPlantGroupBox:AddDropdown("SummerFruitsToGive", {
-    Values = SummerFruitsToSubmit,
-    Default = 1,
-    Multi = true, -- Allow multiple selections
-    Text = "Select Summer Fruits",
-    Tooltip = "Choose which summer fruits to automatically submit for the summer harvest event",
-    Callback = function(Value)
-        SelectedSummerFruitsToGive = Value
-        print("[cb] Selected summer fruits for submission changed:")
-        for fruit, selected in next, Options.SummerFruitsToGive.Value do
-            print(fruit, selected)
-        end
-    end,
-})
-
--- Auto Give Summer Plant Toggle
-AutoGiveSummerPlantGroupBox:AddToggle("AutoGiveSummerPlant", {
-    Text = "Auto Give Summer Plant",
-    Tooltip = "Automatically equip and submit selected summer fruits when the summer harvest event is active",
-    Default = false,
-    Callback = function(Value)
-        print("[cb] Auto Give Summer Plant toggled:", Value)
-        AutoGiveSummerPlantEnabled = Value
-        
-        if Value then
-            -- Check if summer harvest event is currently active
-            local isEventActive = IsSummerHarvestEventActive()
-            
-            -- Check if any fruits are selected
-            local selectedCount = 0
-            if SelectedSummerFruitsToGive then
-                for _, selected in pairs(SelectedSummerFruitsToGive) do
-                    if selected then selectedCount = selectedCount + 1 end
-                end
-            end
-
-            if selectedCount > 0 then
-                if isEventActive then
-                    Library:Notify("🌞 Auto Give Summer Plant enabled! (" .. selectedCount .. " types selected) - Event is ACTIVE!", 3)
-                else
-                    Library:Notify("🌞 Auto Give Summer Plant enabled! (" .. selectedCount .. " types selected) - Waiting for event to start...", 3)
-                end
-            else
-                if isEventActive then
-                    Library:Notify("🌞 Auto Give Summer Plant enabled! (All summer fruits) - Event is ACTIVE!", 3)
-                else
-                    Library:Notify("🌞 Auto Give Summer Plant enabled! (All summer fruits) - Waiting for event to start...", 3)
-                end
-            end
-
-            -- Show current event status
-            if isEventActive then
-                Library:Notify("✅ Summer Harvest Event is currently ACTIVE - submissions will start immediately!", 2)
-            else
-                Library:Notify("⏸️ Summer Harvest Event is not active - will auto-start when event begins!", 2)
-            end
-
-            -- Start auto submission loop
-            autoSubmitSummerFruits()
-        else
-            Library:Notify("🌞 Auto Give Summer Plant disabled!", 3)
-        end
-    end,
-})
-
--- Select All Summer Fruits Button
-AutoGiveSummerPlantGroupBox:AddButton("Select All Summer Fruits", function()
-    -- Select all items in the dropdown
-    local allSelected = {}
-    for _, fruit in pairs(SummerFruitsToSubmit) do
-        allSelected[fruit] = true
-    end
-    
-    if Options.SummerFruitsToGive then
-        Options.SummerFruitsToGive:SetValue(allSelected)
-    end
-    
-    Library:Notify("✅ Selected all " .. #SummerFruitsToSubmit .. " summer fruits", 2)
-end)
-
--- Clear Summer Fruits Selection Button
-AutoGiveSummerPlantGroupBox:AddButton("Clear Selection", function()
-    if Options.SummerFruitsToGive then
-        Options.SummerFruitsToGive:SetValue({})
-    end
-    
-    Library:Notify("🗑️ Cleared summer fruits selection", 2)
-end)
+-- Event tab exists but contains no features
 
 -- ================================================================
 -- ESSENTIAL TAB STRUCTURE (Sell & Future Features)
@@ -2200,7 +1437,7 @@ local function getActivePets()
         if clientPetState then
             for petUUID, petState in pairs(clientPetState) do
                 print("Found active pet UUID:", petUUID)
-                
+
                 -- Get pet data from ActivePetsService
                 local petData = ActivePetsService:GetPetData(LocalPlayer.Name, petUUID)
                 print("Pet data for", petUUID, ":", petData and "found" or "nil")
@@ -2247,7 +1484,7 @@ local function getActivePets()
                 and obj:HasTag("PetTargetable")
             then
                 local petUUID = obj:GetAttribute("UUID")
-                
+
                 -- Check if we already have this pet from ActivePetsService
                 local alreadyHave = false
                 for _, existing in pairs(activePets) do
@@ -2260,10 +1497,10 @@ local function getActivePets()
 
                 if not alreadyHave then
                     print("Found workspace pet not in ActivePetsService:", petUUID)
-                    
+
                     -- Try to get pet data from ActivePetsService
                     local petData = ActivePetsService:GetPetData(LocalPlayer.Name, petUUID)
-                    
+
                     if petData then
                         -- Get pet type data for DefaultHunger
                         local petTypeData = PetList[petData.PetType]
@@ -2422,18 +1659,99 @@ local function feedPetsWithPlants()
         return false
     end
 
-    -- Check if player has any selected fruits
+    -- Check if player has any selected fruits (Enhanced for AFK feeding)
+    print("=== DEBUG: INVENTORY SCAN ===")
+    print("🎒 Scanning backpack for tools...")
+    if LocalPlayer.Backpack then
+        for i, tool in pairs(LocalPlayer.Backpack:GetChildren()) do
+            if tool:IsA("Tool") then
+                print("   Tool #" .. i .. ":", tool.Name, "| Tags:", table.concat(tool:GetTags(), ", "))
+            end
+        end
+    else
+        print("   ❌ No backpack found!")
+    end
+    
+    print("👤 Scanning character for equipped tools...")
+    if LocalPlayer.Character then
+        for i, tool in pairs(LocalPlayer.Character:GetChildren()) do
+            if tool:IsA("Tool") then
+                print("   Equipped Tool #" .. i .. ":", tool.Name, "| Tags:", table.concat(tool:GetTags(), ", "))
+            end
+        end
+    else
+        print("   ❌ No character found!")
+    end
+    
+    print("🎯 Selected fruits to search for:")
+    for plantName, selected in pairs(SelectedPlantsToFeed) do
+        if selected then
+            print("   -", plantName)
+        end
+    end
+    print("=== END DEBUG SCAN ===")
+    
     local availableFruits = {}
     for plantName, selected in pairs(SelectedPlantsToFeed) do
         if selected then
-            -- Check if player has this fruit in inventory
+            -- Enhanced fruit search with multiple matching strategies
             local hasFruit = false
             local fruitTool = nil
+
+            -- Function to check if tool matches fruit name (Enhanced Debug Version)
+            local function isMatchingFruit(tool, targetName)
+                if not tool:IsA("Tool") then
+                    return false
+                end
+                
+                -- Check if it's a fruit/plant tool (more flexible - don't require FruitTool tag)
+                local toolName = tool.Name:lower()
+                local searchName = targetName:lower()
+                
+                print("🔍 Checking tool:", tool.Name, "against target:", targetName)
+                print("   Tool tags:", table.concat(tool:GetTags(), ", "))
+                
+                -- Skip obviously non-fruit tools and SEEDS (can't feed pets with seeds!)
+                if toolName:find("tool") or toolName:find("weapon") or toolName:find("gear") or toolName:find("seed") then
+                    print("   ❌ Skipped - appears to be a tool/weapon/seed")
+                    return false
+                end
+                
+                -- Exact match
+                if toolName == searchName then
+                    print("   ✅ EXACT MATCH!")
+                    return true
+                end
+                
+                -- Partial match (tool contains search term)
+                if toolName:find(searchName, 1, true) then
+                    print("   ✅ PARTIAL MATCH (tool contains search)!")
+                    return true
+                end
+                
+                -- Reverse match (search term contains tool name)
+                if searchName:find(toolName, 1, true) then
+                    print("   ✅ REVERSE MATCH (search contains tool)!")
+                    return true
+                end
+                
+                -- Clean matching (remove weight indicators like [0.21kg], quantity indicators, and suffixes)
+                local cleanToolName = toolName:gsub("%s*%[%d+%.?%d*kg%]%s*", ""):gsub("%s*%[x%d+%]%s*", ""):gsub("%s*%([^%)]*%)", ""):gsub("%s*seed%s*", "")
+                local cleanSearchName = searchName:gsub("%s*seed%s*", "")
+                
+                if cleanToolName == cleanSearchName or cleanToolName:find(cleanSearchName, 1, true) or cleanSearchName:find(cleanToolName, 1, true) then
+                    print("   ✅ CLEAN MATCH! ('" .. cleanToolName .. "' vs '" .. cleanSearchName .. "')")
+                    return true
+                end
+                
+                print("   ❌ No match found")
+                return false
+            end
 
             -- Check character first
             if LocalPlayer.Character then
                 for _, tool in pairs(LocalPlayer.Character:GetChildren()) do
-                    if tool:IsA("Tool") and tool:HasTag("FruitTool") and tool.Name == plantName then
+                    if isMatchingFruit(tool, plantName) then
                         hasFruit = true
                         fruitTool = tool
                         break
@@ -2444,7 +1762,7 @@ local function feedPetsWithPlants()
             -- Check backpack if not found in character
             if not hasFruit and LocalPlayer.Backpack then
                 for _, tool in pairs(LocalPlayer.Backpack:GetChildren()) do
-                    if tool:IsA("Tool") and tool:HasTag("FruitTool") and tool.Name == plantName then
+                    if isMatchingFruit(tool, plantName) then
                         fruitTool = tool
                         hasFruit = true
                         break
@@ -2453,21 +1771,45 @@ local function feedPetsWithPlants()
             end
 
             if hasFruit and fruitTool then
-                table.insert(availableFruits, { name = plantName, tool = fruitTool })
+                table.insert(availableFruits, { name = plantName, tool = fruitTool, actualName = fruitTool.Name })
+                print("✅ Found fruit for AFK feeding:", plantName, "→", fruitTool.Name)
+            else
+                print("❌ Fruit not in inventory:", plantName)
             end
         end
     end
 
-    print("Available fruits:", #availableFruits)
+    print("=== AFK FEEDING INVENTORY CHECK ===")
+    print("Available fruits for AFK feeding:", #availableFruits)
     for i, fruit in pairs(availableFruits) do
-        print("Fruit #" .. i .. ":", fruit.name)
+        print("Fruit #" .. i .. ":", fruit.name, "→", fruit.actualName)
     end
 
     if #availableFruits == 0 then
-        print("No selected fruits available in inventory")
-        Library:Notify("❌ No selected fruits found in inventory!", 3)
+        print("No selected fruits available in inventory for AFK feeding")
+        
+        -- Show helpful message about which fruits were selected but not found
+        local selectedFruits = {}
+        for plantName, selected in pairs(SelectedPlantsToFeed) do
+            if selected then
+                table.insert(selectedFruits, plantName)
+            end
+        end
+        
+        if #selectedFruits > 0 then
+            Library:Notify("❌ None of the selected fruits found in inventory: " .. table.concat(selectedFruits, ", "), 4)
+        else
+            Library:Notify("❌ No fruits selected for feeding! Select fruits from dropdown first.", 3)
+        end
         return false
     end
+    
+    -- Show what will be fed for AFK confirmation
+    local fruitNames = {}
+    for _, fruit in pairs(availableFruits) do
+        table.insert(fruitNames, fruit.actualName)
+    end
+    Library:Notify("🍎 AFK Feeding with: " .. table.concat(fruitNames, ", "), 3)
 
     local fedCount = 0
     local totalFeedAttempts = 0
@@ -2477,12 +1819,12 @@ local function feedPetsWithPlants()
     for fruitIndex, fruitData in pairs(availableFruits) do
         print("=== FEEDING FRUIT #" .. fruitIndex .. ": " .. fruitData.name .. " ===")
 
-        -- Equip the fruit if not already equipped
-        if fruitData.tool.Parent ~= LocalPlayer.Character then
-            print("Equipping fruit:", fruitData.name)
-            LocalPlayer.Character.Humanoid:EquipTool(fruitData.tool)
-            task.wait(0.8) -- Wait for equip
-        end
+                    -- Equip the fruit if not already equipped
+            if fruitData.tool.Parent ~= LocalPlayer.Character then
+                print("Equipping fruit:", fruitData.name)
+                LocalPlayer.Character.Humanoid:EquipTool(fruitData.tool)
+                task.wait(0.3) -- Reduced wait time for faster feeding
+            end
 
         -- Verify fruit is equipped
         local currentTool = LocalPlayer.Character:FindFirstChildWhichIsA("Tool")
@@ -2537,7 +1879,7 @@ local function feedPetsWithPlants()
             if not currentTool or not currentTool:HasTag("FruitTool") then
                 print("ERROR: Fruit disappeared, re-equipping...")
                 LocalPlayer.Character.Humanoid:EquipTool(fruitData.tool)
-                task.wait(0.5)
+                task.wait(0.2) -- Reduced wait time
                 currentTool = LocalPlayer.Character:FindFirstChildWhichIsA("Tool")
                 if not currentTool then
                     print("ERROR: Cannot re-equip fruit for pet", petIndex)
@@ -2579,8 +1921,8 @@ local function feedPetsWithPlants()
                     1
                 )
 
-                -- Wait and then check hunger again
-                task.wait(1.0)
+                -- Wait and then check hunger again (reduced for faster feeding)
+                task.wait(0.3)
 
                 -- Post-feed hunger check to see if pet is now full
                 print("=== POST-FEED HUNGER CHECK ===")
@@ -2592,8 +1934,8 @@ local function feedPetsWithPlants()
                     Library:Notify("🎉 Pet #" .. petIndex .. " (" .. pet.petType .. ") is now full!", 1)
                 end
 
-                -- Wait between each pet feeding
-                task.wait(0.8)
+                -- Wait between each pet feeding (reduced for faster feeding)
+                task.wait(0.2)
             else
                 print("❌ FAILED: Pet #" .. petIndex .. " (" .. pet.petType .. ") - Error:", result)
                 -- Pet might be full now or error occurred, continue to next pet
@@ -2602,10 +1944,10 @@ local function feedPetsWithPlants()
             end
         end
 
-        -- Wait between different fruit types
+        -- Wait between different fruit types (reduced for faster feeding)
         if AutoFeedPetEnabled and fruitIndex < #availableFruits then
             print("Waiting before next fruit type...")
-            task.wait(2)
+            task.wait(0.5)
         end
     end
 
@@ -2641,7 +1983,7 @@ local function autoFeedPetsInOrder()
     end
     task.spawn(function()
         while AutoFeedPetEnabled do
-            task.wait(2) -- Check every 2 seconds
+            task.wait(0.5) -- Check more frequently for faster response
 
             local petServices = getPetServices()
             if not petServices then
@@ -2689,10 +2031,50 @@ local function autoFeedPetsInOrder()
                     local hasFruit = false
                     local fruitTool = nil
 
-                    -- Check character and backpack
+                    -- Function to check if tool matches fruit name (same as main function)
+                    local function isMatchingFruit(tool, targetName)
+                        if not tool:IsA("Tool") then
+                            return false
+                        end
+                        
+                        local toolName = tool.Name:lower()
+                        local searchName = targetName:lower()
+                        
+                                                 -- Skip obviously non-fruit tools and SEEDS (can't feed pets with seeds!)
+                         if toolName:find("tool") or toolName:find("weapon") or toolName:find("gear") or toolName:find("seed") then
+                             return false
+                         end
+                        
+                        -- Exact match
+                        if toolName == searchName then
+                            return true
+                        end
+                        
+                        -- Partial match (tool contains search term)
+                        if toolName:find(searchName, 1, true) then
+                            return true
+                        end
+                        
+                        -- Reverse match (search term contains tool name)
+                        if searchName:find(toolName, 1, true) then
+                            return true
+                        end
+                        
+                        -- Clean matching (remove weight indicators like [0.21kg], quantity indicators, and suffixes)
+                        local cleanToolName = toolName:gsub("%s*%[%d+%.?%d*kg%]%s*", ""):gsub("%s*%[x%d+%]%s*", ""):gsub("%s*%([^%)]*%)", ""):gsub("%s*seed%s*", "")
+                        local cleanSearchName = searchName:gsub("%s*seed%s*", "")
+                        
+                        if cleanToolName == cleanSearchName or cleanToolName:find(cleanSearchName, 1, true) or cleanSearchName:find(cleanToolName, 1, true) then
+                            return true
+                        end
+                        
+                        return false
+                    end
+
+                    -- Check character and backpack using enhanced matching
                     if LocalPlayer.Character then
                         for _, tool in pairs(LocalPlayer.Character:GetChildren()) do
-                            if tool:IsA("Tool") and tool:HasTag("FruitTool") and tool.Name == plantName then
+                            if isMatchingFruit(tool, plantName) then
                                 hasFruit = true
                                 fruitTool = tool
                                 break
@@ -2702,7 +2084,7 @@ local function autoFeedPetsInOrder()
 
                     if not hasFruit and LocalPlayer.Backpack then
                         for _, tool in pairs(LocalPlayer.Backpack:GetChildren()) do
-                            if tool:IsA("Tool") and tool:HasTag("FruitTool") and tool.Name == plantName then
+                            if isMatchingFruit(tool, plantName) then
                                 fruitTool = tool
                                 hasFruit = true
                                 break
@@ -2817,42 +2199,77 @@ local function autoFeedPets()
         return
     end
 
+    -- Check if we should run the full feeding process
+    local lastFeedTime = _G.LastPetFeedTime or 0
+    local currentTime = tick()
+    
+    -- Only run full feeding process every 10 seconds to avoid lag
+    if currentTime - lastFeedTime < 10 then
+        return
+    end
+    
+    -- Update last feed time
+    _G.LastPetFeedTime = currentTime
+    
     -- Use the new ordered feeding system
     autoFeedPetsInOrder()
 end
 
--- Plant selection dropdown
+-- Complete list of all fruits/plants in the game (for AFK feeding)
+local AllFruitsForFeeding = {
+    "Aloe Vera", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
+    "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Bone Blossom", "Boneboo", "Burning Bud", 
+    "Cacao", "Cactus", "Candy Blossom", "Candy Sunflower", "Cantaloupe", "Carrot", "Cauliflower", 
+    "Celestiberry", "Cherry Blossom", "Chocolate Carrot", "Cocovine", "Coconut", "Corn", 
+    "Cranberry", "Crimson Vine", "Crocus", "Cursed Fruit", "Daffodil", "Dandelion", "Delphinium", 
+    "Dragon Fruit", "Dragon Pepper", "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", 
+    "Feijoa", "Firefly Fern", "Firework Flower", "Fossilight", "Foxglove", "Glowshroom", "Grape", 
+    "Green Apple", "Guanabana", "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", "Ice Cream Bean", 
+    "Kiwi", "Lavender", "Lemon", "Liberty Lily", "Lilac", "Lily of the Valley", "Lime", "Loquat", 
+    "Lotus", "Lumira", "Mango", "Manuka Flower", "Mega Mushroom", "Merica Mushroom", "Mint", 
+    "Moon Blossom", "Moon Mango", "Moon Melon", "Moonflower", "Moonglow", "Mushroom", "Nectar Thorn", 
+    "Nectarine", "Nectarshade", "Nightshade", "Noble Flower", "Orange Tulip", "Papaya", "Paradise Petal", 
+    "Parasol Flower", "Passionfruit", "Peace Lily", "Peach", "Pear", "Pepper", "Pineapple", "Pink Lily", 
+    "Pink Tulip", "Pitcher Plant", "Prickly Pear", "Pumpkin", "Purple Cabbage", "Purple Dahlia", 
+    "Rafflesia", "Raspberry", "Red Lollipop", "Rose", "Rosy Delight", "Soul Fruit", "Starfruit", 
+    "Stonebite", "Strawberry", "Succulent", "Sugar Apple", "Suncoil", "Sunflower", "Tomato", 
+    "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", "Watermelon", "White Mulberry", "Wild Carrot"
+}
+
+-- Plant selection dropdown (now shows ALL fruits for AFK feeding)
 AutoFeedPetGroupBox:AddDropdown("FeedPlantsList", {
-    Values = { "Loading fruits..." },
-    Default = 1,
+    Values = AllFruitsForFeeding,
+    Default = {},
     Multi = true, -- Allow multiple selections
 
     Text = "Select Plants/Fruits",
-    Tooltip = "Choose which plants/fruits to feed to your pets",
+    Tooltip = "Choose which plants/fruits to automatically feed to your pets (system will search inventory)",
 
     Callback = function(Value)
-        print("[cb] Selected seeds for feeding:", Value)
+        print("[cb] Selected fruits for feeding:", Value)
         SelectedPlantsToFeed = Value
+        
+        -- Show selected fruits in notification for confirmation
+        local selectedNames = {}
+        for fruitName, isSelected in pairs(Value) do
+            if isSelected then
+                table.insert(selectedNames, fruitName)
+            end
+        end
+        
+        if #selectedNames > 0 then
+            print("🍎 Will feed pets with:", table.concat(selectedNames, ", "))
+            Library:Notify("🍎 Selected " .. #selectedNames .. " fruits for auto feeding", 2)
+        else
+            print("🍎 No fruits selected for feeding")
+        end
     end,
 })
-
--- Refresh fruit list button
-AutoFeedPetGroupBox:AddButton("🔄 Refresh Fruit List", function()
-    local playerFruits = getPlayerFruits()
-
-    if #playerFruits > 0 then
-        Options.FeedPlantsList:SetValues(playerFruits)
-        Library:Notify("🔄 Found " .. #playerFruits .. " fruits in inventory!", 2)
-    else
-        Options.FeedPlantsList:SetValues({ "No fruits found" })
-        Library:Notify("❌ No fruits found in inventory", 3)
-    end
-end)
 
 -- Auto Feed Pets toggle
 AutoFeedPetGroupBox:AddToggle("AutoFeedPets", {
     Text = "Auto Feed Pets",
-    Tooltip = "Automatically feed selected plants to pets with <70% hunger (smart feeding)",
+    Tooltip = "Automatically feed selected fruits to hungry pets (searches inventory for selected fruits)",
     Default = false,
     Callback = function(Value)
         print("[cb] Auto Feed Pets toggled:", Value)
@@ -2861,7 +2278,7 @@ AutoFeedPetGroupBox:AddToggle("AutoFeedPets", {
             autoFeedPets()
             task.spawn(function()
                 pcall(function()
-                    Library:Notify("🐾 Auto feed pets enabled! (Using ActivePetsService | <90% hunger)", 3)
+                    Library:Notify("🐾 Auto Feed Pets enabled! Feeding hungry pets with selected fruits", 3)
                 end)
             end)
         else
@@ -2874,15 +2291,7 @@ AutoFeedPetGroupBox:AddToggle("AutoFeedPets", {
     end,
 })
 
--- Manual feed pets button
-AutoFeedPetGroupBox:AddButton("Feed Pets Now", function()
-    local fedPets = feedPetsWithPlants()
-    if fedPets then
-        Library:Notify("Fed pets with selected plants!", 2)
-    else
-        Library:Notify("No pets fed - check fruit inventory and pet selection", 3)
-    end
-end)
+-- Manual feed button removed (AFK toggle is sufficient)
 
 -- Pet list from the pet documentation (All pets from game files)
 local PetList = {
@@ -3780,6 +3189,348 @@ SellTab:AddButton("💰 Sell Inventory Now", function()
 	sellInventoryWithTeleport()
 end)
 
+
+
+-- ================================================================
+-- STANDALONE PURPLE GEAR BUTTON GUI
+-- ================================================================
+
+-- Create purple GEAR button beside the existing SELL button
+local function createGearButtonBesideSell()
+	-- Try to wait for the Teleport_UI to exist
+	local teleportUI = LocalPlayer.PlayerGui:FindFirstChild("Teleport_UI")
+	if not teleportUI then
+		-- If it doesn't exist, try waiting for it
+		teleportUI = LocalPlayer.PlayerGui:WaitForChild("Teleport_UI", 10)
+		if not teleportUI then
+			-- Try to find any GUI with a Frame that has a Sell button
+			for _, gui in pairs(LocalPlayer.PlayerGui:GetChildren()) do
+				if gui:IsA("ScreenGui") then
+					local frame = gui:FindFirstChild("Frame")
+					if frame and frame:FindFirstChild("Sell") then
+						teleportUI = gui
+						break
+					end
+				end
+			end
+			
+			if not teleportUI then
+				warn("Could not find Teleport_UI! Creating fallback button...")
+				-- Create a standalone button instead
+				local fallbackGui = Instance.new("ScreenGui")
+				fallbackGui.Name = "FallbackGearGui"
+				fallbackGui.ResetOnSpawn = false
+				fallbackGui.Parent = LocalPlayer.PlayerGui
+				
+				local gearButton = Instance.new("ImageButton")
+				gearButton.Name = "GearButton"
+				gearButton.Position = UDim2.new(0, 150, 0, 50)
+				gearButton.Size = UDim2.new(0, 120, 0, 50)
+				gearButton.Image = "rbxassetid://77157991315423"
+				gearButton.ScaleType = Enum.ScaleType.Stretch
+				gearButton.BackgroundTransparency = 1
+				gearButton.BorderSizePixel = 0
+				gearButton.Parent = fallbackGui
+				
+				-- Add watermark image (hub logo)
+				local watermarkImage = Instance.new("ImageLabel")
+				watermarkImage.Name = "HubWatermark"
+				watermarkImage.Size = UDim2.new(0, 25, 0, 25) -- Small size for watermark
+				watermarkImage.Position = UDim2.new(1, -30, 0, 5) -- Top-right corner
+				watermarkImage.BackgroundTransparency = 1
+				watermarkImage.Image = "rbxassetid://79045485185088" -- User's hub logo
+				watermarkImage.ImageTransparency = 0 -- Semi-transparent watermark
+				watermarkImage.ScaleType = Enum.ScaleType.Fit
+				watermarkImage.Parent = gearButton
+				
+				-- Add text label for fallback button
+				local fallbackTextLabel = Instance.new("TextLabel")
+				fallbackTextLabel.Name = "GearText"
+				fallbackTextLabel.Size = UDim2.new(1, 0, 1, 0)
+				fallbackTextLabel.Position = UDim2.new(0, 0, 0, 0)
+				fallbackTextLabel.BackgroundTransparency = 1
+				fallbackTextLabel.Text = "GEAR"
+				fallbackTextLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+				fallbackTextLabel.TextSize = 16
+				fallbackTextLabel.TextStrokeTransparency = 0.2
+				fallbackTextLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+				fallbackTextLabel.Font = Enum.Font.Legacy
+				fallbackTextLabel.Parent = gearButton
+				
+				-- Add the click functionality
+				gearButton.MouseButton1Click:Connect(function()
+					local success, result = pcall(function()
+						if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+							Library:Notify("❌ Player character not found!", 3)
+							return false
+						end
+						
+						local tutorialPoints = workspace:FindFirstChild("Tutorial_Points")
+						if not tutorialPoints then
+							Library:Notify("❌", 3)
+							return false
+						end
+						
+						local tutorialPoint3 = tutorialPoints:FindFirstChild("Tutorial_Point_3")
+						if not tutorialPoint3 then
+							Library:Notify("❌", 3)
+							return false
+						end
+						
+						local teleportPosition = nil
+						if tutorialPoint3:FindFirstChild("Position") then
+							teleportPosition = tutorialPoint3.Position.Value
+						elseif tutorialPoint3:IsA("BasePart") then
+							teleportPosition = tutorialPoint3.Position
+						elseif tutorialPoint3:FindFirstChild("CFrame") then
+							teleportPosition = tutorialPoint3.CFrame.Position
+						elseif tutorialPoint3.PrimaryPart then
+							teleportPosition = tutorialPoint3.PrimaryPart.Position
+						else
+							for _, child in pairs(tutorialPoint3:GetChildren()) do
+								if child:IsA("BasePart") then
+									teleportPosition = child.Position
+									break
+								end
+							end
+						end
+						
+						if not teleportPosition then
+							Library:Notify("❌ ", 3)
+							return false
+						end
+						
+						print("🔮 Teleporting")
+						Library:Notify("🔮 Teleporting", 2)
+						
+						LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(teleportPosition + Vector3.new(0, 3, 0))
+						
+						Library:Notify("✅ Successfully teleported", 3)
+						return true
+					end)
+					
+					if not success then
+						print("❌ Error teleporting to Tutorial Point 3:", result)
+						Library:Notify("❌ Error teleporting: " .. tostring(result), 4)
+					end
+				end)
+				
+				-- Add cleanup monitoring for fallback GUI
+				local fallbackCleanupConnection
+				fallbackCleanupConnection = LocalPlayer.PlayerGui.ChildRemoved:Connect(function(removedChild)
+					if removedChild == fallbackGui then
+						print("🗑️ Fallback GEAR GUI removed")
+						if fallbackCleanupConnection then
+							fallbackCleanupConnection:Disconnect()
+						end
+					end
+				end)
+				
+				return
+			end
+		end
+	end
+	
+	local frame = teleportUI:FindFirstChild("Frame")
+	if not frame then
+		warn("Could not find Frame in Teleport_UI!")
+		return
+	end
+	
+	-- Wait for the SELL button to exist to get its properties
+	local sellButton = frame:FindFirstChild("Sell")
+	if not sellButton then
+		warn("Could not find Sell button!")
+		return
+	end
+
+	-- Check if gear button already exists
+	if frame:FindFirstChild("GearButton") then
+		warn("Gear button already exists!")
+		return
+	end
+
+	-- Create the gear button with custom background image
+	local gearButton = Instance.new("ImageButton")
+	gearButton.Name = "GearButton"
+	-- Position it right next to the SELL button
+	-- SELL button is at Position (0.693, 0), (4.081e-08, 0) and Size (0.26, 0), (0.791, 0)
+	-- Place gear button right after it
+	gearButton.Position = UDim2.new(0.693 + 0.26 + 0.01, 0, 0, 0) -- Right next to SELL with small gap
+	gearButton.Size = UDim2.new(0.26, 0, 0.791, 0) -- Same size as SELL button
+	gearButton.Image = "rbxasset://textures/ui/GuiImagePlaceholder.png" -- Placeholder until we set the real image
+	gearButton.BackgroundTransparency = 1 -- Make background transparent so image shows
+	gearButton.BorderSizePixel = 0
+	gearButton.Parent = frame
+	
+	-- Set the custom background image
+	gearButton.Image = "rbxassetid://77157991315423"
+	gearButton.ScaleType = Enum.ScaleType.Stretch -- Make image fill the button
+	
+	-- Add watermark image (hub logo)
+	local watermarkImage = Instance.new("ImageLabel")
+	watermarkImage.Name = "HubWatermark"
+	watermarkImage.Size = UDim2.new(0, 30, 0, 30) -- Small size for watermark
+	watermarkImage.Position = UDim2.new(1, -35, 0, 5) -- Top-right corner
+	watermarkImage.BackgroundTransparency = 1
+	watermarkImage.Image = "rbxassetid://79045485185088" -- User's hub logo
+	watermarkImage.ImageTransparency = 0 -- Semi-transparent watermark
+	watermarkImage.ScaleType = Enum.ScaleType.Fit
+	watermarkImage.Parent = gearButton
+
+	-- Add text label on top of the image
+	local textLabel = Instance.new("TextLabel")
+	textLabel.Name = "GearText"
+	textLabel.Size = UDim2.new(1, 0, 1, 0)
+	textLabel.Position = UDim2.new(0, 0, 0, 0)
+	textLabel.BackgroundTransparency = 1
+	textLabel.Text = "GEAR"
+	textLabel.TextColor3 = Color3.fromRGB(255, 255, 255) -- White text
+	textLabel.TextSize = 23
+	textLabel.TextStrokeTransparency = 0.2 -- Strong text stroke for visibility over image
+	textLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	textLabel.Font = Enum.Font.Legacy
+	textLabel.Parent = gearButton
+
+	-- Add minimal rounded corners to match the button style
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 4) -- Smaller radius to match the flat style
+	corner.Parent = gearButton
+
+	-- Simple hover effects for image button
+	local function onHover()
+		gearButton.ImageColor3 = Color3.fromRGB(200, 200, 200) -- Lighter tint on hover
+	end
+
+	local function onLeave()
+		gearButton.ImageColor3 = Color3.fromRGB(255, 255, 255) -- Back to normal image color
+	end
+
+	gearButton.MouseEnter:Connect(onHover)
+	gearButton.MouseLeave:Connect(onLeave)
+
+	-- Button click functionality
+	gearButton.MouseButton1Click:Connect(function()
+		local success, result = pcall(function()
+			-- Check if player exists
+			if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+				Library:Notify("❌ Player character not found!", 3)
+				return false
+			end
+			
+			-- Find Tutorial_Point_3 in workspace
+			local tutorialPoints = workspace:FindFirstChild("Tutorial_Points")
+			if not tutorialPoints then
+				Library:Notify("❌ Tutorial Points not found in workspace!", 3)
+				return false
+			end
+			
+			local tutorialPoint3 = tutorialPoints:FindFirstChild("Tutorial_Point_3")
+			if not tutorialPoint3 then
+				Library:Notify("❌ Tutorial Point 3 not found!", 3)
+				return false
+			end
+			
+			-- Get position to teleport to
+			local teleportPosition = nil
+			if tutorialPoint3:FindFirstChild("Position") then
+				teleportPosition = tutorialPoint3.Position.Value
+			elseif tutorialPoint3:IsA("BasePart") then
+				teleportPosition = tutorialPoint3.Position
+			elseif tutorialPoint3:FindFirstChild("CFrame") then
+				teleportPosition = tutorialPoint3.CFrame.Position
+			elseif tutorialPoint3.PrimaryPart then
+				teleportPosition = tutorialPoint3.PrimaryPart.Position
+			else
+				-- Try to find any part in Tutorial_Point_3
+				for _, child in pairs(tutorialPoint3:GetChildren()) do
+					if child:IsA("BasePart") then
+						teleportPosition = child.Position
+						break
+					end
+				end
+			end
+			
+			if not teleportPosition then
+				Library:Notify("❌ Could not determine Tutorial Point 3 position!", 3)
+				return false
+			end
+			
+			-- Teleport to Tutorial Point 3
+			print("🔮 Teleporting")
+			Library:Notify("🔮 Teleporting", 2)
+			
+			-- Teleport slightly above the point to avoid getting stuck
+			LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(teleportPosition + Vector3.new(0, 3, 0))
+			
+			Library:Notify("✅ Successfully teleported", 3)
+			return true
+		end)
+		
+		if not success then
+			print("❌ Error teleporting", result)
+			Library:Notify("❌ Error teleporting: " .. tostring(result), 4)
+		end
+	end)
+
+	-- Add cleanup when the main GUI is removed
+	local function cleanupGearButton()
+		if gearButton and gearButton.Parent then
+			gearButton:Destroy()
+			print("🗑️ GEAR button removed due to main GUI cleanup")
+		end
+	end
+	
+	-- Monitor for when the Teleport_UI gets removed
+	local cleanupConnection
+	cleanupConnection = teleportUI.AncestryChanged:Connect(function()
+		if not teleportUI.Parent then
+			cleanupGearButton()
+			if cleanupConnection then
+				cleanupConnection:Disconnect()
+			end
+		end
+	end)
+	
+	-- Also monitor for when the Frame gets removed
+	local frameCleanupConnection
+	frameCleanupConnection = frame.AncestryChanged:Connect(function()
+		if not frame.Parent then
+			cleanupGearButton()
+			if frameCleanupConnection then
+				frameCleanupConnection:Disconnect()
+			end
+		end
+	end)
+
+	print("✅ Purple GEAR button created beside SELL button!")
+end
+
+-- Create the GEAR button beside the SELL button
+task.spawn(function()
+	createGearButtonBesideSell()
+end)
+
+-- Global cleanup system for GEAR button when any parent GUI is removed
+local function setupGlobalGearCleanup()
+	-- Monitor for any GUI removal that might contain our GEAR button
+	LocalPlayer.PlayerGui.ChildRemoved:Connect(function(removedGui)
+		-- Check if the removed GUI contained our GEAR button
+		local gearButton = removedGui:FindFirstChild("Frame") and removedGui.Frame:FindFirstChild("GearButton")
+		if gearButton then
+			print("🗑️ Main GUI containing GEAR button was removed")
+		end
+		
+		-- Also check for fallback GUI removal
+		if removedGui.Name == "FallbackGearGui" then
+			print("🗑️ Fallback GEAR GUI was removed")
+		end
+	end)
+end
+
+-- Setup global cleanup monitoring
+setupGlobalGearCleanup()
+
 -- Initialize auto sell functions now that sellItemInHandWithTeleport is defined
 setupAutoSellEquipMonitor = function()
 	if autoSellConnection then
@@ -4032,7 +3783,7 @@ end)
 local LeftAutoTabBox = Tabs.Auto:AddLeftTabbox("Left Auto Features")
 
 -- Tab 1: Auto Favourite
-local AutoFarmTab = LeftAutoTabBox:AddTab("Auto Favourite")
+local AutoFarmTab = LeftAutoTabBox:AddTab("Auto Fav")
 
 -- Simple Auto Favourite System - Global Variables
 local SelectedFruit = nil
@@ -4829,7 +4580,7 @@ AutoFarmTab:AddButton("🚨 UnFavorite ALL Now", {
 AutoFarmTab:AddDivider()
 
 -- Tab 2: Auto Favourite Inventory
-local AutoInventoryTab = LeftAutoTabBox:AddTab("Auto Favourite Inventory")
+local AutoInventoryTab = LeftAutoTabBox:AddTab("Auto Fav Inv")
 
 -- ⭐ Auto Favourite Inventory System Variables
 local AutoFavoriteInventoryEnabled = false
@@ -6325,11 +6076,11 @@ StealerGroupBox:AddButton("Best Value", function()
                 local variantText = bestFruitInfo.variant ~= "Normal" and " (" .. bestFruitInfo.variant .. ")" or ""
                 local weightText = string.format("%.2f", bestFruitInfo.weight) .. "kg"
 
-                Library:Notify("💰 Best Value: " .. mutationText .. " " .. bestFruitInfo.name .. variantText .. 
-                    " [" .. weightText .. "] - $" .. formatNumber(bestFruitInfo.value) .. 
+                Library:Notify("💰 Best Value: " .. mutationText .. " " .. bestFruitInfo.name .. variantText ..
+                    " [" .. weightText .. "] - $" .. formatNumber(bestFruitInfo.value) ..
                     " (Owner: " .. bestFruitInfo.owner .. ")", 8)
 
-                print("🔍 FINAL RESULT: Best fruit is", bestFruitInfo.name, "worth $" .. formatNumber(bestFruitInfo.value), 
+                print("🔍 FINAL RESULT: Best fruit is", bestFruitInfo.name, "worth $" .. formatNumber(bestFruitInfo.value),
                     "owned by", bestFruitInfo.owner)
             else
                 Library:Notify("🔍 No valuable fruits found in any farm", 3)
@@ -6356,15 +6107,15 @@ StealerGroupBox:AddButton("Teleport to Best Fruit", function()
                 -- Check if the fruit is favorited
                 if fruitInstance:GetAttribute("Favorited") then
                     -- Fruit is favorited, inform the player
-                    Library:Notify("⭐ Found favorited " .. bestFruitInfo.name .. " worth $" .. 
+                    Library:Notify("⭐ Found favorited " .. bestFruitInfo.name .. " worth $" ..
                         formatNumber(bestFruitInfo.value) .. " from " .. bestFruitInfo.owner, 5)
 
-                    print("⭐ FOUND FAVORITED: Fruit is favorited -", bestFruitInfo.name, "worth $" .. formatNumber(bestFruitInfo.value), 
+                    print("⭐ FOUND FAVORITED: Fruit is favorited -", bestFruitInfo.name, "worth $" .. formatNumber(bestFruitInfo.value),
                         "from", bestFruitInfo.owner)
                 end
 
                 -- Teleport to the fruit
-                Library:Notify("🚀 Teleporting to " .. bestFruitInfo.name .. " worth $" .. 
+                Library:Notify("🚀 Teleporting to " .. bestFruitInfo.name .. " worth $" ..
                     formatNumber(bestFruitInfo.value) .. " from " .. bestFruitInfo.owner, 3)
 
                 local teleportSuccess = teleportToFruit(fruitInstance)
@@ -6373,10 +6124,10 @@ StealerGroupBox:AddButton("Teleport to Best Fruit", function()
                     -- Create a ping effect on the fruit
                     pingFruit(fruitInstance)
 
-                    Library:Notify("✅ Successfully teleported to " .. bestFruitInfo.name .. " worth $" .. 
+                    Library:Notify("✅ Successfully teleported to " .. bestFruitInfo.name .. " worth $" ..
                         formatNumber(bestFruitInfo.value) .. " from " .. bestFruitInfo.owner, 5)
 
-                    print("🚀 TELEPORT SUCCESS: Teleported to", bestFruitInfo.name, "worth $" .. formatNumber(bestFruitInfo.value), 
+                    print("🚀 TELEPORT SUCCESS: Teleported to", bestFruitInfo.name, "worth $" .. formatNumber(bestFruitInfo.value),
                         "from", bestFruitInfo.owner)
                 else
                     Library:Notify("❌ Failed to teleport to " .. bestFruitInfo.name, 3)
@@ -6419,17 +6170,17 @@ StealerGroupBox:AddButton("Find Valuable Fruit", function()
                 local weightText = string.format("%.2f", bestFruitInfo.weight) .. "kg"
 
                 -- Create a notification with a longer duration to give the player time to read
-                Library:Notify("💰 Best Non-Favorited: " .. mutationText .. " " .. bestFruitInfo.name .. variantText .. 
-                    " [" .. weightText .. "] - $" .. formatNumber(bestFruitInfo.value) .. 
+                Library:Notify("💰 Best Non-Favorited: " .. mutationText .. " " .. bestFruitInfo.name .. variantText ..
+                    " [" .. weightText .. "] - $" .. formatNumber(bestFruitInfo.value) ..
                     " (Owner: " .. bestFruitInfo.owner .. ")", 8)
 
-                print("🔍 FINAL RESULT: Best non-favorited fruit is", bestFruitInfo.name, "worth $" .. formatNumber(bestFruitInfo.value), 
+                print("🔍 FINAL RESULT: Best non-favorited fruit is", bestFruitInfo.name, "worth $" .. formatNumber(bestFruitInfo.value),
                     "owned by", bestFruitInfo.owner)
 
                 -- Add a button to teleport to this fruit
                 local teleportButton = StealerGroupBox:AddButton("Teleport to " .. bestFruitInfo.name .. " ($" .. formatNumber(bestFruitInfo.value) .. ")", function()
                     -- Teleport to the fruit
-                    Library:Notify("🚀 Teleporting to " .. bestFruitInfo.name .. " worth $" .. 
+                    Library:Notify("🚀 Teleporting to " .. bestFruitInfo.name .. " worth $" ..
                         formatNumber(bestFruitInfo.value) .. " from " .. bestFruitInfo.owner, 3)
 
                     local teleportSuccess = teleportToFruit(fruitInstance)
@@ -6530,7 +6281,7 @@ local AutoPlantGroupBox = Tabs.Main:AddLeftGroupbox("Auto Plant Seeds")
 -- PlantSeeds Dropdown (Exact from SloppyCoding)
 AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 	Values = {
-		-- All plants/fruits from game files (PlantTraitsData + SeedData) - 2025 Update
+		-- ALL plants/fruits from SeedData.module.lua - Complete 2025 Update
 		"Aloe Vera",
 		"Apple",
 		"Avocado",
@@ -6543,6 +6294,8 @@ AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 		"Blood Banana",
 		"Blue Lollipop",
 		"Blueberry",
+		"Bone Blossom",
+		"Boneboo",
 		"Burning Bud",
 		"Cacao",
 		"Cactus",
@@ -6572,6 +6325,9 @@ AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 		"Elephant Ears",
 		"Ember Lily",
 		"Feijoa",
+		"Firefly Fern",
+		"Firework Flower",
+		"Fossilight",
 		"Foxglove",
 		"Glowshroom",
 		"Grape",
@@ -6579,6 +6335,7 @@ AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 		"Guanabana",
 		"Hive Fruit",
 		"Honeysuckle",
+		"Horned Dinoshroom",
 		"Ice Cream Bean",
 		"Kiwi",
 		"Lavender",
@@ -6592,6 +6349,7 @@ AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 		"Mango",
 		"Manuka Flower",
 		"Mega Mushroom",
+		"Merica Mushroom",
 		"Mint",
 		"Moon Blossom",
 		"Moon Mango",
@@ -6606,6 +6364,7 @@ AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 		"Noble Flower",
 		"Orange Tulip",
 		"Papaya",
+		"Paradise Petal",
 		"Parasol Flower",
 		"Passionfruit",
 		"Peace Lily",
@@ -6627,6 +6386,7 @@ AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 		"Rosy Delight",
 		"Soul Fruit",
 		"Starfruit",
+		"Stonebite",
 		"Strawberry",
 		"Succulent",
 		"Sugar Apple",
@@ -6637,14 +6397,14 @@ AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 		"Venus Fly Trap",
 		"Violet Corn",
 		"Watermelon",
-		"White Mullberry",
+		"White Mulberry",
 		"Wild Carrot",
 	},
 	Default = 1,
 	Multi = true, -- Allows multiple selections
 
 	Text = "Seeds - Auto Plant Seeds",
-	Tooltip = "Choose seeds to auto-plant. System prioritizes actual seed items (e.g., CarrotSeed over Carrot). Both will be equipped but only seeds will plant. Updated with ALL 102 plants from game files!",
+	Tooltip = "Choose seeds to auto-plant. System prioritizes actual seed items (e.g., CarrotSeed over Carrot). Both will be equipped but only seeds will plant. Updated with ALL 110+ plants from game files!",
 
 	Callback = function(Value)
 		print("[cb] Plant seeds selection changed:")
@@ -6686,13 +6446,44 @@ AutoPlantGroupBox:AddToggle("AutoPlant", {
 				local backpack = LocalPlayer:FindFirstChild("Backpack")
 				if not backpack then return false end
 
-				-- Look for exact seed name first
-				local seedTool = backpack:FindFirstChild(seedName .. "Seed") or backpack:FindFirstChild(seedName)
+				-- Look for seed using pattern matching (handles [x2], [x5] etc.)
+				local seedTool = nil
+
+				-- Check backpack for seed tools
+				for _, tool in pairs(backpack:GetChildren()) do
+					if tool:IsA("Tool") then
+						-- Try multiple patterns to match seeds
+						if string.find(tool.Name, seedName .. " Seed") or
+						   string.find(tool.Name, seedName .. "Seed") or
+						   (tool.Name:match("^" .. seedName .. "%s") and string.find(tool.Name, "Seed")) then
+							seedTool = tool
+							break
+						end
+					end
+				end
+
+				-- Check if already equipped
+				if not seedTool and LocalPlayer.Character then
+					for _, tool in pairs(LocalPlayer.Character:GetChildren()) do
+						if tool:IsA("Tool") then
+							if string.find(tool.Name, seedName .. " Seed") or
+							   string.find(tool.Name, seedName .. "Seed") or
+							   (tool.Name:match("^" .. seedName .. "%s") and string.find(tool.Name, "Seed")) then
+								return true -- Already equipped
+							end
+						end
+					end
+				end
+
+				-- Equip the found seed tool
 				if seedTool and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+					print("Found seed tool:", seedTool.Name, "for seed:", seedName)
 					LocalPlayer.Character.Humanoid:EquipTool(seedTool)
 					task.wait(0.5)
 					return true
 				end
+
+				print("No seed tool found for:", seedName)
 				return false
 			end
 
@@ -7696,7 +7487,7 @@ end
 -- Plant selection dropdown for auto farm (Exact from SloppyCoding)
 AutoFarmGroupBox:AddDropdown("PlantsToCollect", {
 	Values = {
-		-- All plants/fruits from game files (PlantTraitsData + SeedData) - 2025 Update
+		-- ALL plants/fruits from SeedData.module.lua - Complete 2025 Update
 		"Aloe Vera",
 		"Apple",
 		"Avocado",
@@ -7709,6 +7500,8 @@ AutoFarmGroupBox:AddDropdown("PlantsToCollect", {
 		"Blood Banana",
 		"Blue Lollipop",
 		"Blueberry",
+		"Bone Blossom",
+		"Boneboo",
 		"Burning Bud",
 		"Cacao",
 		"Cactus",
@@ -7738,6 +7531,9 @@ AutoFarmGroupBox:AddDropdown("PlantsToCollect", {
 		"Elephant Ears",
 		"Ember Lily",
 		"Feijoa",
+		"Firefly Fern",
+		"Firework Flower",
+		"Fossilight",
 		"Foxglove",
 		"Glowshroom",
 		"Grape",
@@ -7745,6 +7541,7 @@ AutoFarmGroupBox:AddDropdown("PlantsToCollect", {
 		"Guanabana",
 		"Hive Fruit",
 		"Honeysuckle",
+		"Horned Dinoshroom",
 		"Ice Cream Bean",
 		"Kiwi",
 		"Lavender",
@@ -7758,6 +7555,7 @@ AutoFarmGroupBox:AddDropdown("PlantsToCollect", {
 		"Mango",
 		"Manuka Flower",
 		"Mega Mushroom",
+		"Merica Mushroom",
 		"Mint",
 		"Moon Blossom",
 		"Moon Mango",
@@ -7772,6 +7570,7 @@ AutoFarmGroupBox:AddDropdown("PlantsToCollect", {
 		"Noble Flower",
 		"Orange Tulip",
 		"Papaya",
+		"Paradise Petal",
 		"Parasol Flower",
 		"Passionfruit",
 		"Peace Lily",
@@ -7793,6 +7592,7 @@ AutoFarmGroupBox:AddDropdown("PlantsToCollect", {
 		"Rosy Delight",
 		"Soul Fruit",
 		"Starfruit",
+		"Stonebite",
 		"Strawberry",
 		"Succulent",
 		"Sugar Apple",
@@ -7803,14 +7603,14 @@ AutoFarmGroupBox:AddDropdown("PlantsToCollect", {
 		"Venus Fly Trap",
 		"Violet Corn",
 		"Watermelon",
-		"White Mullberry",
+		"White Mulberry",
 		"Wild Carrot",
 	},
 	Default = 1,
 	Multi = true, -- Allow multiple selections
 
 	Text = "Select Plants/Fruits to Collect",
-	Tooltip = "Choose which plants and fruits to auto-collect. Only selected plants will be teleported to and collected. Updated with ALL 102 plants from game files!",
+	Tooltip = "Choose which plants and fruits to auto-collect. Only selected plants will be teleported to and collected. Updated with ALL 110+ plants from game files!",
 
 	Callback = function(Value)
 		print("[cb] Selected plants/fruits for collection changed:")
@@ -8135,6 +7935,214 @@ Library:Notify("REFACTOR loaded successfully!", 3)
 print("🌱 REFACTOR - Ready for farming!")
 
 -- ================================================================
+-- EGG ESP SYSTEM - Exact Vulpine Implementation
+-- ================================================================
+
+-- Add Egg ESP tab to the Essential tab as requested
+local EggEspTab = Tabs.Essential:AddRightGroupbox("Egg ESP")
+
+-- Variables for ESP functionality
+local PetEggESPEnabled = false
+local espCache = {}
+local activeEggs = {}
+local espConnection1 = nil
+local espConnection2 = nil
+local espHookFunction = nil
+
+-- Toggle for Pet Egg ESP
+EggEspTab:AddToggle("PetEggESP", {
+	Text = "Pet Egg ESP",
+	Tooltip = "Shows ESP for your pet eggs with their names",
+	Default = false,
+	Callback = function(Value)
+		PetEggESPEnabled = Value
+
+		if Value then
+			-- Enable ESP
+			Library:Notify("🥚 Pet Egg ESP enabled!", 3)
+
+			-- Initialize ESP functionality
+			local replicatedStorage = game:GetService("ReplicatedStorage")
+			local collectionService = game:GetService("CollectionService")
+			local players = game:GetService("Players")
+			local localPlayer = players.LocalPlayer
+
+			-- Get required upvalues from the egg hatching system
+			local success, errorMsg = pcall(function()
+				local hatchFunction = getupvalue(getupvalue(getconnections(replicatedStorage.GameEvents.PetEggService.OnClientEvent)[1].Function, 1), 2)
+				local eggModels = getupvalue(hatchFunction, 1)
+				local eggPets = getupvalue(hatchFunction, 2)
+
+				-- Function to get egg model from ID
+				local function getObjectFromId(objectId)
+					for eggModel in eggModels do
+						if eggModel:GetAttribute("OBJECT_UUID") == objectId then
+							return eggModel
+						end
+					end
+					return nil
+				end
+
+				-- Create ESP GUI for an object
+				local function CreateEspGui(object, text)
+					local billboard = Instance.new("BillboardGui")
+					billboard.Name = "PetEggESP"
+					billboard.Adornee = object:FindFirstChildWhichIsA("BasePart") or object.PrimaryPart or object
+					billboard.Size = UDim2.new(0, 200, 0, 50)
+					billboard.StudsOffset = Vector3.new(0, 2.5, 0)
+					billboard.AlwaysOnTop = true
+
+					local label = Instance.new("TextLabel")
+					label.Parent = billboard
+					label.Size = UDim2.new(1, 0, 1, 0)
+					label.BackgroundTransparency = 1
+					label.Text = text
+					label.TextColor3 = Color3.new(0, 1, 1) -- Changed to cyan color
+					label.TextStrokeTransparency = 0
+					label.TextStrokeColor3 = Color3.new(0, 0.5, 0.5) -- Added stroke color
+					label.TextScaled = true
+					label.Font = Enum.Font.Gotham -- Changed to Gotham font
+
+					billboard.Parent = object
+					return billboard
+				end
+
+				-- Update ESP text
+				local function UpdateEsp(objectId, petName)
+					local object = getObjectFromId(objectId)
+					if not object or not espCache[objectId] then return end
+
+					local eggName = object:GetAttribute("EggName")
+					local labelGui = espCache[objectId]
+					if labelGui and labelGui:FindFirstChildOfClass("TextLabel") then
+						labelGui.TextLabel.Text = eggName .. " | " .. petName
+					end
+				end
+
+				-- Add ESP to an object
+				local function AddEsp(object)
+					if object:GetAttribute("OWNER") ~= localPlayer.Name then return end
+
+					local eggName = object:GetAttribute("EggName")
+					local petName = eggPets[object:GetAttribute("OBJECT_UUID")]
+					local objectId = object:GetAttribute("OBJECT_UUID")
+					if not objectId then return end
+
+					local displayPetName = petName or "?"
+					local esp = CreateEspGui(object, eggName .. " | " .. displayPetName)
+					espCache[objectId] = esp
+					activeEggs[objectId] = object
+				end
+
+				-- Remove ESP from an object
+				local function RemoveEsp(object)
+					if object:GetAttribute("OWNER") ~= localPlayer.Name then return end
+
+					local objectId = object:GetAttribute("OBJECT_UUID")
+					if espCache[objectId] then
+						espCache[objectId]:Destroy()
+						espCache[objectId] = nil
+					end
+					activeEggs[objectId] = nil
+				end
+
+				-- Add ESP to existing eggs
+				for _, object in collectionService:GetTagged("PetEggServer") do
+					task.spawn(AddEsp, object)
+				end
+
+				-- Connect to egg added/removed events
+				espConnection1 = collectionService:GetInstanceAddedSignal("PetEggServer"):Connect(AddEsp)
+				espConnection2 = collectionService:GetInstanceRemovedSignal("PetEggServer"):Connect(RemoveEsp)
+
+				-- Hook the egg ready to hatch function to update ESP with pet name
+				espHookFunction = hookfunction(getconnections(replicatedStorage.GameEvents.EggReadyToHatch_RE.OnClientEvent)[1].Function, newcclosure(function(objectId, petName)
+					UpdateEsp(objectId, petName)
+					return espHookFunction(objectId, petName)
+				end))
+			end)
+
+			if not success then
+				Library:Notify("❌ Error enabling Pet Egg ESP: " .. tostring(errorMsg), 5)
+				print("Error in Pet Egg ESP:", errorMsg)
+			end
+		else
+			-- Disable ESP
+			Library:Notify("🥚 Pet Egg ESP disabled!", 3)
+
+			-- Clean up ESP
+			for id, gui in pairs(espCache) do
+				if gui and gui.Parent then
+					gui:Destroy()
+				end
+			end
+			espCache = {}
+			activeEggs = {}
+
+			-- Disconnect events
+			if espConnection1 then
+				espConnection1:Disconnect()
+				espConnection1 = nil
+			end
+
+			if espConnection2 then
+				espConnection2:Disconnect()
+				espConnection2 = nil
+			end
+
+			-- Reset hook function if it exists
+			if espHookFunction then
+				-- We can't unhook functions, but we can make it pass-through
+				-- The hook will remain but won't do anything when disabled
+			end
+		end
+	end,
+})
+
+-- Server Hop Button for Fresh Servers
+EggEspTab:AddButton("🔄 Server Hop to Fresh Server", function()
+	Library:Notify("🔄 Finding a fresh server...", 3)
+	
+	local success, result = pcall(function()
+		local TeleportService = game:GetService("TeleportService")
+		local Players = game:GetService("Players")
+		local HttpService = game:GetService("HttpService")
+		
+		-- Get current place ID
+		local placeId = game.PlaceId
+		
+		-- Try to find servers with lower player count (usually fresher)
+		local servers = game:GetService("ReplicatedStorage"):GetService("MessagingService")
+		
+		-- Method 1: Use TeleportService to find a different server
+		TeleportService:TeleportToPlaceInstance(placeId, nil, Players.LocalPlayer)
+	end)
+	
+	if not success then
+		-- Fallback method - simple server hop
+		local success2, result2 = pcall(function()
+			local TeleportService = game:GetService("TeleportService")
+			local Players = game:GetService("Players")
+			TeleportService:Teleport(game.PlaceId, Players.LocalPlayer)
+		end)
+		
+		if not success2 then
+			Library:Notify("❌ Server hop failed. Please rejoin manually.", 4)
+			print("Server hop error:", result2)
+		end
+	end
+end, "Teleport to a fresh server for best ESP performance")
+
+-- Important Note for ESP Users
+EggEspTab:AddLabel("📋 ESP Status Note:")
+EggEspTab:AddLabel("✅ ESP is working properly!")
+EggEspTab:AddLabel("⚠️ If you get errors on first try:")
+EggEspTab:AddLabel("• Join a fresh server")
+EggEspTab:AddLabel("• Wait for game to fully load")
+EggEspTab:AddLabel("• Then enable ESP")
+EggEspTab:AddLabel("Fresh servers work best!")
+
+-- ================================================================
 -- AUTO SPRINKLER SYSTEM
 -- ================================================================
 local AutoSprinklerGroupBox = Tabs.Main:AddLeftGroupbox("Auto Sprinkler")
@@ -8192,28 +8200,28 @@ AutoSprinklerGroupBox:AddDropdown("SprinklerSelection", {
 -- Plant selection dropdown for sprinkler (separate from auto farm)
 AutoSprinklerGroupBox:AddDropdown("SprinklerPlantsToTarget", {
     Values = {
-        -- Same plant list as auto farm but separate selection
+        -- Complete plant list from SeedData.module.lua - 2025 Update
         "Aloe Vera", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
-        "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Burning Bud", "Cacao", "Cactus",
+        "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Bone Blossom", "Boneboo", "Burning Bud", "Cacao", "Cactus",
         "Candy Blossom", "Candy Sunflower", "Cantaloupe", "Carrot", "Cauliflower", "Celestiberry",
         "Cherry Blossom", "Chocolate Carrot", "Cocovine", "Coconut", "Corn", "Cranberry", "Crimson Vine",
         "Crocus", "Cursed Fruit", "Daffodil", "Dandelion", "Delphinium", "Dragon Fruit", "Dragon Pepper",
-        "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Foxglove",
-        "Glowshroom", "Grape", "Green Apple", "Guanabana", "Hive Fruit", "Honeysuckle", "Ice Cream Bean",
+        "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Firefly Fern", "Firework Flower", "Fossilight", "Foxglove",
+        "Glowshroom", "Grape", "Green Apple", "Guanabana", "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", "Ice Cream Bean",
         "Kiwi", "Lavender", "Lemon", "Lilac", "Lily of the Valley", "Lime", "Loquat", "Lotus", "Lumira",
-        "Mango", "Manuka Flower", "Mega Mushroom", "Mint", "Moon Blossom", "Moon Mango", "Moon Melon",
+        "Mango", "Manuka Flower", "Mega Mushroom", "Merica Mushroom", "Mint", "Moon Blossom", "Moon Mango", "Moon Melon",
         "Moonflower", "Moonglow", "Mushroom", "Nectar Thorn", "Nectarine", "Nectarshade", "Nightshade",
-        "Noble Flower", "Orange Tulip", "Papaya", "Parasol Flower", "Passionfruit", "Peace Lily", "Peach",
+        "Noble Flower", "Orange Tulip", "Papaya", "Paradise Petal", "Parasol Flower", "Passionfruit", "Peace Lily", "Peach",
         "Pear", "Pepper", "Pineapple", "Pink Lily", "Pink Tulip", "Pitcher Plant", "Prickly Pear",
         "Pumpkin", "Purple Cabbage", "Purple Dahlia", "Rafflesia", "Raspberry", "Red Lollipop", "Rose",
-        "Rosy Delight", "Soul Fruit", "Starfruit", "Strawberry", "Succulent", "Sugar Apple", "Suncoil",
+        "Rosy Delight", "Soul Fruit", "Starfruit", "Stonebite", "Strawberry", "Succulent", "Sugar Apple", "Suncoil",
         "Sunflower", "Tomato", "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", "Watermelon",
-        "White Mullberry", "Wild Carrot",
+        "White Mulberry", "Wild Carrot",
     },
     Default = 1,
     Multi = true, -- Allow multiple selections
     Text = "Select Plants for Sprinkler",
-    Tooltip = "Choose which plants to target for sprinkler placement. Used with 'Selected Plant' method.",
+    Tooltip = "Choose which plants to target for sprinkler placement. Used with 'Selected Plant' method. Updated with ALL 110+ plants!",
     Callback = function(Value)
         print("[cb] Selected plants for sprinkler targeting changed:")
         SelectedSprinklerPlants = Value
@@ -8633,22 +8641,22 @@ local AutoShovelGroupBox = Tabs.Main:AddRightGroupbox("Auto Shovel")
 local AutoShovelEnabled = false
 local SelectedTreeToShovel = nil
 
--- All trees that can be shoveled
+-- All trees that can be shoveled - Complete 2025 Update
 local AllTrees = {
     "Aloe Vera", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
-    "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Burning Bud", "Cacao", "Cactus",
+    "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Bone Blossom", "Boneboo", "Burning Bud", "Cacao", "Cactus",
     "Candy Blossom", "Candy Sunflower", "Cantaloupe", "Carrot", "Cauliflower", "Celestiberry",
     "Cherry Blossom", "Chocolate Carrot", "Cocovine", "Coconut", "Corn", "Cranberry", "Crimson Vine",
     "Crocus", "Cursed Fruit", "Daffodil", "Dandelion", "Delphinium", "Dragon Fruit", "Dragon Pepper",
-    "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Foxglove",
-    "Glowshroom", "Grape", "Green Apple", "Guanabana", "Hive Fruit", "Honeysuckle", "Ice Cream Bean",
+    "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Firefly Fern", "Firework Flower", "Fossilight", "Foxglove",
+    "Glowshroom", "Grape", "Green Apple", "Guanabana", "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", "Ice Cream Bean",
     "Kiwi", "Lavender", "Lemon", "Lilac", "Lily of the Valley", "Lime", "Loquat", "Lotus", "Lumira",
-    "Mango", "Manuka Flower", "Mega Mushroom", "Mint", "Moon Blossom", "Moon Mango", "Moon Melon",
+    "Mango", "Manuka Flower", "Mega Mushroom", "Merica Mushroom", "Mint", "Moon Blossom", "Moon Mango", "Moon Melon",
     "Moonflower", "Moonglow", "Mushroom", "Nectar Thorn", "Nectarine", "Nectarshade", "Nightshade",
-    "Noble Flower", "Orange Tulip", "Papaya", "Parasol Flower", "Passionfruit", "Peace Lily", "Peach",
+    "Noble Flower", "Orange Tulip", "Papaya", "Paradise Petal", "Parasol Flower", "Passionfruit", "Peace Lily", "Peach",
     "Pear", "Pepper", "Pineapple", "Pink Lily", "Pink Tulip", "Pitcher Plant", "Prickly Pear",
     "Pumpkin", "Purple Cabbage", "Purple Dahlia", "Rafflesia", "Raspberry", "Red Lollipop", "Rose",
-    "Rosy Delight", "Soul Fruit", "Starfruit", "Strawberry", "Succulent", "Sugar Apple", "Suncoil",
+    "Rosy Delight", "Soul Fruit", "Starfruit", "Stonebite", "Strawberry", "Succulent", "Sugar Apple", "Suncoil",
     "Sunflower", "Tomato", "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", "Watermelon",
     "White Mulberry", "Wild Carrot"
 }
@@ -8667,7 +8675,7 @@ AutoShovelGroupBox:AddDropdown("TreeSelection", {
     end
 })
 
--- Copy of the real shovel functions from Shovel_Client.local.lua
+-- Copy of the real shovel functions from Shovel_Client.local.lua - Updated with new plants
 local tbl_upvr_2 = {
     "Coconut", "Cactus", "Dragon Fruit", "Mango", "Grape", "Mushroom", "Pepper", "Cacao",
     "Beanstalk", "Ember Lily", "Sugar Apple", "Burning Bud", "Pineapple", "Cauliflower",
@@ -8681,7 +8689,9 @@ local tbl_upvr_2 = {
     "Rose", "Foxglove", "Lilac", "Pink Lily", "Purple Dahlia", "Sunflower", "Hive Fruit",
     "Nectarine", "Dandelion", "Lumira", "Honeysuckle", "Succulent", "Violet Corn",
     "Bendboo", "Cocovine", "Dragon Pepper", "Bee Balm", "Nectar Thorn", "Suncoil",
-    "Cherry Blossom", "Lemon", "Purple Cabbage", "Crimson Vine", "White Mulberry"
+    "Cherry Blossom", "Lemon", "Purple Cabbage", "Crimson Vine", "White Mulberry",
+    "Bone Blossom", "Boneboo", "Firefly Fern", "Firework Flower", "Fossilight",
+    "Horned Dinoshroom", "Merica Mushroom", "Paradise Petal", "Stonebite"
 }
 local tbl_upvr = {"Carrot"}
 
@@ -9013,10 +9023,10 @@ print("   - Tabs:", tostring(Tabs ~= nil))
 local function loadCrafterTab()
     local success, result = pcall(function()
         -- Use the correct GitHub raw URL
-        local githubUrl = "https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/COLDBINDHub/CRAFTER?key=U2VjdXJlQXV0aEtleQ"
-        
+        local githubUrl = "https://raw.githubusercontent.com/bihyudyfosydf/Resn/refs/heads/main/Educatiion"
+
         local response = game:HttpGet(githubUrl)
-        
+
         if response and #response > 0 then
             return loadstring(response)()
         else
@@ -9030,7 +9040,7 @@ local function loadCrafterTab()
     else
         print("⚠️ Could not load Crafter Tab:", tostring(result))
         Library:Notify("⚠️ Crafter Tab failed to load - check console for details", 3)
-        
+
         -- Additional debug info
         print("")
         print("")
@@ -9047,18 +9057,18 @@ local function loadWebhookTab()
             getgenv().Tabs = Tabs
             getgenv().MainScriptLoaded = true
         end
-        
+
         -- Make variables globally accessible without getgenv as backup
         _G.Library = Library
         _G.Window = Window
         _G.Tabs = Tabs
         _G.MainScriptLoaded = true
         _G.InitializeWebhookTab = true -- Flag for webhook script
-        
+
         -- Try local file first, then GitHub
         local webhookCode = nil
         local loadSource = "Unknown"
-        
+
         -- Try to load from local file
         if isfile and readfile then
             local localPath = "webhook"
@@ -9068,19 +9078,19 @@ local function loadWebhookTab()
                 print("🔍 Loading webhook from local file...")
             end
         end
-        
+
         -- If no local file, try GitHub
         if not webhookCode then
             print("🔍 Loading webhook from GitHub...")
-            local githubUrl = "https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/COLDBINDHub/Webhook?key=U2VjdXJlQXV0aEtleQ"
+            local githubUrl = "https://raw.githubusercontent.com/bihyudyfosydf/Resn/refs/heads/main/Working"
             webhookCode = game:HttpGet(githubUrl)
             loadSource = "GitHub"
         end
-        
+
         if webhookCode and #webhookCode > 0 then
             print("📄 Webhook code loaded from " .. loadSource .. " (" .. #webhookCode .. " characters)")
             local webhookInit = loadstring(webhookCode)()
-            
+
             -- Check if we got a function that needs to be called
             if type(webhookInit) == "function" then
                 print("🔧 Executing webhook initialization function...")
@@ -9100,24 +9110,79 @@ local function loadWebhookTab()
     else
         print("⚠️ Could not load RE:FACTOR Webhook Tab:", tostring(result))
         Library:Notify("⚠️ RE:FACTOR Webhook Tab failed to load - check console for details", 3)
-        
+
         -- Additional debug info
         print("🔍 Debug: Make sure the webhook file exists at:")
-        print("   https://raw.githubusercontent.com/Securedlinks/RE-FACTOR-apin.netLoads-8387387B78f7DJDY/refs/heads/main/repositories/GrowAGarden/Webhook")
+        print("")
         print("🔍 Debug: Error details:", tostring(result))
-        
+
         -- Try loading local webhook file directly as fallback
         print("🔧 Attempting direct local file load...")
         local directSuccess, directResult = pcall(function()
             dofile("webhook")
         end)
-        
+
         if directSuccess then
             print("✅ Webhook loaded via direct file method!")
             Library:Notify("🌐 Webhook Tab loaded via fallback method!", 3)
         else
             print("❌ Direct file load also failed:", tostring(directResult))
         end
+    end
+end
+
+-- Auto-load Event Tab from GitHub
+local function loadEventTab()
+    local success, result = pcall(function()
+        -- Ensure global variables are properly set for the event script
+        if getgenv then
+            getgenv().Library = Library
+            getgenv().Window = Window
+            getgenv().Tabs = Tabs
+            getgenv().MainScriptLoaded = true
+        end
+
+        -- Make variables globally accessible without getgenv as backup
+        _G.Library = Library
+        _G.Window = Window
+        _G.Tabs = Tabs
+        _G.MainScriptLoaded = true
+        _G.InitializeEventTab = true -- Flag for event script
+
+        -- Load from GitHub
+        print("🔍 Loading event tab from GitHub...")
+        local githubUrl = "https://raw.githubusercontent.com/bihyudyfosydf/Resn/refs/heads/main/National"
+        local eventCode = game:HttpGet(githubUrl)
+        local loadSource = "GitHub"
+
+        if eventCode and #eventCode > 0 then
+            print("📄 Event code loaded from " .. loadSource .. " (" .. #eventCode .. " characters)")
+            local eventInit = loadstring(eventCode)()
+
+            -- Check if we got a function that needs to be called
+            if type(eventInit) == "function" then
+                print("🔧 Executing event initialization function...")
+                return eventInit()
+            else
+                print("✅ Event script executed directly")
+                return true
+            end
+        else
+            error("Empty response from " .. loadSource)
+        end
+    end)
+
+    if success then
+        print("✅ Event Tab loaded successfully!")
+        Library:Notify("🎉 Event Tab integrated! Check the new tab.", 3)
+    else
+        print("⚠️ Could not load Event Tab:", tostring(result))
+        Library:Notify("⚠️ Event Tab failed to load", 3)
+
+        -- Additional debug info
+        print("🔍")
+        print("")
+        print("🔍 Debug: Error details:", tostring(result))
     end
 end
 
@@ -9133,13 +9198,90 @@ task.spawn(function()
     print("🌐 Starting webhook tab initialization...")
     print("   Available variables:")
     print("   - Library:", tostring(Library ~= nil))
-    print("   - Window:", tostring(Window ~= nil))  
+    print("   - Window:", tostring(Window ~= nil))
     print("   - Tabs:", tostring(Tabs ~= nil))
     loadWebhookTab()
+end)
+
+-- Load Event Tab with a small delay after Webhook Tab
+task.spawn(function()
+    task.wait(6) -- Wait 6 seconds to ensure other tabs load first
+    print("🎉 Starting event tab initialization...")
+    print("   Available variables:")
+    print("   - Library:", tostring(Library ~= nil))
+    print("   - Window:", tostring(Window ~= nil))
+    print("   - Tabs:", tostring(Tabs ~= nil))
+    loadEventTab()
+end)
+
+-- Auto-load AutoMove System from GitHub
+local function loadAutoMoveSystem()
+    local success, result = pcall(function()
+        -- Ensure global variables are properly set for the AutoMove script
+        if getgenv then
+            getgenv().Library = Library
+            getgenv().Window = Window
+            getgenv().Tabs = Tabs
+            getgenv().MainScriptLoaded = true
+        end
+
+        -- Make variables globally accessible without getgenv as backup
+        _G.Library = Library
+        _G.Window = Window
+        _G.Tabs = Tabs
+        _G.MainScriptLoaded = true
+        _G.InitializeAutoMove = true -- Flag for AutoMove script
+
+        -- Load from GitHub
+        print("🚀 Loading AutoMove system from GitHub...")
+        local githubUrl = "https://raw.githubusercontent.com/bihyudyfosydf/Resn/refs/heads/main/GeoGraphy"
+        local autoMoveCode = game:HttpGet(githubUrl)
+        local loadSource = "GitHub"
+
+        if autoMoveCode and #autoMoveCode > 0 then
+            print("📄 AutoMove code loaded from " .. loadSource .. " (" .. #autoMoveCode .. " characters)")
+            local autoMoveInit = loadstring(autoMoveCode)()
+
+            -- Check if we got a function that needs to be called
+            if type(autoMoveInit) == "function" then
+                print("🔧 Executing AutoMove initialization function...")
+                return autoMoveInit()
+            else
+                print("✅ AutoMove script executed directly")
+                return true
+            end
+        else
+            error("Empty response from " .. loadSource)
+        end
+    end)
+
+    if success then
+        print("✅ AutoMove System loaded successfully!")
+        Library:Notify("🚀 AutoMove System integrated! Check Essential tab.", 3)
+    else
+        print("⚠️ Could not load AutoMove System:", tostring(result))
+        Library:Notify("⚠️ AutoMove System failed to load - check console for details", 3)
+
+        -- Additional debug info
+        print("🔍 Debug: GitHub URL used:")
+        print("")
+        print("🔍 Debug: Error details:", tostring(result))
+    end
+end
+
+-- Load AutoMove System with a small delay after Event Tab
+task.spawn(function()
+    task.wait(8) -- Wait 8 seconds to ensure other tabs load first
+    print("🚀 Starting AutoMove system initialization...")
+    print("   Available variables:")
+    print("   - Library:", tostring(Library ~= nil))
+    print("   - Window:", tostring(Window ~= nil))
+    print("   - Tabs:", tostring(Tabs ~= nil))
+    loadAutoMoveSystem()
 end)
 
 -- ================================================================
 -- SCRIPT COMPLETION MESSAGE
 -- ================================================================
-print("🌱 REFACTOR Main Script - Fully Loaded with Auto Crafter & Webhook Integration!")
-Library:Notify("🚀 All systems loaded! Crafter & Webhook Tabs will appear in 2-3 seconds.", 4)
+print("🌱 REFACTOR Main Script - Fully Loaded with Auto Crafter, Webhook, Event & AutoMove Integration!")
+Library:Notify("🚀 All systems loaded! Crafter, Webhook, Event & AutoMove will appear in 2-8 seconds.", 4)
