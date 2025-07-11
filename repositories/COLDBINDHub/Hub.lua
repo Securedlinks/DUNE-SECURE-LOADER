@@ -94,7 +94,8 @@ end
 local gameId = game.PlaceId
 local gameIds = {
     dig = 126244816328678,
-    growAGarden = 126884695634066
+    growAGarden = 126884695634066,
+    nights99 = 79546208627805 -- 99 Nights
 }
 
 -- Function to validate key with server
@@ -123,12 +124,15 @@ local function executeScript(validatedKey)
     elseif gameId == gameIds.growAGarden then
         scriptUrl = "https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/GrowAGarden/GrowLoader.lua?key=" .. serverKey
         scriptName = "Grow A Garden"
+    elseif gameId == gameIds.nights99 then
+        scriptUrl = "https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/99Nights/NightsLoader.lua?key=" .. serverKey
+        scriptName = "99 Nights"
     else
         -- Game not supported - notify user about removed aimbot
-        createNotification("⚠️ Game Not Supported", "Removed Aimbot - too many issues which I'm not gonna fix.\nOnly DIG and Grow A Garden are currently supported.", true)
+        createNotification("⚠️ Game Not Supported", "Removed Aimbot - too many issues which I'm not gonna fix.\nOnly DIG, Grow A Garden, and 99 Nights are currently supported.", true)
         error("RE:FACTOR Hub: Game not supported (ID: " .. tostring(gameId) .. ")\n" ..
               "Removed Aimbot - too many issues which I'm not gonna fix.\n" ..
-              "Currently supported games: DIG, Grow A Garden")
+              "Currently supported games: DIG, Grow A Garden, and 99 Nights")
         return
     end
     
@@ -183,6 +187,8 @@ local function main()
             createNotification("✅ Key Valid", "Loading Dig Script...", false)
         elseif gameId == gameIds.growAGarden then
             createNotification("✅ Key Valid", "Loading Grow A Garden...", false)
+        elseif gameId == gameIds.nights99 then
+            createNotification("✅ Key Valid", "Loading 99 Nights...", false)
         else
             -- This will be handled in executeScript function
             createNotification("✅ Key Valid", "Checking game compatibility...", false)
