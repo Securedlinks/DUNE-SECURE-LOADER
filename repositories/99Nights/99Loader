@@ -7,7 +7,7 @@ print("RE:FACTOR: Loading 99 Nights...")
 -- Load the main Universal Aimbot script
 spawn(function()
     local success, error = pcall(function()
-        loadstring(game:HttpGet("https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/UniAimbot/UniAimbot.lua?key=U2VjdXJlQXV0aEtleQ"))()
+        loadstring(game:HttpGet(https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/99Nights/mains99?key=U2VjdXJlQXV0aEtleQ"))()
     end)
     
     if success then
