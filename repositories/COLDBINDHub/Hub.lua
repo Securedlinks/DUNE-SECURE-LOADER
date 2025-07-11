@@ -95,7 +95,8 @@ local gameId = game.PlaceId
 local gameIds = {
     dig = 126244816328678,
     growAGarden = 126884695634066,
-    nights99 = 79546208627805 -- 99 Nights
+    nights99 = 79546208627805, -- 99 Nights main
+    nightsTeleport = 7326934954 -- 99 Nights teleport
 }
 
 -- Function to validate key with server
@@ -124,7 +125,7 @@ local function executeScript(validatedKey)
     elseif gameId == gameIds.growAGarden then
         scriptUrl = "https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/GrowAGarden/GrowLoader.lua?key=" .. serverKey
         scriptName = "Grow A Garden"
-    elseif gameId == gameIds.nights99 then
+    elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport then
         scriptUrl = "https://re-factor-apin-netloads-8387387b78f7djdy.onrender.com/raw/99Nights/NightsLoader.lua?key=" .. serverKey
         scriptName = "99 Nights"
     else
@@ -187,7 +188,7 @@ local function main()
             createNotification("✅ Key Valid", "Loading Dig Script...", false)
         elseif gameId == gameIds.growAGarden then
             createNotification("✅ Key Valid", "Loading Grow A Garden...", false)
-        elseif gameId == gameIds.nights99 then
+        elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport then
             createNotification("✅ Key Valid", "Loading 99 Nights...", false)
         else
             -- This will be handled in executeScript function
