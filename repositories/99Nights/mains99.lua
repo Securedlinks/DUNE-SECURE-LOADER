@@ -1602,10 +1602,14 @@ local function FindSelectedTrees()
     return uniqueTrees
 end
 
+-- Add warning note about auto tree chopping being laggy
+TreeGroup:AddLabel("⚠️ WARNING: Auto Chop Wood can be very laggy!")
+TreeGroup:AddLabel("💡 Tip: Use for 20 seconds, then turn off and wait before using again")
+
 TreeGroup:AddToggle("TreeChopToggle", {
     Text = "Auto Chop Wood",
     Default = false,
-    Tooltip = "Auto Chop Wood",
+    Tooltip = "Auto Chop Wood - WARNING: Can be very laggy! Use for short periods only.",
     Callback = function(Value)
         TreeChopEnabled = Value
 
