@@ -139,21 +139,16 @@ local function AttackAnimal(animal)
         return false
     end
 
-    -- Ensure tool is equipped
-    if tool.Parent ~= player.Character then
-        -- Try to equip the tool (works in most games)
-        pcall(function()
-            player.Character:FindFirstChildOfClass("Humanoid"):EquipTool(tool)
-        end)
-    end
+    -- Generate a unique ID (similar to the one you found)
+    local uniqueId = tostring(math.random(10, 99)) .. "_" .. tostring(tick()):gsub("%.", "")
 
-    -- Generate a unique ID similar to manual pattern but allow repeats per swing
-    local uniqueId = "3_" .. tostring(math.random(1000000000, 9999999999))
-
-    -- Use CFrame that looks from player toward the target (seems to match manual)
+    -- Get the animal's position for CFrame
+    local animalPosition = animal.HumanoidRootPart.Position
     local playerPosition = player.Character.HumanoidRootPart.Position
-    local targetPosition = animal.HumanoidRootPart.Position
-    local attackCFrame = CFrame.lookAt(playerPosition, targetPosition)
+
+    -- Create CFrame looking at the animal
+    local lookDirection = (animalPosition - playerPosition).Unit
+    local attackCFrame = CFrame.lookAt(playerPosition, animalPosition)
 
     -- Prepare arguments for the remote call
     local args = {
@@ -171,21 +166,19 @@ local function AttackAnimal(animal)
     return success
 end
 
--- Main Kill Aura loop (now attacks anything with Humanoid)
+-- Main Kill Aura loop
 local function KillAuraLoop()
     while KillAuraEnabled do
-        local nearbyTargets = GetNearbyTargets()
-        print("[KillAura][DEBUG] Found targets:", #nearbyTargets)
-        for _, target in pairs(nearbyTargets) do
-            if target and target.Parent then
-                print("[KillAura][DEBUG] Attempting to attack:", target.Name)
-                AttackTarget(target)
-                -- Reduced wait for faster attacks
-                wait(0.01)
+        local nearbyAnimals = GetNearbyAnimals()
+
+        for _, animal in pairs(nearbyAnimals) do
+            if animal and animal.Parent then
+                AttackAnimal(animal)
+                wait(0.1) -- Small delay between attacks
             end
         end
-        -- Reduced wait for faster scan cycles
-        wait(0.01)
+
+        wait(0.2) -- Delay before next scan
     end
 end
 
@@ -2812,15 +2805,8 @@ local function ScanForLostKids()
 
         LostKidsDropdown:SetValues(dropdownOptions)
 
-        -- Only select the first kid if nothing is selected or current selection is invalid
-        local found = false
-        for _, v in ipairs(dropdownOptions) do
-            if v == SelectedLostKid then
-                found = true
-                break
-            end
-        end
-        if #dropdownOptions > 0 and (not SelectedLostKid or not found) then
+        -- Select the first kid by default if available
+        if #dropdownOptions > 0 then
             LostKidsDropdown:SetValue(dropdownOptions[1])
         end
     end
@@ -3045,13 +3031,6 @@ Library:OnUnload(function()
 	-- Stop Eat when script is unloaded
 	EatEnabled = false
 
-	-- Stop Player movement overrides when script is unloaded
-	WalkSpeedEnabled = false
-	JumpPowerEnabled = false
-	if PlayerMovementConnection then
-		PlayerMovementConnection:Disconnect()
-	end
-
 	-- Clean up radius visualization and connections
 	HideRadiusVisualization()
 
@@ -3135,3 +3114,138 @@ CampfireGroup:AddToggle("AutoCampfireToggle", {
         end
     end,
 })
+
+
+
+-- Function to check if object is a valid target (has Humanoid, not local player)
+local function IsValidTarget(obj)
+    if not obj or not obj:IsA("Model") then return false end
+    local humanoid = obj:FindFirstChildOfClass("Humanoid")
+    -- Accept any model with a Humanoid, even if it doesn't have HumanoidRootPart
+    if humanoid and obj ~= game.Players.LocalPlayer.Character then
+        return true
+    end
+    return false
+end
+
+-- Helper to get a root part for a model (HumanoidRootPart, or any BasePart)
+local function GetModelRootPart(model)
+    if model:FindFirstChild("HumanoidRootPart") then
+        return model.HumanoidRootPart
+    end
+    -- Try PrimaryPart
+    if model.PrimaryPart then
+        return model.PrimaryPart
+    end
+    -- Try any BasePart
+    for _, child in ipairs(model:GetDescendants()) do
+        if child:IsA("BasePart") then
+            return child
+        end
+    end
+    return nil
+end
+
+-- Function to get nearby valid targets
+local function GetNearbyTargets()
+    local player = game.Players.LocalPlayer
+    if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then
+        return {}
+    end
+
+    local playerPosition = player.Character.HumanoidRootPart.Position
+    local nearbyTargets = {}
+
+    -- Check workspace.Characters folder first
+    if workspace:FindFirstChild("Characters") then
+        for _, model in pairs(workspace.Characters:GetChildren()) do
+            if IsValidTarget(model) then
+                local root = GetModelRootPart(model)
+                if root then
+                    local distance = (root.Position - playerPosition).Magnitude
+                    if distance <= KillAuraRange then
+                        table.insert(nearbyTargets, model)
+                    end
+                end
+            end
+        end
+    end
+
+    -- Also check direct workspace children
+    for _, model in pairs(workspace:GetChildren()) do
+        if IsValidTarget(model) then
+            local root = GetModelRootPart(model)
+            if root then
+                local distance = (root.Position - playerPosition).Magnitude
+                if distance <= KillAuraRange then
+                    table.insert(nearbyTargets, model)
+                end
+            end
+        end
+    end
+
+    return nearbyTargets
+end
+
+-- Function to attack a target using the proper remote
+local function AttackTarget(target)
+    local root = GetModelRootPart(target)
+    if not target or not root then
+        print("[KillAura][DEBUG] Skipping target (no root part):", target and target.Name)
+        return false
+    end
+
+    local player = game.Players.LocalPlayer
+    local tool = GetPlayerTool()
+
+    if not tool then
+        Library:Notify({
+            Title = "Kill Aura",
+            Description = "No weapon found in inventory!",
+            Time = 3,
+        })
+        return false
+    end
+
+    if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then
+        return false
+    end
+
+    local uniqueId = tostring(math.random(10, 99)) .. "_" .. tostring(tick()):gsub("%.", "")
+    local targetPosition = root.Position
+    local playerPosition = player.Character.HumanoidRootPart.Position
+    local attackCFrame = CFrame.lookAt(playerPosition, targetPosition)
+
+    local args = {
+        target,  -- Target model
+        tool,    -- Player's weapon
+        uniqueId, -- Unique ID
+        attackCFrame -- Attack position and direction
+    }
+
+    print("[KillAura][DEBUG] Attacking target:", target.Name, "| Tool:", tool.Name, "| uniqueId:", uniqueId)
+    print("[KillAura][DEBUG] Args:", args[1], args[2], args[3], args[4])
+
+    local success, result = pcall(function()
+        return game:GetService("ReplicatedStorage"):WaitForChild("RemoteEvents"):WaitForChild("ToolDamageObject"):InvokeServer(unpack(args))
+    end)
+
+    print("[KillAura][DEBUG] Attack success:", success)
+    return success
+end
+
+-- Main Kill Aura loop (now attacks anything with Humanoid)
+local function KillAuraLoop()
+    while KillAuraEnabled do
+        local nearbyTargets = GetNearbyTargets()
+        print("[KillAura][DEBUG] Found targets:", #nearbyTargets)
+        for _, target in pairs(nearbyTargets) do
+            if target and target.Parent then
+                print("[KillAura][DEBUG] Attempting to attack:", target.Name)
+                AttackTarget(target)
+                wait(0.1)
+            end
+        end
+        wait(0.2)
+    end
+end
