@@ -50,8 +50,8 @@ local bodyVelocity = nil -- BodyVelocity for smooth movement
 
 -- Create Window
 local Window = Library:CreateWindow({
-    Title = "RE:FACTORE",
-    Footer = "MADE BY MICHEAL DOXINS",
+    Title = "arc.gg",
+    Footer = "MADE BY taevo",
     Icon = 137010157074208,
     NotifySide = "Right",
     ShowCustomCursor = false,
@@ -4385,7 +4385,7 @@ MenuGroup:AddButton({
             autoWalkConnection:Disconnect()
         end
 
-        print("🔴 RE:FACTORE Unloaded")
+        print("🔴 arc.gg Unloaded")
         Library:Unload()
     end,
     Tooltip = "Unload the UI",
@@ -4397,7 +4397,7 @@ Library.ToggleKeybind = Options.MenuKeybind
 -- Add UI Information
 local InfoGroup = Tabs["UI Settings"]:AddRightGroupbox("Information", "info")
 
-InfoGroup:AddLabel("RE:FACTORE v1.0")
+InfoGroup:AddLabel("arc.gg v1.0")
 InfoGroup:AddLabel("Made by: MICHEAL DOXINS")
 InfoGroup:AddLabel("Features:")
 InfoGroup:AddLabel("• Auto Dig & Equip")
@@ -4409,14 +4409,14 @@ InfoGroup:AddLabel("• Player Movement")
 
 -- Theme Manager
 ThemeManager:SetLibrary(Library)
-ThemeManager:SetFolder("RE-FACTORE")
+ThemeManager:SetFolder("arc.gg")
 ThemeManager:ApplyToTab(Tabs["UI Settings"])
 
 -- Save Manager
 SaveManager:SetLibrary(Library)
-SaveManager:SetFolder("RE-FACTORE/configs")
+SaveManager:SetFolder("arc.gg/configs")
 SaveManager:BuildConfigSection(Tabs["UI Settings"])
 SaveManager:LoadAutoloadConfig()
 
-print("🎯 RE:FACTORE Loaded!")
+print("🎯 arc.gg Loaded!")
 print("📖 Use the toggles to enable Auto Equip Shovel and Auto Dig")

@@ -19,7 +19,7 @@ const KEY_ROTATION_INTERVAL = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
 
 // Function to generate a new set of keys
 function generateNewKeys() {
-    const prefixes = ['RF_', 'REFACTOR_', 'RFH_', 'RF_PREMIUM_', 'RF_ELITE_', 'RF_VIP_', 'RF_ULTIMATE_', 'RF_MASTER_', 'RF_LEGEND_', 'RF_ALPHA_', 'RF_BETA_', 'RF_GAMMA_', 'RF_DELTA_', 'RF_OMEGA_'];
+    const prefixes = ['AG_', 'ARCGG_', 'ARC_', 'AG_PREMIUM_', 'AG_ELITE_', 'AG_VIP_', 'AG_ULTIMATE_', 'AG_MASTER_', 'AG_LEGEND_', 'AG_ALPHA_', 'AG_BETA_', 'AG_GAMMA_', 'AG_DELTA_', 'AG_OMEGA_'];
     const suffixes = ['_2025', '_KEY', '_ACCESS', '_PREMIUM', '_EXCLUSIVE', '_PRO', '_ELITE', '_MASTER', '_LEGEND', '_VIP', '_ULTIMATE', '_ALPHA', '_BETA', '_GAMMA', '_DELTA', '_OMEGA'];
     
     const newKeys = [];
