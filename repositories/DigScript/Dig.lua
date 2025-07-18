@@ -51,7 +51,7 @@ local bodyVelocity = nil -- BodyVelocity for smooth movement
 -- Create Window
 local Window = Library:CreateWindow({
     Title = "arc.gg",
-    Footer = "MADE BY MICHEAL DOXINS",
+    Footer = "MADE BY taevo",
     Icon = 137010157074208,
     NotifySide = "Right",
     ShowCustomCursor = false,
