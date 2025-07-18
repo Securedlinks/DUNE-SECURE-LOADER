@@ -12,55 +12,150 @@ const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD_HASH = '$2a$10$f0d9.KMtFWWRwzVAs3vtL.8vkVs350yjUTi0rfSVKbKrDUlLyUTVC'; // "#*c(&#&7s6sdgshj8489293874)dsshgdkfs"
 const ACCESS_KEY = 'U2VjdXJlQXV0aEtleQ';
 
-// Key rotation system
-let VALID_HUB_KEYS = [];
-let lastKeyRotation = 0;
-const KEY_ROTATION_INTERVAL = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
+// Persistent Key Storage System
+const KEYS_FILE_PATH = path.join(__dirname, 'keys_storage.json');
+const KEY_EXPIRY_TIME = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
+const KEYS_PER_BATCH = 20; // Generate 20 keys per batch
 
-// Function to generate a new set of keys
-function generateNewKeys() {
+// Key storage structure: { key: string, createdAt: number, expiresAt: number }
+let keyStorage = {
+    keys: [],
+    lastGeneration: 0
+};
+
+// Load keys from persistent storage
+function loadKeysFromStorage() {
+    try {
+        if (fs.existsSync(KEYS_FILE_PATH)) {
+            const data = fs.readFileSync(KEYS_FILE_PATH, 'utf8');
+            keyStorage = JSON.parse(data);
+            console.log(`📁 Loaded ${keyStorage.keys.length} keys from persistent storage`);
+            
+            // Clean up expired keys
+            cleanupExpiredKeys();
+        } else {
+            console.log('📁 No persistent storage found, creating new key storage');
+            keyStorage = {
+                keys: [],
+                lastGeneration: 0
+            };
+        }
+    } catch (error) {
+        console.error('❌ Error loading keys from storage:', error.message);
+        keyStorage = {
+            keys: [],
+            lastGeneration: 0
+        };
+    }
+}
+
+// Save keys to persistent storage
+function saveKeysToStorage() {
+    try {
+        fs.writeFileSync(KEYS_FILE_PATH, JSON.stringify(keyStorage, null, 2));
+        console.log(`💾 Saved ${keyStorage.keys.length} keys to persistent storage`);
+    } catch (error) {
+        console.error('❌ Error saving keys to storage:', error.message);
+    }
+}
+
+// Clean up expired keys
+function cleanupExpiredKeys() {
+    const now = Date.now();
+    const beforeCount = keyStorage.keys.length;
+    
+    keyStorage.keys = keyStorage.keys.filter(keyData => {
+        return keyData.expiresAt > now;
+    });
+    
+    const expiredCount = beforeCount - keyStorage.keys.length;
+    if (expiredCount > 0) {
+        console.log(`🧹 Cleaned up ${expiredCount} expired keys`);
+        saveKeysToStorage();
+    }
+}
+
+// Generate a single key with metadata
+function generateSingleKey() {
     const prefixes = ['AG_', 'ARCGG_', 'ARC_', 'AG_PREMIUM_', 'AG_ELITE_', 'AG_VIP_', 'AG_ULTIMATE_', 'AG_MASTER_', 'AG_LEGEND_', 'AG_ALPHA_', 'AG_BETA_', 'AG_GAMMA_', 'AG_DELTA_', 'AG_OMEGA_'];
     const suffixes = ['_2025', '_KEY', '_ACCESS', '_PREMIUM', '_EXCLUSIVE', '_PRO', '_ELITE', '_MASTER', '_LEGEND', '_VIP', '_ULTIMATE', '_ALPHA', '_BETA', '_GAMMA', '_DELTA', '_OMEGA'];
     
-    const newKeys = [];
+    const prefix = prefixes[Math.floor(Math.random() * prefixes.length)];
+    const suffix = suffixes[Math.floor(Math.random() * suffixes.length)];
+    const randomPart = Math.random().toString(36).substring(2, 12).toUpperCase();
+    const key = `${prefix}${randomPart}${suffix}`;
     
-    for (let i = 0; i < 15; i++) {
-        const prefix = prefixes[Math.floor(Math.random() * prefixes.length)];
-        const suffix = suffixes[Math.floor(Math.random() * suffixes.length)];
-        const randomPart = Math.random().toString(36).substring(2, 12).toUpperCase();
-        const key = `${prefix}${randomPart}${suffix}`;
-        newKeys.push(key);
+    const now = Date.now();
+    return {
+        key: key,
+        createdAt: now,
+        expiresAt: now + KEY_EXPIRY_TIME
+    };
+}
+
+// Generate new batch of keys
+function generateNewKeyBatch() {
+    const newKeys = [];
+    for (let i = 0; i < KEYS_PER_BATCH; i++) {
+        newKeys.push(generateSingleKey());
     }
     
+    keyStorage.keys.push(...newKeys);
+    keyStorage.lastGeneration = Date.now();
+    
+    saveKeysToStorage();
+    
+    console.log(`🔑 Generated ${newKeys.length} new keys (Total: ${keyStorage.keys.length})`);
     return newKeys;
 }
 
-// Initialize keys on server start
-function initializeKeys() {
-    VALID_HUB_KEYS = generateNewKeys();
-    lastKeyRotation = Date.now();
-    console.log(`🔑 Keys initialized: ${VALID_HUB_KEYS.length} new keys generated`);
+// Get all valid (non-expired) keys
+function getValidKeys() {
+    cleanupExpiredKeys();
+    return keyStorage.keys.map(keyData => keyData.key);
 }
 
-// Function to rotate keys if needed
-function rotateKeysIfNeeded() {
-    const now = Date.now();
-    if (now - lastKeyRotation >= KEY_ROTATION_INTERVAL) {
-        const oldKeysCount = VALID_HUB_KEYS.length;
-        VALID_HUB_KEYS = generateNewKeys();
-        lastKeyRotation = now;
-        console.log(`🔄 Keys rotated: ${oldKeysCount} old keys invalidated, ${VALID_HUB_KEYS.length} new keys generated`);
-        return true;
+// Check if we need more keys and generate them
+function ensureAdequateKeys() {
+    const validKeys = getValidKeys();
+    const minimumKeys = 10; // Always maintain at least 10 valid keys
+    
+    if (validKeys.length < minimumKeys) {
+        console.log(`⚠️ Low key count (${validKeys.length}), generating more keys...`);
+        generateNewKeyBatch();
     }
-    return false;
+}
+
+// Initialize the persistent key system
+function initializePersistentKeys() {
+    loadKeysFromStorage();
+    
+    // If no keys exist, generate initial batch
+    if (keyStorage.keys.length === 0) {
+        console.log('� No existing keys found, generating initial batch...');
+        generateNewKeyBatch();
+    } else {
+        // Clean up expired keys and check if we need more
+        ensureAdequateKeys();
+    }
+    
+    console.log(`✅ Key system initialized with ${getValidKeys().length} valid keys`);
+}
+
+// Function to validate a key
+function isValidKey(key) {
+    cleanupExpiredKeys();
+    return keyStorage.keys.some(keyData => keyData.key === key);
 }
 
 // Initialize keys on startup
-initializeKeys();
+initializePersistentKeys();
 
-// Set up automatic key rotation every hour (checks if 24 hours have passed)
+// Set up automatic key maintenance every hour
 setInterval(() => {
-    rotateKeysIfNeeded();
+    console.log('🔄 Running scheduled key maintenance...');
+    cleanupExpiredKeys();
+    ensureAdequateKeys();
 }, 60 * 60 * 1000); // Check every hour
 
 
@@ -501,7 +596,7 @@ app.get('/validate-key', (req, res) => {
     }
     
     // Validate the key
-    if (VALID_HUB_KEYS.includes(key)) {
+    if (isValidKey(key)) {
         console.log(`[KEY-VALIDATION] Valid key accepted`);
         res.setHeader('Content-Type', 'text/plain');
         res.setHeader('Access-Control-Allow-Origin', '*');
@@ -544,46 +639,90 @@ app.get('/api/bot/keys', (req, res) => {
         return res.status(403).json({ success: false, message: 'Unauthorized' });
     }
     
-    // Check if keys need rotation
-    rotateKeysIfNeeded();
+    // Clean up expired keys and ensure we have enough
+    cleanupExpiredKeys();
+    ensureAdequateKeys();
+    
+    const validKeys = getValidKeys();
     
     res.json({
         success: true,
-        keys: VALID_HUB_KEYS,
-        lastRotation: lastKeyRotation,
-        nextRotation: lastKeyRotation + KEY_ROTATION_INTERVAL,
-        timeUntilRotation: (lastKeyRotation + KEY_ROTATION_INTERVAL) - Date.now()
+        keys: validKeys,
+        totalKeys: validKeys.length,
+        lastGeneration: keyStorage.lastGeneration,
+        keyStatus: 'active',
+        expiryTime: KEY_EXPIRY_TIME,
+        message: 'Keys refresh every 24 hours'
     });
 });
 
-// Manual key rotation endpoint (admin only)
-app.post('/api/admin/rotate-keys', requireAuth, (req, res) => {
-    const oldKeysCount = VALID_HUB_KEYS.length;
-    VALID_HUB_KEYS = generateNewKeys();
-    lastKeyRotation = Date.now();
+// Manual key generation endpoint (admin only)
+app.post('/api/admin/generate-keys', requireAuth, (req, res) => {
+    const { count } = req.body;
+    const keyCount = Math.min(Math.max(parseInt(count) || KEYS_PER_BATCH, 1), 50); // Between 1-50 keys
     
-    console.log(`🔄 Manual key rotation: ${oldKeysCount} old keys invalidated, ${VALID_HUB_KEYS.length} new keys generated`);
+    const newKeys = [];
+    for (let i = 0; i < keyCount; i++) {
+        newKeys.push(generateSingleKey());
+    }
+    
+    keyStorage.keys.push(...newKeys);
+    keyStorage.lastGeneration = Date.now();
+    saveKeysToStorage();
+    
+    console.log(`🔄 Manual key generation: ${keyCount} new keys generated`);
     
     res.json({
         success: true,
-        message: 'Keys rotated successfully',
-        newKeysCount: VALID_HUB_KEYS.length,
-        rotationTime: lastKeyRotation
+        message: `${keyCount} keys generated successfully`,
+        newKeys: newKeys.map(k => k.key),
+        totalKeys: keyStorage.keys.length
     });
 });
 
-// Get key rotation status
-app.get('/api/key-status', (req, res) => {
+// Get detailed key information (admin only)
+app.get('/api/admin/key-details', requireAuth, (req, res) => {
+    cleanupExpiredKeys();
+    
     const now = Date.now();
-    const timeUntilRotation = (lastKeyRotation + KEY_ROTATION_INTERVAL) - now;
+    const keyDetails = keyStorage.keys.map(keyData => ({
+        key: keyData.key,
+        createdAt: new Date(keyData.createdAt).toLocaleString(),
+        expiresAt: new Date(keyData.expiresAt).toLocaleString(),
+        timeUntilExpiry: keyData.expiresAt - now,
+        isExpired: keyData.expiresAt <= now
+    }));
     
     res.json({
         success: true,
-        totalKeys: VALID_HUB_KEYS.length,
-        lastRotation: lastKeyRotation,
-        nextRotation: lastKeyRotation + KEY_ROTATION_INTERVAL,
-        timeUntilRotation: timeUntilRotation > 0 ? timeUntilRotation : 0,
-        rotationStatus: timeUntilRotation > 0 ? 'Active' : 'Rotation Due'
+        keys: keyDetails,
+        totalKeys: keyDetails.length,
+        validKeys: keyDetails.filter(k => !k.isExpired).length,
+        expiredKeys: keyDetails.filter(k => k.isExpired).length
+    });
+});
+
+// Get key system status
+app.get('/api/key-status', (req, res) => {
+    cleanupExpiredKeys();
+    
+    const validKeys = getValidKeys();
+    const now = Date.now();
+    
+    // Calculate average time until expiry
+    const avgExpiryTime = keyStorage.keys.length > 0 
+        ? keyStorage.keys.reduce((sum, key) => sum + (key.expiresAt - now), 0) / keyStorage.keys.length
+        : 0;
+    
+    res.json({
+        success: true,
+        totalKeys: validKeys.length,
+        keySystemType: 'active',
+        lastGeneration: keyStorage.lastGeneration,
+        averageTimeUntilExpiry: Math.max(avgExpiryTime, 0),
+        keyExpiryTime: KEY_EXPIRY_TIME,
+        status: validKeys.length > 0 ? 'Active' : 'No Valid Keys',
+        message: 'Keys refresh every 24 hours'
     });
 });
 
@@ -592,8 +731,9 @@ app.listen(PORT, () => {
     console.log(`Access key: ${ACCESS_KEY}`);
     console.log(`Admin password: #*c(&#&7s6sdgshj8489293874)dsshgdkfs`);
     console.log(`🔑 Key System Status:`);
-    console.log(`   - Total keys: ${VALID_HUB_KEYS.length}`);
-    console.log(`   - Next rotation: ${new Date(lastKeyRotation + KEY_ROTATION_INTERVAL).toLocaleString()}`);
-    console.log(`   - Rotation interval: 24 hours`);
+    console.log(`   - Total valid keys: ${getValidKeys().length}`);
+    console.log(`   - Key expiry time: 24 hours per key`);
+    console.log(`   - Storage file: ${KEYS_FILE_PATH}`);
+    console.log(`   - Keys saved to disk for persistence`);
     console.log(`📡 Bot API: ${PORT === 3000 ? 'http://localhost:3000' : `https://your-domain.com`}/api/bot/keys`);
 });
