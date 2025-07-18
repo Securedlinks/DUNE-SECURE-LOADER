@@ -20,42 +20,79 @@ const KEYS_PER_BATCH = 20; // Generate 20 keys per batch
 // Key storage structure: { key: string, createdAt: number, expiresAt: number }
 let keyStorage = {
     keys: [],
-    lastGeneration: 0
+    lastGeneration: Date.now()
 };
+
+// Ensure the keys_storage.json file is created with proper structure
+function ensureStorageFileExists() {
+    try {
+        if (!fs.existsSync(KEYS_FILE_PATH)) {
+            const initialData = {
+                keys: [],
+                lastGeneration: Date.now()
+            };
+            fs.writeFileSync(KEYS_FILE_PATH, JSON.stringify(initialData, null, 2));
+            console.log('📁 Created new keys_storage.json file');
+        }
+    } catch (error) {
+        console.error('❌ Error creating storage file:', error.message);
+    }
+}
 
 // Load keys from persistent storage
 function loadKeysFromStorage() {
     try {
+        ensureStorageFileExists();
+        
         if (fs.existsSync(KEYS_FILE_PATH)) {
             const data = fs.readFileSync(KEYS_FILE_PATH, 'utf8');
-            keyStorage = JSON.parse(data);
+            const parsedData = JSON.parse(data);
+            
+            // Ensure the data has the correct structure
+            if (parsedData && typeof parsedData === 'object') {
+                keyStorage.keys = Array.isArray(parsedData.keys) ? parsedData.keys : [];
+                keyStorage.lastGeneration = parsedData.lastGeneration || Date.now();
+            } else {
+                throw new Error('Invalid data structure');
+            }
+            
             console.log(`📁 Loaded ${keyStorage.keys.length} keys from persistent storage`);
             
-            // Clean up expired keys
+            // Clean up expired keys immediately after loading
             cleanupExpiredKeys();
         } else {
             console.log('📁 No persistent storage found, creating new key storage');
             keyStorage = {
                 keys: [],
-                lastGeneration: 0
+                lastGeneration: Date.now()
             };
+            saveKeysToStorage();
         }
     } catch (error) {
         console.error('❌ Error loading keys from storage:', error.message);
+        console.log('🔄 Creating fresh key storage...');
         keyStorage = {
             keys: [],
-            lastGeneration: 0
+            lastGeneration: Date.now()
         };
+        saveKeysToStorage();
     }
 }
 
 // Save keys to persistent storage
 function saveKeysToStorage() {
     try {
-        fs.writeFileSync(KEYS_FILE_PATH, JSON.stringify(keyStorage, null, 2));
+        const dataToSave = {
+            keys: keyStorage.keys,
+            lastGeneration: keyStorage.lastGeneration || Date.now()
+        };
+        
+        fs.writeFileSync(KEYS_FILE_PATH, JSON.stringify(dataToSave, null, 2));
         console.log(`💾 Saved ${keyStorage.keys.length} keys to persistent storage`);
+        return true;
     } catch (error) {
         console.error('❌ Error saving keys to storage:', error.message);
+        return false;
     }
 }
 
@@ -128,18 +165,27 @@ function ensureAdequateKeys() {
 
 // Initialize the persistent key system
 function initializePersistentKeys() {
+    console.log('🔄 Initializing persistent key system...');
+    
+    // First ensure storage file exists
+    ensureStorageFileExists();
+    
+    // Load existing keys
     loadKeysFromStorage();
     
     // If no keys exist, generate initial batch
     if (keyStorage.keys.length === 0) {
-        console.log('� No existing keys found, generating initial batch...');
+        console.log('🔑 No existing keys found, generating initial batch...');
         generateNewKeyBatch();
     } else {
         // Clean up expired keys and check if we need more
+        const validKeysCount = getValidKeys().length;
+        console.log(`🔍 Found ${validKeysCount} valid keys after cleanup`);
         ensureAdequateKeys();
     }
     
-    console.log(`✅ Key system initialized with ${getValidKeys().length} valid keys`);
+    const finalValidCount = getValidKeys().length;
+    console.log(`✅ Key system initialized with ${finalValidCount} valid keys`);
 }
 
 // Function to validate a key
@@ -157,8 +203,6 @@ setInterval(() => {
     cleanupExpiredKeys();
     ensureAdequateKeys();
 }, 60 * 60 * 1000); // Check every hour
-
-
 
 // Middleware
 app.use(express.json());
@@ -372,7 +416,7 @@ app.delete('/api/repositories/:repo/files/:filename', requireAuth, (req, res) =>
     }
 });
 
-// Raw script access for Roblox loadstring (now with obfuscation)
+// Raw script access for Roblox loadstring
 app.get('/raw/:repo/:filename', (req, res) => {
     const { key } = req.query;
     const { repo, filename } = req.params;
@@ -398,13 +442,6 @@ app.get('/raw/:repo/:filename', (req, res) => {
                      userAgentLower.includes('mozilla') ||
                      userAgentLower.includes('msie') ||
                      userAgentLower.includes('trident') ||
-                     userAgentLower.includes('brave') ||
-                     userAgentLower.includes('vivaldi') ||
-                     userAgentLower.includes('yandex') ||
-                     userAgentLower.includes('samsung') ||
-                     userAgentLower.includes('miui') ||
-                     userAgentLower.includes('ucbrowser') ||
-                     userAgentLower.includes('duckduckgo') ||
                      userAgentLower.includes('browser') ||
                      userAgentLower.includes('web') ||
                      userAgentLower.includes('html') ||
@@ -413,111 +450,29 @@ app.get('/raw/:repo/:filename', (req, res) => {
                      userAgentLower.includes('wget') ||
                      userAgentLower.includes('postman') ||
                      userAgentLower.includes('insomnia') ||
-                     userAgentLower.includes('arc') ||            // Arc Browser
-                     userAgentLower.includes('tor') ||            // Tor Browser
-                     userAgentLower.includes('focus') ||          // Firefox Focus
-                     userAgentLower.includes('kiwi') ||           // Kiwi Browser
-                     userAgentLower.includes('via') ||            // Via Browser
-                     userAgentLower.includes('silk') ||           // Amazon Silk
-                     userAgentLower.includes('zen') ||            // Zen Browser
-                     userAgentLower.includes('ladybird') ||       // Ladybird Browser
-                     userAgentLower.includes('dia') ||            // Dia Browser
-                     userAgentLower.includes('waterfox') ||       // Waterfox
-                     userAgentLower.includes('librewolf') ||      // LibreWolf
-                     userAgentLower.includes('pale') ||           // Pale Moon
-                     userAgentLower.includes('basilisk') ||       // Basilisk
-                     userAgentLower.includes('seamonkey') ||      // SeaMonkey
-                     userAgentLower.includes('icecat') ||         // GNU IceCat
-                     userAgentLower.includes('iceweasel') ||      // Iceweasel
-                     userAgentLower.includes('midori') ||         // Midori
-                     userAgentLower.includes('epiphany') ||       // GNOME Web (Epiphany)
-                     userAgentLower.includes('konqueror') ||      // Konqueror
-                     userAgentLower.includes('lynx') ||           // Lynx
-                     userAgentLower.includes('links') ||          // Links
-                     userAgentLower.includes('w3m') ||            // w3m
-                     userAgentLower.includes('elinks') ||         // ELinks
-                     userAgentLower.includes('netsurf') ||        // NetSurf
-                     userAgentLower.includes('falkon') ||         // Falkon
-                     userAgentLower.includes('qutebrowser') ||    // qutebrowser
-                     userAgentLower.includes('luakit') ||         // Luakit
-                     userAgentLower.includes('surf') ||           // Surf
-                     userAgentLower.includes('uzbl') ||           // Uzbl
-                     userAgentLower.includes('vimb') ||           // Vimb
-                     userAgentLower.includes('nyxt') ||           // Nyxt
-                     userAgentLower.includes('next') ||           // Next Browser
-                     userAgentLower.includes('sleipnir') ||       // Sleipnir
-                     userAgentLower.includes('maxthon') ||        // Maxthon
-                     userAgentLower.includes('avant') ||          // Avant Browser
-                     userAgentLower.includes('comodo') ||         // Comodo Dragon
-                     userAgentLower.includes('slimjet') ||        // SlimJet
-                     userAgentLower.includes('cent') ||           // CentBrowser
-                     userAgentLower.includes('360') ||            // 360 Browser
-                     userAgentLower.includes('qq') ||             // QQ Browser
-                     userAgentLower.includes('sogou') ||          // Sogou Browser
-                     userAgentLower.includes('liebao') ||         // Liebao Browser
-                     userAgentLower.includes('baidu') ||          // Baidu Browser
-                     userAgentLower.includes('dolphin') ||        // Dolphin Browser
-                     userAgentLower.includes('puffin') ||         // Puffin Browser
-                     userAgentLower.includes('boat') ||           // Boat Browser
-                     userAgentLower.includes('mercury') ||        // Mercury Browser
-                     userAgentLower.includes('atlas') ||          // Atlas Browser
-                     userAgentLower.includes('photon') ||         // Photon Browser
-                     userAgentLower.includes('ghostery') ||       // Ghostery Browser
-                     userAgentLower.includes('orion') ||          // Orion Browser
-                     userAgentLower.includes('sidekick') ||       // Sidekick Browser
-                     userAgentLower.includes('brave') ||          // Brave Browser
-                     userAgentLower.includes('beaker') ||         // Beaker Browser
-                     userAgentLower.includes('min') ||            // Min Browser
-                     userAgentLower.includes('basilisk') ||       // Basilisk Browser
-                     userAgentLower.includes('otter') ||          // Otter Browser
-                     userAgentLower.includes('iron') ||           // SRWare Iron
-                     userAgentLower.includes('ungoogled') ||      // Ungoogled Chromium
-                     userAgentLower.includes('inox') ||           // Inox Browser
-                     userAgentLower.includes('iridium') ||        // Iridium Browser
-                     userAgentLower.includes('kinza') ||          // Kinza Browser
-                     userAgentLower.includes('rockmelt') ||       // RockMelt
-                     userAgentLower.includes('flock') ||          // Flock Browser
-                     userAgentLower.includes('camino') ||         // Camino
-                     userAgentLower.includes('omniweb') ||        // OmniWeb
-                     userAgentLower.includes('icab') ||           // iCab
-                     userAgentLower.includes('shiira') ||         // Shiira
-                     userAgentLower.includes('sunrise') ||        // Sunrise Browser
-                     userAgentLower.includes('stainless') ||      // Stainless
-                     userAgentLower.includes('chrome/') ||        // Chrome variants
-                     userAgentLower.includes('firefox/') ||       // Firefox variants
-                     userAgentLower.includes('safari/') ||        // Safari variants
-                     userAgentLower.includes('version/') ||       // Mobile Safari
-                     userAgentLower.includes('samsungbrowser') || // Samsung Internet
-                     userAgentLower.includes('crios') ||          // Chrome iOS
-                     userAgentLower.includes('fxios') ||          // Firefox iOS
-                     userAgentLower.includes('opios') ||          // Opera iOS
-                     userAgentLower.includes('edgios') ||         // Edge iOS
-                     userAgentLower.includes('gsa/') ||           // Google Search App
-                     userAgentLower.includes('dalvik') ||         // Android WebView (some cases)
-                     userAgentLower.includes('webview') ||        // Generic WebView
-                     userAgentLower.includes('applewebkit');      // WebKit based browsers
+                     userAgentLower.includes('applewebkit');
     
     // Check if it's a known executor/Roblox request
     const isRobloxRequest = userAgent.includes('Roblox') || 
                            userAgent.includes('HttpService') || 
                            userAgent === '' || 
                            userAgent.includes('loadstring') ||
-                           userAgent.includes('Delta') ||           // Delta (iOS)
-                           userAgent.includes('Arceus') ||          // Arceus X (iOS/Android)
-                           userAgent.includes('Fluxus') ||          // Fluxus (Android)
-                           userAgent.includes('Krnl') ||            // Krnl (PC/Mobile)
-                           userAgent.includes('Synapse') ||         // Synapse X/Z
-                           userAgent.includes('ScriptWare') ||      // Script-Ware
-                           userAgent.includes('Oxygen') ||          // Oxygen U (Android)
-                           userAgent.includes('Codex') ||           // Codex (Android)
-                           userAgent.includes('Vega') ||            // Vega X (Android)
-                           userAgent.includes('Evon') ||            // Evon (Android)
-                           userAgent.includes('JJSploit') ||        // JJSploit
-                           userAgent.includes('Calamari') ||        // Calamari (iOS)
-                           userAgent.includes('Shadowkey') ||       // ShadowKey (iOS)
-                           userAgent.includes('CFNetwork') ||       // iOS network framework
-                           userAgentLower.includes('executor') ||   // Generic executor
-                           userAgentLower.includes('exploit');      // Generic exploit
+                           userAgent.includes('Delta') ||
+                           userAgent.includes('Arceus') ||
+                           userAgent.includes('Fluxus') ||
+                           userAgent.includes('Krnl') ||
+                           userAgent.includes('Synapse') ||
+                           userAgent.includes('ScriptWare') ||
+                           userAgent.includes('Oxygen') ||
+                           userAgent.includes('Codex') ||
+                           userAgent.includes('Vega') ||
+                           userAgent.includes('Evon') ||
+                           userAgent.includes('JJSploit') ||
+                           userAgent.includes('Calamari') ||
+                           userAgent.includes('Shadowkey') ||
+                           userAgent.includes('CFNetwork') ||
+                           userAgentLower.includes('executor') ||
+                           userAgentLower.includes('exploit');
     
     // Block browsers, allow executors
     if (isBrowser && !isRobloxRequest) {
@@ -554,30 +509,6 @@ app.get('/raw/:repo/:filename', (req, res) => {
     }
 });
 
-// API Raw script access (alternative endpoint)
-app.get('/api/raw/:repo/:filename', (req, res) => {
-    const { key } = req.query;
-    const { repo, filename } = req.params;
-    
-    if (key !== ACCESS_KEY) {
-        return res.status(403).send('-- Access denied');
-    }
-    
-    const filePath = path.join('repositories', repo, filename);
-    
-    if (!fs.existsSync(filePath)) {
-        return res.status(404).send('-- Script not found');
-    }
-    
-    try {
-        const content = fs.readFileSync(filePath, 'utf8');
-        res.setHeader('Content-Type', 'text/plain');
-        res.send(content);
-    } catch (error) {
-        res.status(500).send('-- Error loading script');
-    }
-});
-
 // Key validation endpoint for hub system
 app.get('/validate-key', (req, res) => {
     const { key, gameId } = req.query;
@@ -606,27 +537,6 @@ app.get('/validate-key', (req, res) => {
         res.setHeader('Content-Type', 'text/plain');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.send('INVALID');
-    }
-});
-
-// Admin-only endpoint to view original scripts (unobfuscated)
-app.get('/admin/raw/:repo/:filename', requireAuth, (req, res) => {
-    const { repo, filename } = req.params;
-    
-    console.log(`[ADMIN-RAW] Admin request for ${repo}/${filename}`);
-    
-    const filePath = path.join('repositories', repo, filename);
-    
-    if (!fs.existsSync(filePath)) {
-        return res.status(404).send('-- Script not found');
-    }
-    
-    try {
-        const content = fs.readFileSync(filePath, 'utf8');
-        res.setHeader('Content-Type', 'text/plain');
-        res.send(content);
-    } catch (error) {
-        res.status(500).send('-- Error loading script');
     }
 });
 
