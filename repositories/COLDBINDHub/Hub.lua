@@ -165,7 +165,7 @@ local function main()
         createNotification("⚠️ No Key Provided", "Please use the format:\nscript_key=\"YOUR_KEY_HERE\";\n(loadstring...)()", true)
         error("arc.gg Hub: No key provided! Please use the format:\n" ..
               'script_key="YOUR_KEY_HERE";\n' ..
-              '(loadstring or load)(game:HttpGet("https://arc-gg-loader.onrender.com/raw/COLDBINDHub/HubObfucated.lua?key=U2VjdXJlQXV0aEtleQ"))()')
+              '(loadstring or load)(game:HttpGet("https://arc-gg-loader.onrender.com/raw/arc.hub/HubObfucated.lua?key=U2VjdXJlQXV0aEtleQ"))()')
         return
     end
     
