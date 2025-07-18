@@ -1,1 +1,0 @@
-# coldbind-script-host
