@@ -126,7 +126,7 @@ local function executeScript(validatedKey)
         scriptUrl = "https://arc-gg-loader.onrender.com/raw/GrowAGarden/GrowLoader.lua?key=" .. serverKey
         scriptName = "Grow A Garden"
     elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport then
-        scriptUrl = "https://arc-gg-loader.onrender.com/raw/99Nights/NightsLoader.lua?key=" .. serverKey
+        scriptUrl = "https://arc-gg-loader.onrender.com/raw/99Nights/99Loader.lua?key=" .. serverKey
         scriptName = "99 Nights"
     else
         -- Game not supported - notify user about removed aimbot
