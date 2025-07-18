@@ -14,7 +14,7 @@ Library.ShowToggleFrameInKeybinds = true
 
 local Window = Library:CreateWindow({
 	Title = "arc.gg",
-	Footer = "Made By Micheal Doxins",
+	Footer = "Made By taevo",
 	Icon = 137010157074208,
 	NotifySide = "Right",
 	ShowCustomCursor = true,
