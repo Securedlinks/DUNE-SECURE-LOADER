@@ -13,7 +13,7 @@ Library.ForceCheckbox = false
 Library.ShowToggleFrameInKeybinds = true
 
 local Window = Library:CreateWindow({
-	Title = "RE:FACTOR",
+	Title = "arc.gg",
 	Footer = "Made By Micheal Doxins",
 	Icon = 137010157074208,
 	NotifySide = "Right",
@@ -26,7 +26,7 @@ local Tabs = {
 	["UI Settings"] = Window:AddTab("UI Settings", "settings"),
 	Items = Window:AddTab("Items", "box"), -- New Items tab
 	Visuals = Window:AddTab("Visuals", "eye"), -- New Visuals tab
-	Teleport = Window:AddTab("Teleport", "star"), -- New Teleport tab
+	Teleport = Window:AddTab("Teleport", "star") -- New Teleport tab
 }
 
 -- Main tab - Kill Aura functionality
@@ -186,7 +186,7 @@ end
 KillAuraGroup:AddToggle("KillAuraToggle", {
     Text = "Kill Aura",
     Default = false,
-    Tooltip = "Automatically attacks nearby targets with Humanoid using the proper game mechanics",
+    Tooltip = "Automatically attacks nearby animals using the proper game mechanics",
     Callback = function(Value)
         KillAuraEnabled = Value
 
@@ -778,76 +778,42 @@ local function MoveMeatToCenter(meat, centerPosition)
         return false
     end
 
-    -- Determine the primary part we will manipulate
+    -- Get the main part of the meat
     local meatPart = nil
     if meat:IsA("BasePart") then
         meatPart = meat
     elseif meat:IsA("Model") then
-        meatPart = meat.PrimaryPart
-        if not meatPart then
-            for _, child in pairs(meat:GetDescendants()) do
-                if child:IsA("BasePart") then
-                    meatPart = child
-                    break
-                end
+        -- Find the main part
+        for _, child in pairs(meat:GetDescendants()) do
+            if child:IsA("BasePart") then
+                meatPart = child
+                break
             end
         end
     end
-    if not meatPart then return false end
 
-    -- Record starting position
-    local startPosition = meatPart.Position
+    if not meatPart then
+        return false
+    end
 
-    -- Final position (small random offset around center to make a neat stack)
-    local finalOffset = Vector3.new(math.random(-1, 1), 1, math.random(-1, 1))
-    local finalPosition = centerPosition + finalOffset
+    -- Calculate new position (stack meat around center)
+    local offset = Vector3.new(
+        math.random(-1, 1), -- Much smaller offset for meat
+        1, -- Slightly above ground
+        math.random(-1, 1)
+    )
 
-    -- Intermediate position roughly 15 studs away in a random direction
-    local intermediatePosition = centerPosition + Vector3.new(math.random(-15, 15), 1, math.random(-15, 15))
+    local newPosition = centerPosition + offset
 
-    -- Wrap in pcall so script never crashes
+    -- Move the meat
     local success = pcall(function()
-        -- Start dragging so server registers item movement (same remote used for logs)
-        game:GetService("ReplicatedStorage"):WaitForChild("RemoteEvents"):WaitForChild("RequestStartDraggingItem"):FireServer(meat)
-        task.wait(0.1)
-
-        -- Phase 1: Move from current spot to 15-stud ring
-        local steps1 = 6
-        for i = 1, steps1 do
-            local pos = startPosition:Lerp(intermediatePosition, i/steps1)
-            if meat:IsA("Model") then
-                meat:SetPrimaryPartCFrame(CFrame.new(pos))
-            else
-                meatPart.CFrame = CFrame.new(pos)
-            end
-            task.wait(0.05)
-        end
-
-        task.wait(0.15)
-
-        -- Phase 2: Slow approach to final center stack
-        local steps2 = 10
-        for i = 1, steps2 do
-            local pos = intermediatePosition:Lerp(finalPosition, i/steps2)
-            if meat:IsA("Model") then
-                meat:SetPrimaryPartCFrame(CFrame.new(pos))
-            else
-                meatPart.CFrame = CFrame.new(pos)
-            end
-            task.wait(0.07)
-        end
-
-        -- Ensure final placement
         if meat:IsA("Model") then
-            meat:SetPrimaryPartCFrame(CFrame.new(finalPosition))
+            -- Move entire model
+            meat:SetPrimaryPartCFrame(CFrame.new(newPosition))
         else
-            meatPart.CFrame = CFrame.new(finalPosition)
+            -- Move single part
+            meatPart.CFrame = CFrame.new(newPosition)
         end
-        task.wait(0.1)
-
-        -- Stop dragging
-        game:GetService("ReplicatedStorage"):WaitForChild("RemoteEvents"):WaitForChild("StopDraggingItem"):FireServer(meat)
-        task.wait(0.1)
     end)
 
     return success
@@ -865,12 +831,12 @@ local function AutoMoveMeatLoop()
 
                 if meatItem and meatItem.Parent then
                     MoveMeatToCenter(meatItem, centerPosition)
-                    task.wait(0.5) -- Slight delay between items to mimic log behaviour
+                    task.wait(0.1)
                 end
             end
         end
 
-        task.wait(2) -- Longer delay before next scan to reduce server stress
+        task.wait(1) -- Wait before next scan
     end
 end
 
@@ -1602,14 +1568,10 @@ local function FindSelectedTrees()
     return uniqueTrees
 end
 
--- Add warning note about auto tree chopping being laggy
-TreeGroup:AddLabel("⚠️ WARNING: Auto Chop Wood can be very laggy!")
-TreeGroup:AddLabel("💡 Tip: Use for 20 seconds, then turn off and wait before using again")
-
 TreeGroup:AddToggle("TreeChopToggle", {
     Text = "Auto Chop Wood",
     Default = false,
-    Tooltip = "Auto Chop Wood - WARNING: Can be very laggy! Use for short periods only.",
+    Tooltip = "Auto Chop Wood",
     Callback = function(Value)
         TreeChopEnabled = Value
 
@@ -2484,7 +2446,7 @@ local function AddESPToChest(item, itemName)
     local label = Instance.new("TextLabel")
     label.Size = UDim2.new(1, 0, 1, 0)
     label.BackgroundTransparency = 1
-    label.Text = "Chest Esp {unopen}"
+    label.Text = tostring(itemName)
     label.TextColor3 = Color3.fromRGB(0, 255, 255) -- Cyan for chests
     label.TextStrokeTransparency = 0
     label.TextStrokeColor3 = Color3.new(0, 0, 0)
@@ -2593,25 +2555,38 @@ local function ScanForChests()
         if not container then return end
 
         for _, obj in pairs(container:GetChildren()) do
-            -- Check if this is an Item Chest (name contains 'Item Chest', case-insensitive)
-            if obj.Name:lower():find("item chest") and (obj:IsA("BasePart") or obj:IsA("Model")) then
-                -- Get position for uniqueness
-                local position = Vector3.new(0, 0, 0)
-                if obj:IsA("Model") and obj.PrimaryPart then
-                    position = obj.PrimaryPart.Position
-                elseif obj:IsA("Model") then
-                    for _, child in ipairs(obj:GetDescendants()) do
-                        if child:IsA("BasePart") then
-                            position = child.Position
-                            break
+            -- Check if this is an Item Chest (matches pattern "Item Chest" + optional numbers)
+            if string.match(obj.Name, "^Item Chest%d*$") and (obj:IsA("BasePart") or obj:IsA("Model")) then
+                -- Extract the chest number if it exists
+                local chestNumber = string.match(obj.Name, "Item Chest(%d*)")
+                local displayName = obj.Name
+
+                -- If there's a number, format it nicely
+                if chestNumber and chestNumber ~= "" then
+                    displayName = "Item Chest #" .. chestNumber
+                else
+                    -- For chests without a number, add position information to distinguish them
+                    local position = Vector3.new(0, 0, 0)
+
+                    if obj:IsA("Model") and obj.PrimaryPart then
+                        position = obj.PrimaryPart.Position
+                    elseif obj:IsA("Model") then
+                        -- Try to find a part to get position from
+                        for _, child in ipairs(obj:GetDescendants()) do
+                            if child:IsA("BasePart") then
+                                position = child.Position
+                                break
+                            end
                         end
+                    elseif obj:IsA("BasePart") then
+                        position = obj.Position
                     end
-                elseif obj:IsA("BasePart") then
-                    position = obj.Position
+
+                    -- Format position to be readable and short
+                    local posStr = string.format("[%.0f,%.0f,%.0f]", position.X, position.Y, position.Z)
+                    displayName = "Item Chest " .. posStr
                 end
-                -- Format position to be readable and short
-                local posStr = string.format("[%.0f,%.0f,%.0f]", position.X, position.Y, position.Z)
-                local displayName = obj.Name .. " " .. posStr
+
                 -- Add to our list with reference to the actual object
                 table.insert(ChestList, {
                     Name = displayName,
@@ -2782,16 +2757,52 @@ local LostKidsDropdown = nil
 local function ScanForLostKids()
     LostKidsList = {}
 
-    -- Only scan workspace.Characters for Lost Child NPCs
-    local charactersFolder = workspace:FindFirstChild("Characters")
-    if charactersFolder then
-        for _, obj in pairs(charactersFolder:GetChildren()) do
-            if obj:IsA("Model") and obj.Name:lower():find("lost child") then
-                table.insert(LostKidsList, {
-                    Name = obj.Name,
-                    Object = obj
-                })
+    -- List of specific Lost Kids to look for
+    local targetKids = {
+        "Dino Kid",
+        "Kraken Kid",
+        "Squid Kid",
+        "Koala Kid"
+    }
+
+    -- Function to scan a container for Lost Kids
+    local function scanContainer(container)
+        if not container then return end
+
+        for _, obj in pairs(container:GetChildren()) do
+            -- Check if this is one of our target Lost Kids
+            for _, kidName in ipairs(targetKids) do
+                if obj.Name == kidName or obj.Name:find(kidName) then
+                    -- Add to our list with reference to the actual object
+                    table.insert(LostKidsList, {
+                        Name = obj.Name,
+                        Object = obj
+                    })
+                    break
+                end
             end
+
+            -- Also check children recursively (one level deep)
+            if #obj:GetChildren() > 0 then
+                scanContainer(obj)
+            end
+        end
+    end
+
+    -- Scan the entire workspace and specific locations where kids might be
+    scanContainer(workspace)
+
+    -- Check specific locations where Lost Kids might be
+    local searchLocations = {
+        workspace:FindFirstChild("NPCs"),
+        workspace:FindFirstChild("Characters"),
+        workspace:FindFirstChild("Spawns"),
+        workspace:FindFirstChild("Landmarks")
+    }
+
+    for _, location in pairs(searchLocations) do
+        if location then
+            scanContainer(location)
         end
     end
 
@@ -2934,17 +2945,9 @@ LostKidsGroup:AddButton({
 })
 
 -- Initial scan for Lost Kids
--- task.spawn(function()
---     wait(1.5) -- Wait a moment for the game to load
---     ScanForLostKids()
--- end)
-
--- Auto-refresh Lost Kids list every 1 second
 task.spawn(function()
-    while true do
-        ScanForLostKids()
-        wait(1)
-    end
+    wait(1.5) -- Wait a moment for the game to load
+    ScanForLostKids()
 end)
 
 -- UI Settings tab with all settings from Obsedian example
@@ -3040,216 +3043,3 @@ Library:OnUnload(function()
 
 	print("Script unloaded!")
 end)
-
--- Campfire groupbox and auto teleport to campfire at night
-local CampfireGroup = Tabs.Main:AddLeftGroupbox("Campfire", "fire")
-
-local AutoCampfireEnabled = false
-local lastCampfireTeleport = 0
-
--- Determine if it is currently night in-game (6 PM – 6 AM)
-local function IsNightTime()
-    local clock = game:GetService("Lighting").ClockTime
-    return clock >= 18 or clock <= 6
-end
-
--- Teleport the local player to the campground center
-local function TeleportToCampfire()
-    local player = game.Players.LocalPlayer
-    if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then
-        return
-    end
-
-    local centerPos = GetCenterPosition()
-    if not centerPos then
-        Library:Notify({
-            Title = "Campfire",
-            Description = "❌ Center location not found! Make sure you're near the campground.",
-            Time = 4,
-        })
-        return
-    end
-
-    -- Move the player slightly above the campfire to avoid clipping
-    player.Character.HumanoidRootPart.CFrame = CFrame.new(centerPos + Vector3.new(0, 5, 0))
-end
-
--- Background loop that checks for night and teleports when required
-local function AutoCampfireLoop()
-    while AutoCampfireEnabled do
-        if IsNightTime() and (tick() - lastCampfireTeleport) > 30 then
-            TeleportToCampfire()
-            lastCampfireTeleport = tick()
-        end
-        task.wait(2)
-    end
-end
-
--- Toggle to enable / disable auto campfire teleport
-CampfireGroup:AddToggle("AutoCampfireToggle", {
-    Text = "Auto Teleport To Campfire (Night)",
-    Default = false,
-    Tooltip = "Automatically teleports you to the Campfire Center when night falls",
-    Callback = function(Value)
-        AutoCampfireEnabled = Value
-        if Value then
-            if not GetCenterPosition() then
-                Library:Notify({
-                    Title = "Campfire",
-                    Description = "❌ Center location not found! Make sure you're near the campground.",
-                    Time = 4,
-                })
-                Toggles.AutoCampfireToggle:SetValue(false)
-                AutoCampfireEnabled = false
-                return
-            end
-            task.spawn(AutoCampfireLoop)
-            Library:Notify({
-                Title = "Campfire",
-                Description = "🔥 Auto campfire teleport enabled",
-                Time = 3,
-            })
-        else
-            Library:Notify({
-                Title = "Campfire",
-                Description = "🛑 Auto campfire teleport disabled",
-                Time = 2,
-            })
-        end
-    end,
-})
-
-
-
--- Function to check if object is a valid target (has Humanoid, not local player)
-local function IsValidTarget(obj)
-    if not obj or not obj:IsA("Model") then return false end
-    local humanoid = obj:FindFirstChildOfClass("Humanoid")
-    -- Accept any model with a Humanoid, even if it doesn't have HumanoidRootPart
-    if humanoid and obj ~= game.Players.LocalPlayer.Character then
-        return true
-    end
-    return false
-end
-
--- Helper to get a root part for a model (HumanoidRootPart, or any BasePart)
-local function GetModelRootPart(model)
-    if model:FindFirstChild("HumanoidRootPart") then
-        return model.HumanoidRootPart
-    end
-    -- Try PrimaryPart
-    if model.PrimaryPart then
-        return model.PrimaryPart
-    end
-    -- Try any BasePart
-    for _, child in ipairs(model:GetDescendants()) do
-        if child:IsA("BasePart") then
-            return child
-        end
-    end
-    return nil
-end
-
--- Function to get nearby valid targets
-local function GetNearbyTargets()
-    local player = game.Players.LocalPlayer
-    if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then
-        return {}
-    end
-
-    local playerPosition = player.Character.HumanoidRootPart.Position
-    local nearbyTargets = {}
-
-    -- Check workspace.Characters folder first
-    if workspace:FindFirstChild("Characters") then
-        for _, model in pairs(workspace.Characters:GetChildren()) do
-            if IsValidTarget(model) then
-                local root = GetModelRootPart(model)
-                if root then
-                    local distance = (root.Position - playerPosition).Magnitude
-                    if distance <= KillAuraRange then
-                        table.insert(nearbyTargets, model)
-                    end
-                end
-            end
-        end
-    end
-
-    -- Also check direct workspace children
-    for _, model in pairs(workspace:GetChildren()) do
-        if IsValidTarget(model) then
-            local root = GetModelRootPart(model)
-            if root then
-                local distance = (root.Position - playerPosition).Magnitude
-                if distance <= KillAuraRange then
-                    table.insert(nearbyTargets, model)
-                end
-            end
-        end
-    end
-
-    return nearbyTargets
-end
-
--- Function to attack a target using the proper remote
-local function AttackTarget(target)
-    local root = GetModelRootPart(target)
-    if not target or not root then
-        print("[KillAura][DEBUG] Skipping target (no root part):", target and target.Name)
-        return false
-    end
-
-    local player = game.Players.LocalPlayer
-    local tool = GetPlayerTool()
-
-    if not tool then
-        Library:Notify({
-            Title = "Kill Aura",
-            Description = "No weapon found in inventory!",
-            Time = 3,
-        })
-        return false
-    end
-
-    if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then
-        return false
-    end
-
-    local uniqueId = tostring(math.random(10, 99)) .. "_" .. tostring(tick()):gsub("%.", "")
-    local targetPosition = root.Position
-    local playerPosition = player.Character.HumanoidRootPart.Position
-    local attackCFrame = CFrame.lookAt(playerPosition, targetPosition)
-
-    local args = {
-        target,  -- Target model
-        tool,    -- Player's weapon
-        uniqueId, -- Unique ID
-        attackCFrame -- Attack position and direction
-    }
-
-    print("[KillAura][DEBUG] Attacking target:", target.Name, "| Tool:", tool.Name, "| uniqueId:", uniqueId)
-    print("[KillAura][DEBUG] Args:", args[1], args[2], args[3], args[4])
-
-    local success, result = pcall(function()
-        return game:GetService("ReplicatedStorage"):WaitForChild("RemoteEvents"):WaitForChild("ToolDamageObject"):InvokeServer(unpack(args))
-    end)
-
-    print("[KillAura][DEBUG] Attack success:", success)
-    return success
-end
-
--- Main Kill Aura loop (now attacks anything with Humanoid)
-local function KillAuraLoop()
-    while KillAuraEnabled do
-        local nearbyTargets = GetNearbyTargets()
-        print("[KillAura][DEBUG] Found targets:", #nearbyTargets)
-        for _, target in pairs(nearbyTargets) do
-            if target and target.Parent then
-                print("[KillAura][DEBUG] Attempting to attack:", target.Name)
-                AttackTarget(target)
-                wait(0.1)
-            end
-        end
-        wait(0.2)
-    end
-end
