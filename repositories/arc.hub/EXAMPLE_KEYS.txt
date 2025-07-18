@@ -1,0 +1,56 @@
+arc.gg Hub - Key System Implementation Guide
+
+🔑 VALID KEYS (Added to server.js):
+1. RF_2025_A9X7K2M8P1
+2. ARCGG_KEY_B4N9Q3W7E5
+3. RFH_PREMIUM_C8V2L6R4T9
+4. RF_EXCLUSIVE_D7H5J3K8M1
+5. ARCGG_VIP_F2N6B9X4Q7
+6. RFH_ULTIMATE_G1K8M3P7W5
+7. RF_ELITE_H9R4T2Y6U8
+8. ARCGG_PRO_J3L7N1V5Z9
+9. RFH_MASTER_K8Q2W4E6R1
+10. RF_LEGEND_M5T9Y3U7I2
+11. RF_BETA_N6P3Q8W2E7
+12. ARCGG_ALPHA_R4T9Y5U1
+13. RFH_GAMMA_S7D2F6G9H3
+14. RF_DELTA_L8K5N1M4B7
+15. ARCGG_OMEGA_Z3X6C9V2
+
+📋 USAGE FORMAT FOR PLAYERS:
+
+script_key="RF_2025_A9X7K2M8P1";
+(loadstring or load)(game:HttpGet("https://arc-gg-loader.onrender.com/raw/arc.hub/HubObfucated.lua?key=U2VjdXJlQXV0aEtleQ"))()
+
+🔧 HOW IT WORKS:
+
+1. Player runs the loadstring with their key
+2. Hub.lua checks for the script_key variable
+3. Makes request to /validate-key endpoint on your server
+4. Server checks if key exists in VALID_HUB_KEYS array
+5. Returns "VALID" or "INVALID"
+6. If valid, loads appropriate script based on game ID
+
+🌐 SERVER ENDPOINTS ADDED:
+
+- GET /validate-key?key=USER_KEY&gameId=GAME_ID
+  Returns: "VALID" or "INVALID"
+
+📊 EXAMPLE SERVER RESPONSE:
+Request: /validate-key?key=RF_2025_A9X7K2M8P1&gameId=126244816328678
+Response: "VALID"
+
+Request: /validate-key?key=FAKE_KEY&gameId=126244816328678  
+Response: "INVALID"
+
+✅ IMPLEMENTATION COMPLETE:
+- ✅ Server-side key validation added
+- ✅ Hub.lua updated to use loadstring format
+- ✅ 15 example keys provided
+- ✅ CORS headers added for Roblox requests
+- ✅ Logging added for debugging
+
+🚀 TO TEST:
+1. Start your server: npm start
+2. Test key validation: http://localhost:3000/validate-key?key=RF_2025_A9X7K2M8P1
+3. Should return "VALID"
