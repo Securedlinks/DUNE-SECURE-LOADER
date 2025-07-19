@@ -26,7 +26,7 @@ Library.ShowToggleFrameInKeybinds = true
 Window = Library:CreateWindow({ -- Made global for CRAFTERTAB
 	Title = "arc.gg",
 	Footer = "MADE BY taevo",
-	Icon = 137010157074208,
+	Icon = 72121840417705,
 	NotifySide = "Right",
 	ShowCustomCursor = true,
 })
@@ -271,38 +271,27 @@ local SeedStoreGroupBox = Tabs.Store:AddLeftGroupbox("Seed Store")
 -- Add seed store functionality
 SeedStoreGroupBox:AddDropdown("StoreItems", {
     Values = {
-        -- ALL seeds available in the shop (DisplayInShop = true) - Complete 2025 Update
+        -- ONLY seeds available in the main seed shop (DisplayInShop = true) - Accurate 2025 Update
         "Apple",
-        "Avocado",
         "Bamboo",
-        "Banana",
         "Beanstalk",
-        "Bell Pepper",
         "Blueberry",
         "Burning Bud",
         "Cacao",
         "Cactus",
         "Carrot",
-        "Cauliflower",
         "Coconut",
         "Corn",
         "Daffodil",
         "Dragon Fruit",
         "Ember Lily",
-        "Feijoa",
+        "Giant Pinecone",
         "Grape",
-        "Green Apple",
-        "Kiwi",
-        "Loquat",
         "Mango",
         "Mushroom",
         "Orange Tulip",
         "Pepper",
-        "Pineapple",
-        "Pitcher Plant",
-        "Prickly Pear",
         "Pumpkin",
-        "Rafflesia",
         "Strawberry",
         "Sugar Apple",
         "Tomato",
@@ -312,7 +301,7 @@ SeedStoreGroupBox:AddDropdown("StoreItems", {
     Multi = true, -- Allows multiple selections
 
     Text = "Select Items to Purchase",
-    Tooltip = "Choose multiple items from the store - Updated with ALL 34 shop seeds!",
+    Tooltip = "Choose multiple items from the store - Updated with ALL 24 actual shop seeds!",
 
     Callback = function(Value)
         print("[cb] Store items selection changed:")
@@ -367,8 +356,11 @@ GearStoreGroupBox:AddDropdown("GearItems", {
         "Friendship Pot",
         "Godly Sprinkler",
         "Harvest Tool",
-        "Lightning Rod",
+        "Levelup Lollipop",
+        "Magnifying Glass",
         "Master Sprinkler",
+        "Medium Toy",
+        "Medium Treat",
         "Recall Wrench",
         "Tanning Mirror",
         "Trowel",
@@ -604,7 +596,6 @@ local EggsGroupBox = Tabs.Store:AddRightGroupbox("Eggs")
 local PetEggTypes = {
 	"Common Egg",
 	"Mythical Egg",
-	"Bee Egg",
 	"Bug Egg",
 	"Common Summer Egg",
 	"Rare Summer Egg",
@@ -2215,25 +2206,30 @@ local function autoFeedPets()
     autoFeedPetsInOrder()
 end
 
--- Complete list of all fruits/plants in the game (for AFK feeding)
+-- Complete list of all fruits/plants in the game (for AFK feeding) - Updated July 2025 from GrowableData.module.lua
 local AllFruitsForFeeding = {
-    "Aloe Vera", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
-    "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Bone Blossom", "Boneboo", "Burning Bud", 
-    "Cacao", "Cactus", "Candy Blossom", "Candy Sunflower", "Cantaloupe", "Carrot", "Cauliflower", 
-    "Celestiberry", "Cherry Blossom", "Chocolate Carrot", "Cocovine", "Coconut", "Corn", 
-    "Cranberry", "Crimson Vine", "Crocus", "Cursed Fruit", "Daffodil", "Dandelion", "Delphinium", 
-    "Dragon Fruit", "Dragon Pepper", "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", 
-    "Feijoa", "Firefly Fern", "Firework Flower", "Fossilight", "Foxglove", "Glowshroom", "Grape", 
-    "Green Apple", "Guanabana", "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", "Ice Cream Bean", 
-    "Kiwi", "Lavender", "Lemon", "Liberty Lily", "Lilac", "Lily of the Valley", "Lime", "Loquat", 
-    "Lotus", "Lumira", "Mango", "Manuka Flower", "Mega Mushroom", "Merica Mushroom", "Mint", 
-    "Moon Blossom", "Moon Mango", "Moon Melon", "Moonflower", "Moonglow", "Mushroom", "Nectar Thorn", 
-    "Nectarine", "Nectarshade", "Nightshade", "Noble Flower", "Orange Tulip", "Papaya", "Paradise Petal", 
-    "Parasol Flower", "Passionfruit", "Peace Lily", "Peach", "Pear", "Pepper", "Pineapple", "Pink Lily", 
-    "Pink Tulip", "Pitcher Plant", "Prickly Pear", "Pumpkin", "Purple Cabbage", "Purple Dahlia", 
-    "Rafflesia", "Raspberry", "Red Lollipop", "Rose", "Rosy Delight", "Soul Fruit", "Starfruit", 
-    "Stonebite", "Strawberry", "Succulent", "Sugar Apple", "Suncoil", "Sunflower", "Tomato", 
-    "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", "Watermelon", "White Mulberry", "Wild Carrot"
+    -- Core Plants (Fruits that produce fruit)
+    "Apple", "Avocado", "Banana", "Beanstalk", "Blueberry", "Cacao", "Cactus", "Candy Blossom", "Celestiberry", 
+    "Cherry Blossom", "Cherry OLD", "Coconut", "Corn", "Cranberry", "Dragon Fruit", "Easter Egg", "Eggplant", 
+    "Ember Lily", "Giant Pinecone", "Grape", "Lemon", "Lotus", "Mango", "Mint", "Moon Blossom", "Moon Mango", 
+    "Papaya", "Passionfruit", "Peach", "Pepper", "Pineapple", "Purple Cabbage", "Raspberry", "Soul Fruit", 
+    "Starfruit", "Strawberry", "Sugar Apple", "Tomato", "Venus Fly Trap", "Burning Bud",
+    
+    -- Special/Event Plants (Fruits that produce fruit)
+    "Bell Pepper", "Blood Banana", "Bone Blossom", "Cantaloupe", "Cauliflower", "Cocovine", "Crimson Vine", 
+    "Cursed Fruit", "Dragon Pepper", "Durian", "Elephant Ears", "Feijoa", "Firefly Fern", "Foxglove", 
+    "Glowshroom", "Grand Volcania", "Green Apple", "Guanabana", "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", 
+    "Ice Cream Bean", "Kiwi", "Liberty Lily", "Lilac", "Lily of the Valley", "Lime", "Lingonberry", "Loquat", 
+    "Lumira", "Moon Melon", "Moonflower", "Moonglow", "Nectarine", "Noble Flower", "Paradise Petal", "Pear", 
+    "Pink Lily", "Pitcher Plant", "Prickly Pear", "Purple Dahlia", "Rose", "Rosy Delight", "Succulent", 
+    "Suncoil", "Sunflower", "Traveler's Fruit", "Violet Corn", "White Mulberry",
+    
+    -- Non-Fruit Plants (Still feedable)
+    "Aloe Vera", "Amber Spine", "Bamboo", "Bee Balm", "Bendboo", "Blue Lollipop", "Boneboo", "Candy Sunflower", 
+    "Carrot", "Chocolate Carrot", "Crocus", "Daffodil", "Dandelion", "Delphinium", "Firework Flower", 
+    "Fossilight", "Horsetail", "Lavender", "Manuka Flower", "Mega Mushroom", "Merica Mushroom", "Mushroom", 
+    "Nectar Thorn", "Nectarshade", "Nightshade", "Orange Tulip", "Parasol Flower", "Peace Lily", "Pink Tulip", 
+    "Pumpkin", "Rafflesia", "Red Lollipop", "Stonebite", "Taro Flower", "Watermelon", "Wild Carrot"
 }
 
 -- Plant selection dropdown (now shows ALL fruits for AFK feeding)
@@ -3238,7 +3234,7 @@ local function createGearButtonBesideSell()
 				watermarkImage.Size = UDim2.new(0, 25, 0, 25) -- Small size for watermark
 				watermarkImage.Position = UDim2.new(1, -30, 0, 5) -- Top-right corner
 				watermarkImage.BackgroundTransparency = 1
-				watermarkImage.Image = "rbxassetid://79045485185088" -- User's hub logo
+				watermarkImage.Image = "rbxassetid://72121840417705" -- User's hub logo
 				watermarkImage.ImageTransparency = 0 -- Semi-transparent watermark
 				watermarkImage.ScaleType = Enum.ScaleType.Fit
 				watermarkImage.Parent = gearButton
@@ -3373,7 +3369,7 @@ local function createGearButtonBesideSell()
 	watermarkImage.Size = UDim2.new(0, 30, 0, 30) -- Small size for watermark
 	watermarkImage.Position = UDim2.new(1, -35, 0, 5) -- Top-right corner
 	watermarkImage.BackgroundTransparency = 1
-	watermarkImage.Image = "rbxassetid://79045485185088" -- User's hub logo
+	watermarkImage.Image = "rbxassetid://72121840417705" -- User's hub logo
 	watermarkImage.ImageTransparency = 0 -- Semi-transparent watermark
 	watermarkImage.ScaleType = Enum.ScaleType.Fit
 	watermarkImage.Parent = gearButton
@@ -3799,29 +3795,51 @@ local SelectedVariantsForFavorite = {}
 local FavoriteMutationFilterEnabled = false
 local FavoriteVariantFilterEnabled = false
 
--- All possible mutation names (for Auto Favourite)
+-- All possible mutation names (from MutationHandler.module.lua Official July 2025 Update - Complete List)
 local AllMutations = {
-	"Shocked",
-	"Windstruck",
-	"Dawnbound",
-	"Twisted",
-	"Cloudtouched",
-	"Voidtouched",
-	"Wet",
-	"Fried",
-	"Molten",
-	"Alienlike",
-	"Galactic",
-	"Aurora",
-	"Chilled",
-	"Sundried",
-	"Wiltproof",
-	"Drenched",
-	"Verdant",
-	"Paradisal",
-	"Frozen",
-	"Disco",
-	"Pollinated"
+	"Shocked",          -- ValueMulti: 100, Color: RGB(255, 255, 100)
+	"Windstruck",       -- ValueMulti: 2, Color: RGB(162, 185, 209) 
+	"Dawnbound",        -- ValueMulti: 150, Color: RGB(255, 213, 0)
+	"Twisted",          -- ValueMulti: 5, Color: RGB(191, 191, 191)
+	"Cloudtouched",     -- ValueMulti: 5, Color: RGB(225, 255, 255)
+	"Voidtouched",      -- ValueMulti: 135, Color: RGB(225, 0, 255)
+	"Wet",              -- ValueMulti: 2, Color: RGB(64, 164, 223)
+	"Fried",            -- ValueMulti: 8, Color: RGB(223, 110, 34)
+	"Molten",           -- ValueMulti: 25, Color: RGB(223, 100, 0)
+	"Alienlike",        -- ValueMulti: 100, Color: RGB(0, 223, 197)
+	"Galactic",         -- ValueMulti: 120, Color: RGB(243, 148, 255)
+	"Aurora",           -- ValueMulti: 90, Color: RGB(99, 89, 175)
+	"Chilled",          -- ValueMulti: 2, Color: RGB(135, 206, 250)
+	"Sundried",         -- ValueMulti: 85, Color: RGB(207, 93, 0)
+	"Wiltproof",        -- ValueMulti: 4, Color: RGB(0, 222, 155)
+	"Drenched",         -- ValueMulti: 5, Color: RGB(0, 55, 228)
+	"Verdant",          -- ValueMulti: 4, Color: RGB(34, 139, 34)
+	"Paradisal",        -- ValueMulti: 100, Color: RGB(176, 240, 0)
+	"Frozen",           -- ValueMulti: 10, Color: RGB(108, 184, 255)
+	"Disco",            -- ValueMulti: 125, Color: RGB(255, 105, 180)
+	"Choc",             -- ValueMulti: 2, Color: RGB(92, 64, 51)
+	"Plasma",           -- ValueMulti: 5, Color: RGB(208, 43, 137)
+	"Heavenly",         -- ValueMulti: 5, Color: RGB(255, 249, 160)
+	"Burnt",            -- ValueMulti: 4, Color: RGB(40, 40, 40)
+	"Cooked",           -- ValueMulti: 10, Color: RGB(210, 120, 60)
+	"Moonlit",          -- ValueMulti: 2, Color: RGB(153, 141, 255)
+	"Bloodlit",         -- ValueMulti: 4, Color: RGB(200, 0, 0)
+	"Zombified",        -- ValueMulti: 25, Color: RGB(128, 199, 127)
+	"Celestial",        -- ValueMulti: 75, Color: RGB(255, 0, 255)
+	"Meteoric",         -- ValueMulti: 125, Color: RGB(73, 29, 193)
+	"HoneyGlazed",      -- ValueMulti: 5, Color: RGB(255, 204, 0)
+	"Pollinated",       -- ValueMulti: 3, Color: RGB(255, 170, 0)
+	"Amber",            -- ValueMulti: 10, Color: RGB(255, 192, 0) [Timed - 24h -> OldAmber]
+	"OldAmber",         -- ValueMulti: 20, Color: RGB(252, 106, 33) [Timed - 48h -> AncientAmber]
+	"AncientAmber",     -- ValueMulti: 50, Color: RGB(204, 68, 0)
+	"Sandy",            -- ValueMulti: 3, Color: RGB(212, 191, 141)
+	"Clay",             -- ValueMulti: 5, Color: RGB(147, 129, 122)
+	"Ceramic",          -- ValueMulti: 32, Color: RGB(234, 184, 146)
+	"Friendbound",      -- ValueMulti: 70, Color: RGB(255, 0, 127)
+	"Tempestuous",      -- ValueMulti: 12, Color: RGB(143, 163, 180)
+	"Infected",         -- ValueMulti: 75, Color: RGB(67, 167, 0)
+	"Divine",           -- ValueMulti: 150, Color: RGB(255, 255, 0)
+	"Ethereal"          -- ValueMulti: 100, Color: RGB(200, 200, 255)
 }
 
 -- All possible variant names (for Auto Favourite)
@@ -3831,24 +3849,25 @@ local AllVariants = {
 	"Rainbow"
 }
 
--- Simple list of all fruits/plants
+-- Complete list of all fruits/plants from GrowableData.module.lua (Official 2025 Update)
 local AllFruits = {
-    "Aloe Vera", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
-    "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Burning Bud", "Cacao", "Cactus",
-    "Candy Blossom", "Candy Sunflower", "Cantaloupe", "Carrot", "Cauliflower", "Celestiberry",
-    "Cherry Blossom", "Chocolate Carrot", "Cocovine", "Coconut", "Corn", "Cranberry", "Crimson Vine",
-    "Crocus", "Cursed Fruit", "Daffodil", "Dandelion", "Delphinium", "Dragon Fruit", "Dragon Pepper",
-    "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Foxglove",
-    "Glowshroom", "Grape", "Green Apple", "Guanabana", "Hive Fruit", "Honeysuckle", "Ice Cream Bean",
-    "Kiwi", "Lavender", "Lemon", "Lilac", "Lily of the Valley", "Lime", "Loquat", "Lotus", "Lumira",
-    "Mango", "Manuka Flower", "Mega Mushroom", "Mint", "Moon Blossom", "Moon Mango", "Moon Melon",
-    "Moonflower", "Moonglow", "Mushroom", "Nectar Thorn", "Nectarine", "Nectarshade", "Nightshade",
-    "Noble Flower", "Orange Tulip", "Papaya", "Parasol Flower", "Passionfruit", "Peace Lily", "Peach",
-    "Pear", "Pepper", "Pineapple", "Pink Lily", "Pink Tulip", "Pitcher Plant", "Prickly Pear",
-    "Pumpkin", "Purple Cabbage", "Purple Dahlia", "Rafflesia", "Raspberry", "Red Lollipop", "Rose",
-    "Rosy Delight", "Soul Fruit", "Starfruit", "Strawberry", "Succulent", "Sugar Apple", "Suncoil",
-    "Sunflower", "Tomato", "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", "Watermelon",
-    "White Mullberry", "Wild Carrot"
+    "Aloe Vera", "Amber Spine", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
+    "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Bone Blossom", "Boneboo", "Burning Bud", "Cacao", "Cactus",
+    "Candy Blossom", "Candy Sunflower", "Cantaloupe", "Carrot", "Cauliflower", "Celestiberry", "Cherry Blossom", 
+    "Cherry OLD", "Chocolate Carrot", "Cocovine", "Coconut", "Corn", "Cranberry", "Crimson Vine", "Crocus", 
+    "Cursed Fruit", "Daffodil", "Dandelion", "Delphinium", "Dragon Fruit", "Dragon Pepper", "Durian", 
+    "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Firefly Fern", "Firework Flower", 
+    "Fossilight", "Foxglove", "Giant Pinecone", "Glowshroom", "Grand Volcania", "Grape", "Green Apple", 
+    "Guanabana", "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", "Horsetail", "Ice Cream Bean", "Kiwi", 
+    "Lavender", "Lemon", "Liberty Lily", "Lilac", "Lily of the Valley", "Lime", "Lingonberry", "Loquat", 
+    "Lotus", "Lumira", "Mango", "Manuka Flower", "Mega Mushroom", "Merica Mushroom", "Mint", "Moon Blossom", 
+    "Moon Mango", "Moon Melon", "Moonflower", "Moonglow", "Mushroom", "Nectarine", "Nectarshade", "Nightshade", 
+    "Noble Flower", "Orange Tulip", "Papaya", "Paradise Petal", "Parasol Flower", "Passionfruit", "Peace Lily", 
+    "Peach", "Pear", "Pepper", "Pineapple", "Pink Lily", "Pink Tulip", "Pitcher Plant", "Prickly Pear", 
+    "Pumpkin", "Purple Cabbage", "Purple Dahlia", "Rafflesia", "Raspberry", "Red Lollipop", "Rose", 
+    "Rosy Delight", "Soul Fruit", "Starfruit", "Stonebite", "Strawberry", "Succulent", "Sugar Apple", 
+    "Suncoil", "Sunflower", "Taro Flower", "Tomato", "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", 
+    "Watermelon", "White Mulberry", "Wild Carrot"
 }
 
 -- Function to get player's farm
@@ -5120,121 +5139,11 @@ AutoWatercanTab:AddDivider()
 
 -- Dropdown for selecting fruits to water
 AutoWatercanTab:AddDropdown("SelectFruits", {
-    Values = {
-        -- All plants/fruits from game files (PlantTraitsData + SeedData) - 2025 Update
-        "Aloe Vera",
-        "Apple",
-        "Avocado",
-        "Bamboo",
-        "Banana",
-        "Beanstalk",
-        "Bee Balm",
-        "Bell Pepper",
-        "Bendboo",
-        "Blood Banana",
-        "Blue Lollipop",
-        "Blueberry",
-        "Burning Bud",
-        "Cacao",
-        "Cactus",
-        "Candy Blossom",
-        "Candy Sunflower",
-        "Cantaloupe",
-        "Carrot",
-        "Cauliflower",
-        "Celestiberry",
-        "Cherry Blossom",
-        "Chocolate Carrot",
-        "Cocovine",
-        "Coconut",
-        "Corn",
-        "Cranberry",
-        "Crimson Vine",
-        "Crocus",
-        "Cursed Fruit",
-        "Daffodil",
-        "Dandelion",
-        "Delphinium",
-        "Dragon Fruit",
-        "Dragon Pepper",
-        "Durian",
-        "Easter Egg",
-        "Eggplant",
-        "Elephant Ears",
-        "Ember Lily",
-        "Feijoa",
-        "Foxglove",
-        "Glowshroom",
-        "Grape",
-        "Green Apple",
-        "Guanabana",
-        "Hive Fruit",
-        "Honeysuckle",
-        "Ice Cream Bean",
-        "Kiwi",
-        "Lavender",
-        "Lemon",
-        "Lilac",
-        "Lily of the Valley",
-        "Lime",
-        "Loquat",
-        "Lotus",
-        "Lumira",
-        "Mango",
-        "Manuka Flower",
-        "Mega Mushroom",
-        "Mint",
-        "Moon Blossom",
-        "Moon Mango",
-        "Moon Melon",
-        "Moonflower",
-        "Moonglow",
-        "Mushroom",
-        "Nectar Thorn",
-        "Nectarine",
-        "Nectarshade",
-        "Nightshade",
-        "Noble Flower",
-        "Orange Tulip",
-        "Papaya",
-        "Parasol Flower",
-        "Passionfruit",
-        "Peace Lily",
-        "Peach",
-        "Pear",
-        "Pepper",
-        "Pineapple",
-        "Pink Lily",
-        "Pink Tulip",
-        "Pitcher Plant",
-        "Prickly Pear",
-        "Pumpkin",
-        "Purple Cabbage",
-        "Purple Dahlia",
-        "Rafflesia",
-        "Raspberry",
-        "Red Lollipop",
-        "Rose",
-        "Rosy Delight",
-        "Soul Fruit",
-        "Starfruit",
-        "Strawberry",
-        "Succulent",
-        "Sugar Apple",
-        "Suncoil",
-        "Sunflower",
-        "Tomato",
-        "Traveler's Fruit",
-        "Venus Fly Trap",
-        "Violet Corn",
-        "Watermelon",
-        "White Mullberry",
-        "Wild Carrot",
-    },
-    Default = 1, -- Default to Aloe Vera
+    Values = AllFruits, -- Use updated complete plant list
+    Default = 1,
     Multi = false,
     Text = "Select Plant to Water",
-    Tooltip = "Choose which plant to auto water (base only, not fruits)",
+    Tooltip = "Choose which plant to auto water (base only, not fruits) - Updated with ALL plants from GrowableData.module.lua (Official 2025)",
     Callback = function(Value)
         SelectedFruitToWater = Value
         print("[Auto Water] Selected plant:", Value)
@@ -6281,8 +6190,9 @@ local AutoPlantGroupBox = Tabs.Main:AddLeftGroupbox("Auto Plant Seeds")
 -- PlantSeeds Dropdown (Exact from SloppyCoding)
 AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 	Values = {
-		-- ALL plants/fruits from SeedData.module.lua - Complete 2025 Update
+		-- ALL plants/fruits from SeedData.module.lua - Complete 2025 Update (120+ plants)
 		"Aloe Vera",
+		"Amber Spine",
 		"Apple",
 		"Avocado",
 		"Bamboo",
@@ -6329,20 +6239,25 @@ AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 		"Firework Flower",
 		"Fossilight",
 		"Foxglove",
+		"Giant Pinecone",
 		"Glowshroom",
+		"Grand Volcania",
 		"Grape",
 		"Green Apple",
 		"Guanabana",
 		"Hive Fruit",
 		"Honeysuckle",
 		"Horned Dinoshroom",
+		"Horsetail",
 		"Ice Cream Bean",
 		"Kiwi",
 		"Lavender",
 		"Lemon",
+		"Liberty Lily",
 		"Lilac",
 		"Lily of the Valley",
 		"Lime",
+		"Lingonberry",
 		"Loquat",
 		"Lotus",
 		"Lumira",
@@ -6392,6 +6307,7 @@ AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 		"Sugar Apple",
 		"Suncoil",
 		"Sunflower",
+		"Taro Flower",
 		"Tomato",
 		"Traveler's Fruit",
 		"Venus Fly Trap",
@@ -6404,7 +6320,7 @@ AutoPlantGroupBox:AddDropdown("PlantSeeds", {
 	Multi = true, -- Allows multiple selections
 
 	Text = "Seeds - Auto Plant Seeds",
-	Tooltip = "Choose seeds to auto-plant. System prioritizes actual seed items (e.g., CarrotSeed over Carrot). Both will be equipped but only seeds will plant. Updated with ALL 110+ plants from game files!",
+	Tooltip = "Choose seeds to auto-plant. System prioritizes actual seed items (e.g., CarrotSeed over Carrot). Both will be equipped but only seeds will plant. Updated with ALL 120+ plants from game files including newest additions!",
 
 	Callback = function(Value)
 		print("[cb] Plant seeds selection changed:")
@@ -6697,10 +6613,10 @@ local SelectedVariants = {}
 local MutationFilterEnabled = false
 local VariantFilterEnabled = false
 
--- All possible mutation names (from game data)
+-- All possible mutation names (from MutationHandler.module.lua Official 2025 Update)
 local AllMutations = {
 	"Shocked",
-	"Windstruck",
+	"Windstruck", 
 	"Dawnbound",
 	"Twisted",
 	"Cloudtouched",
@@ -6719,7 +6635,27 @@ local AllMutations = {
 	"Paradisal",
 	"Frozen",
 	"Disco",
-	"Pollinated"
+	"Choc",
+	"Plasma",
+	"Heavenly",
+	"Burnt",
+	"Cooked",
+	"Moonlit",
+	"Bloodlit",
+	"Zombified",
+	"Celestial",
+	"Meteoric",
+	"HoneyGlazed",
+	"Pollinated",
+	"Amber",
+	"OldAmber",
+	"AncientAmber",
+	"Sandy",
+	"Clay",
+	"Ceramic",
+	"Friendbound",
+	"Tempestuous",
+	"Infected"
 }
 
 -- All possible variant names (from game data)
@@ -7484,133 +7420,14 @@ local function collectAllPlants()
 	end
 end
 
--- Plant selection dropdown for auto farm (Exact from SloppyCoding)
+-- Plant selection dropdown for auto farm (Updated with official GrowableData)
 AutoFarmGroupBox:AddDropdown("PlantsToCollect", {
-	Values = {
-		-- ALL plants/fruits from SeedData.module.lua - Complete 2025 Update
-		"Aloe Vera",
-		"Apple",
-		"Avocado",
-		"Bamboo",
-		"Banana",
-		"Beanstalk",
-		"Bee Balm",
-		"Bell Pepper",
-		"Bendboo",
-		"Blood Banana",
-		"Blue Lollipop",
-		"Blueberry",
-		"Bone Blossom",
-		"Boneboo",
-		"Burning Bud",
-		"Cacao",
-		"Cactus",
-		"Candy Blossom",
-		"Candy Sunflower",
-		"Cantaloupe",
-		"Carrot",
-		"Cauliflower",
-		"Celestiberry",
-		"Cherry Blossom",
-		"Chocolate Carrot",
-		"Cocovine",
-		"Coconut",
-		"Corn",
-		"Cranberry",
-		"Crimson Vine",
-		"Crocus",
-		"Cursed Fruit",
-		"Daffodil",
-		"Dandelion",
-		"Delphinium",
-		"Dragon Fruit",
-		"Dragon Pepper",
-		"Durian",
-		"Easter Egg",
-		"Eggplant",
-		"Elephant Ears",
-		"Ember Lily",
-		"Feijoa",
-		"Firefly Fern",
-		"Firework Flower",
-		"Fossilight",
-		"Foxglove",
-		"Glowshroom",
-		"Grape",
-		"Green Apple",
-		"Guanabana",
-		"Hive Fruit",
-		"Honeysuckle",
-		"Horned Dinoshroom",
-		"Ice Cream Bean",
-		"Kiwi",
-		"Lavender",
-		"Lemon",
-		"Lilac",
-		"Lily of the Valley",
-		"Lime",
-		"Loquat",
-		"Lotus",
-		"Lumira",
-		"Mango",
-		"Manuka Flower",
-		"Mega Mushroom",
-		"Merica Mushroom",
-		"Mint",
-		"Moon Blossom",
-		"Moon Mango",
-		"Moon Melon",
-		"Moonflower",
-		"Moonglow",
-		"Mushroom",
-		"Nectar Thorn",
-		"Nectarine",
-		"Nectarshade",
-		"Nightshade",
-		"Noble Flower",
-		"Orange Tulip",
-		"Papaya",
-		"Paradise Petal",
-		"Parasol Flower",
-		"Passionfruit",
-		"Peace Lily",
-		"Peach",
-		"Pear",
-		"Pepper",
-		"Pineapple",
-		"Pink Lily",
-		"Pink Tulip",
-		"Pitcher Plant",
-		"Prickly Pear",
-		"Pumpkin",
-		"Purple Cabbage",
-		"Purple Dahlia",
-		"Rafflesia",
-		"Raspberry",
-		"Red Lollipop",
-		"Rose",
-		"Rosy Delight",
-		"Soul Fruit",
-		"Starfruit",
-		"Stonebite",
-		"Strawberry",
-		"Succulent",
-		"Sugar Apple",
-		"Suncoil",
-		"Sunflower",
-		"Tomato",
-		"Traveler's Fruit",
-		"Venus Fly Trap",
-		"Violet Corn",
-		"Watermelon",
-		"White Mulberry",
-		"Wild Carrot",
-	},
+	Values = AllFruits, -- Use updated complete plant list from GrowableData.module.lua
 	Default = 1,
 	Multi = true, -- Allow multiple selections
 
 	Text = "Select Plants/Fruits to Collect",
-	Tooltip = "Choose which plants and fruits to auto-collect. Only selected plants will be teleported to and collected. Updated with ALL 110+ plants from game files!",
+	Tooltip = "Choose which plants and fruits to auto-collect. Only selected plants will be teleported to and collected. Updated with ALL plants from GrowableData.module.lua (Official 2025)!",
 
 	Callback = function(Value)
 		print("[cb] Selected plants/fruits for collection changed:")
@@ -8200,28 +8017,29 @@ AutoSprinklerGroupBox:AddDropdown("SprinklerSelection", {
 -- Plant selection dropdown for sprinkler (separate from auto farm)
 AutoSprinklerGroupBox:AddDropdown("SprinklerPlantsToTarget", {
     Values = {
-        -- Complete plant list from SeedData.module.lua - 2025 Update
-        "Aloe Vera", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
+        -- Complete plant list from SeedData.module.lua - 2025 Update (120+ plants)
+        "Aloe Vera", "Amber Spine", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
         "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Bone Blossom", "Boneboo", "Burning Bud", "Cacao", "Cactus",
         "Candy Blossom", "Candy Sunflower", "Cantaloupe", "Carrot", "Cauliflower", "Celestiberry",
         "Cherry Blossom", "Chocolate Carrot", "Cocovine", "Coconut", "Corn", "Cranberry", "Crimson Vine",
         "Crocus", "Cursed Fruit", "Daffodil", "Dandelion", "Delphinium", "Dragon Fruit", "Dragon Pepper",
-        "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Firefly Fern", "Firework Flower", "Fossilight", "Foxglove",
-        "Glowshroom", "Grape", "Green Apple", "Guanabana", "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", "Ice Cream Bean",
-        "Kiwi", "Lavender", "Lemon", "Lilac", "Lily of the Valley", "Lime", "Loquat", "Lotus", "Lumira",
+        "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Firefly Fern", "Firework Flower", 
+        "Fossilight", "Foxglove", "Giant Pinecone", "Glowshroom", "Grand Volcania", "Grape", "Green Apple", "Guanabana", 
+        "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", "Horsetail", "Ice Cream Bean", "Kiwi", "Lavender", "Lemon", 
+        "Liberty Lily", "Lilac", "Lily of the Valley", "Lime", "Lingonberry", "Loquat", "Lotus", "Lumira",
         "Mango", "Manuka Flower", "Mega Mushroom", "Merica Mushroom", "Mint", "Moon Blossom", "Moon Mango", "Moon Melon",
         "Moonflower", "Moonglow", "Mushroom", "Nectar Thorn", "Nectarine", "Nectarshade", "Nightshade",
         "Noble Flower", "Orange Tulip", "Papaya", "Paradise Petal", "Parasol Flower", "Passionfruit", "Peace Lily", "Peach",
         "Pear", "Pepper", "Pineapple", "Pink Lily", "Pink Tulip", "Pitcher Plant", "Prickly Pear",
         "Pumpkin", "Purple Cabbage", "Purple Dahlia", "Rafflesia", "Raspberry", "Red Lollipop", "Rose",
         "Rosy Delight", "Soul Fruit", "Starfruit", "Stonebite", "Strawberry", "Succulent", "Sugar Apple", "Suncoil",
-        "Sunflower", "Tomato", "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", "Watermelon",
+        "Sunflower", "Taro Flower", "Tomato", "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", "Watermelon",
         "White Mulberry", "Wild Carrot",
     },
     Default = 1,
     Multi = true, -- Allow multiple selections
     Text = "Select Plants for Sprinkler",
-    Tooltip = "Choose which plants to target for sprinkler placement. Used with 'Selected Plant' method. Updated with ALL 110+ plants!",
+    Tooltip = "Choose which plants to target for sprinkler placement. Used with 'Selected Plant' method. Updated with ALL 120+ plants including newest additions!",
     Callback = function(Value)
         print("[cb] Selected plants for sprinkler targeting changed:")
         SelectedSprinklerPlants = Value
@@ -8641,23 +8459,24 @@ local AutoShovelGroupBox = Tabs.Main:AddRightGroupbox("Auto Shovel")
 local AutoShovelEnabled = false
 local SelectedTreeToShovel = nil
 
--- All trees that can be shoveled - Complete 2025 Update
+-- All trees that can be shoveled - Complete 2025 Update (120+ plants)
 local AllTrees = {
-    "Aloe Vera", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
+    "Aloe Vera", "Amber Spine", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
     "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Bone Blossom", "Boneboo", "Burning Bud", "Cacao", "Cactus",
     "Candy Blossom", "Candy Sunflower", "Cantaloupe", "Carrot", "Cauliflower", "Celestiberry",
     "Cherry Blossom", "Chocolate Carrot", "Cocovine", "Coconut", "Corn", "Cranberry", "Crimson Vine",
     "Crocus", "Cursed Fruit", "Daffodil", "Dandelion", "Delphinium", "Dragon Fruit", "Dragon Pepper",
-    "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Firefly Fern", "Firework Flower", "Fossilight", "Foxglove",
-    "Glowshroom", "Grape", "Green Apple", "Guanabana", "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", "Ice Cream Bean",
-    "Kiwi", "Lavender", "Lemon", "Lilac", "Lily of the Valley", "Lime", "Loquat", "Lotus", "Lumira",
+    "Durian", "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Firefly Fern", "Firework Flower", 
+    "Fossilight", "Foxglove", "Giant Pinecone", "Glowshroom", "Grand Volcania", "Grape", "Green Apple", "Guanabana", 
+    "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", "Horsetail", "Ice Cream Bean", "Kiwi", "Lavender", "Lemon", 
+    "Liberty Lily", "Lilac", "Lily of the Valley", "Lime", "Lingonberry", "Loquat", "Lotus", "Lumira",
     "Mango", "Manuka Flower", "Mega Mushroom", "Merica Mushroom", "Mint", "Moon Blossom", "Moon Mango", "Moon Melon",
     "Moonflower", "Moonglow", "Mushroom", "Nectar Thorn", "Nectarine", "Nectarshade", "Nightshade",
     "Noble Flower", "Orange Tulip", "Papaya", "Paradise Petal", "Parasol Flower", "Passionfruit", "Peace Lily", "Peach",
     "Pear", "Pepper", "Pineapple", "Pink Lily", "Pink Tulip", "Pitcher Plant", "Prickly Pear",
     "Pumpkin", "Purple Cabbage", "Purple Dahlia", "Rafflesia", "Raspberry", "Red Lollipop", "Rose",
     "Rosy Delight", "Soul Fruit", "Starfruit", "Stonebite", "Strawberry", "Succulent", "Sugar Apple", "Suncoil",
-    "Sunflower", "Tomato", "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", "Watermelon",
+    "Sunflower", "Taro Flower", "Tomato", "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", "Watermelon",
     "White Mulberry", "Wild Carrot"
 }
 table.sort(AllTrees) -- Sort alphabetically
@@ -8668,7 +8487,7 @@ AutoShovelGroupBox:AddDropdown("TreeSelection", {
     Default = 1,
     Multi = false, -- Only one tree type at a time
     Text = "Select Tree to Shovel",
-    Tooltip = "Choose which tree type to auto shovel",
+    Tooltip = "Choose which tree type to auto shovel - Updated with ALL 120+ plants from game files including newest additions!",
     Callback = function(Value)
         SelectedTreeToShovel = Value
         print("[cb] Selected tree for auto shovel:", Value)
