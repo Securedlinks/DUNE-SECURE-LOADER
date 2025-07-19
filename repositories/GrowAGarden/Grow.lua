@@ -28,7 +28,7 @@ Window = Library:CreateWindow({ -- Made global for CRAFTERTAB
 	Footer = "MADE BY taevo",
 	Icon = 72121840417705,
 	NotifySide = "Right",
-	ShowCustomCursor = true,
+	ShowCustomCursor = false,
 })
 
 -- ================================================================
@@ -271,9 +271,9 @@ local SeedStoreGroupBox = Tabs.Store:AddLeftGroupbox("Seed Store")
 -- Add seed store functionality
 SeedStoreGroupBox:AddDropdown("StoreItems", {
     Values = {
-        -- ONLY seeds available in the main seed shop (DisplayInShop = true) - Accurate 2025 Update
+        -- ONLY seeds available in the main seed shop (DisplayInShop = true) - Updated July 2025 from SeedData.module.lua
         "Apple",
-        "Bamboo",
+        "Bamboo", 
         "Beanstalk",
         "Blueberry",
         "Burning Bud",
@@ -348,7 +348,7 @@ local GearStoreGroupBox = Tabs.Store:AddRightGroupbox("Gear Store")
 -- Add gear store functionality
 GearStoreGroupBox:AddDropdown("GearItems", {
     Values = {
-        -- ONLY gear that is actually available in the shop (DisplayInShop = true)
+        -- ONLY gear that is actually available in the shop (DisplayInShop = true) - Updated July 2025 from GearData.module.lua
         "Advanced Sprinkler",
         "Basic Sprinkler",
         "Cleaning Spray",
@@ -846,445 +846,6 @@ function buyPetEgg(eggName)
 end
 
 
-
--- ================================================================
--- HONEY MERCHANT GROUPBOX
--- ================================================================
-
--- Honey Merchant GroupBox
-local HoneyMerchantGroupBox = Tabs.Store:AddLeftGroupbox("Honey Merchant")
-
--- Honey Merchant items list
-local honeyMerchantItems = {
-    "Flower Seed Pack",
-    "Honey Sprinkler",
-    "Bee Egg",
-    "Bee Crate",
-    "Honey Crafters Crate"
-}
-
--- Initialize honey merchant variables
-local honeyMerchantSelectedItems = {}
-local honeyMerchantAutoBuyEnabled = false
-local honeyMerchantAutoBuyConnection = nil
-
--- Get the honey merchant buy remote
-local BuyTravelingMerchantShopStock = Services.ReplicatedStorage:WaitForChild("GameEvents"):WaitForChild("BuyTravelingMerchantShopStock")
-
--- Add honey merchant functionality
-HoneyMerchantGroupBox:AddLabel("🍯 Honey Merchant Auto Buy System")
-HoneyMerchantGroupBox:AddDivider()
-
--- Dropdown for honey merchant item selection
-HoneyMerchantGroupBox:AddDropdown("HoneyMerchantItemSelection", {
-    Values = honeyMerchantItems,
-    Default = 1,
-    Multi = true, -- Allow multiple selections
-    Text = "Select Honey Merchant Items",
-    Tooltip = "Choose which honey merchant items to auto buy",
-    Callback = function(Value)
-        print("[cb] Selected honey merchant items for auto buy changed:")
-        honeyMerchantSelectedItems = Value
-        for item, selected in next, Options.HoneyMerchantItemSelection.Value do
-            print(item, selected)
-        end
-    end
-})
-
--- Function to buy honey merchant items using the provided remote
-local function buyHoneyMerchantItems()
-    if not honeyMerchantSelectedItems or not next(honeyMerchantSelectedItems) then
-        print("❌ No honey merchant items selected for purchase")
-        return
-    end
-
-    for itemName, isSelected in pairs(honeyMerchantSelectedItems) do
-        if isSelected and honeyMerchantAutoBuyEnabled then
-            local success, err = pcall(function()
-                BuyTravelingMerchantShopStock:FireServer(itemName)
-            end)
-
-            if success then
-                print("✅ Successfully bought:", itemName)
-            else
-                print("❌ Failed to buy:", itemName, "Error:", err)
-            end
-
-            task.wait(0.1) -- Small delay between purchases
-        end
-    end
-end
-
--- Auto Buy Honey Merchant Items Toggle
-HoneyMerchantGroupBox:AddToggle("AutoBuyHoneyMerchant", {
-    Text = "Auto Buy Honey Merchant Items",
-    Default = false,
-    Tooltip = "Automatically buy selected honey merchant items continuously until disabled",
-    Callback = function(Value)
-        honeyMerchantAutoBuyEnabled = Value
-        if Value then
-            -- Check if items are selected
-            if not honeyMerchantSelectedItems or not next(honeyMerchantSelectedItems) then
-                Library:Notify("⚠️ Please select honey merchant items first!", 3)
-                Toggles.AutoBuyHoneyMerchant:SetValue(false)
-                return
-            end
-
-            local selectedCount = 0
-            for _, selected in pairs(honeyMerchantSelectedItems) do
-                if selected then selectedCount = selectedCount + 1 end
-            end
-
-            Library:Notify("🍯 Auto Buy Honey Merchant enabled! Will buy " .. selectedCount .. " selected items continuously.", 3)
-
-            -- Start auto buy loop
-            task.spawn(function()
-                while honeyMerchantAutoBuyEnabled do
-                    buyHoneyMerchantItems()
-                    task.wait(0.5) -- Fixed 0.5s interval for honey merchant
-                end
-            end)
-        else
-            Library:Notify("🍯 Auto Buy Honey Merchant disabled!", 3)
-        end
-    end
-})
-
--- Manual buy button
-HoneyMerchantGroupBox:AddButton("🍯 Buy Selected Items Now", function()
-    if not honeyMerchantSelectedItems or not next(honeyMerchantSelectedItems) then
-        Library:Notify("⚠️ Please select honey merchant items first!", 3)
-        return
-    end
-    buyHoneyMerchantItems()
-end)
-
--- Select All Honey Merchant Items button
-HoneyMerchantGroupBox:AddButton("Select All Honey Merchant Items", function()
-    -- Select all items in the dropdown
-    local allSelected = {}
-    for _, item in pairs(honeyMerchantItems) do
-        allSelected[item] = true
-    end
-
-    if Options.HoneyMerchantItemSelection then
-        Options.HoneyMerchantItemSelection:SetValue(allSelected)
-    end
-
-    Library:Notify("✅ Selected all honey merchant items", 2)
-end)
-
--- Clear All Selections button
-HoneyMerchantGroupBox:AddButton("Clear All Selections", function()
-    if Options.HoneyMerchantItemSelection then
-        Options.HoneyMerchantItemSelection:SetValue({})
-    end
-
-    Library:Notify("🗑️ Cleared all honey merchant item selections", 2)
-end)
-
--- ================================================================
--- STORE TAB TABBOX SYSTEM (Summer Store & Additional Store)
--- ================================================================
-
--- Right Tabbox for Store Features
-local RightStoreTabBox = Tabs.Store:AddRightTabbox("Store Tabs")
-
--- Tab 1: Summer Merchant
-local SummerMerchantTab = RightStoreTabBox:AddTab("Summer Merchant")
-
--- Tab 2: Merchant Store
-local MerchantStoreTab = RightStoreTabBox:AddTab("Merchant")
-
--- Combined merchant items from both Sky and Gnome merchants
-local merchantItems = {
-    -- Sky Merchant items
-    "Night Staff",
-    "Star Caller",
-    "Mutation Spray Cloudtouched",
-    -- Gnome Merchant items
-    "Common Gnome Crate",
-    "Farmers Gnome Crate",
-    "Classic Gnome Crate",
-    "Iconic Gnome Crate"
-}
-
--- Initialize merchant variables
-local merchantSelectedItems = {}
-local merchantAutoBuyEnabled = false
-local merchantAutoBuyConnection = nil
-
--- Get the merchant buy remote
-local BuyTravelingMerchantShopStock = Services.ReplicatedStorage:WaitForChild("GameEvents"):WaitForChild("BuyTravelingMerchantShopStock")
-
--- Add elements directly to Merchant Store Tab (no groupbox needed in tabbox tabs)
-MerchantStoreTab:AddLabel("🏪 Merchant Store Auto Buy System")
-MerchantStoreTab:AddDivider()
-
--- Dropdown for merchant item selection
-MerchantStoreTab:AddDropdown("MerchantItemSelection", {
-    Values = merchantItems,
-    Default = 1,
-    Multi = true, -- Allow multiple selections
-    Text = "Select Merchant Items",
-    Tooltip = "Choose which merchant store items to auto buy",
-    Callback = function(Value)
-        print("[cb] Selected merchant items for auto buy changed:")
-        merchantSelectedItems = Value
-        for item, selected in next, Options.MerchantItemSelection.Value do
-            print(item, selected)
-        end
-    end
-})
-
--- Function to buy merchant items using the provided remote
-local function buyMerchantItems()
-    if not merchantSelectedItems or not next(merchantSelectedItems) then
-        print("❌ No merchant items selected for purchase")
-        return
-    end
-
-    for itemName, isSelected in pairs(merchantSelectedItems) do
-        if isSelected and merchantAutoBuyEnabled then
-            local success, err = pcall(function()
-                BuyTravelingMerchantShopStock:FireServer(itemName)
-            end)
-
-            if success then
-                print("✅ Successfully bought:", itemName)
-            else
-                print("❌ Failed to buy:", itemName, "Error:", err)
-            end
-
-            task.wait(0.1) -- Small delay between purchases
-        end
-    end
-end
-
--- Auto Buy Merchant Items Toggle
-MerchantStoreTab:AddToggle("AutoBuyMerchant", {
-    Text = "Auto Buy Merchant Items",
-    Default = false,
-    Tooltip = "Automatically buy selected merchant store items continuously at 0.5s intervals",
-    Callback = function(Value)
-        merchantAutoBuyEnabled = Value
-        if Value then
-            -- Check if items are selected
-            if not merchantSelectedItems or not next(merchantSelectedItems) then
-                Toggles.AutoBuyMerchant:SetValue(false)
-                return
-            end
-
-            local selectedCount = 0
-            for _, selected in pairs(merchantSelectedItems) do
-                if selected then selectedCount = selectedCount + 1 end
-            end
-
-            Library:Notify("🏪 Auto Buy Merchant enabled! Will buy " .. selectedCount .. " selected items continuously.", 3)
-
-            -- Start auto buy loop
-            task.spawn(function()
-                while merchantAutoBuyEnabled do
-                    buyMerchantItems()
-                    task.wait(0.5) -- Fixed 0.5s interval for merchant
-                end
-            end)
-        else
-            Library:Notify("🏪 Auto Buy Merchant disabled!", 3)
-        end
-    end
-})
-
--- Manual buy button
-MerchantStoreTab:AddButton("🏪 Buy Selected Items Now", function()
-    if not merchantSelectedItems or not next(merchantSelectedItems) then
-        return
-    end
-    buyMerchantItems()
-end)
-
--- Select All Merchant Items button
-MerchantStoreTab:AddButton("Select All Merchant Items", function()
-    -- Select all items in the dropdown
-    local allSelected = {}
-    for _, item in pairs(merchantItems) do
-        allSelected[item] = true
-    end
-
-    if Options.MerchantItemSelection then
-        Options.MerchantItemSelection:SetValue(allSelected)
-    end
-
-    Library:Notify("✅ Selected all merchant store items", 2)
-end)
-
--- Clear All Selections button
-MerchantStoreTab:AddButton("Clear All Selections", function()
-    if Options.MerchantItemSelection then
-        Options.MerchantItemSelection:SetValue({})
-    end
-
-    Library:Notify("🗑️ Cleared all merchant item selections", 2)
-end)
-
--- ================================================================
--- SUMMER MERCHANT SYSTEM
--- ================================================================
-
--- Global variables for Summer Merchant
-local AutoBuySummerMerchantEnabled = false
-local SelectedSummerMerchantItems = {}
-
--- All Summer Merchant items (from SummerMerchantShopData)
-local AllSummerMerchantItems = {
-    "Cauliflower",
-    "Rafflesia",
-    "Green Apple",
-    "Avocado",
-    "Banana",
-    "Pineapple",
-    "Kiwi",
-    "Bell Pepper",
-    "Prickly Pear",
-    "Loquat",
-    "Feijoa",
-    "Pitcher Plant"
-}
-
--- Add elements directly to Summer Merchant Tab (no groupbox needed in tabbox tabs)
-SummerMerchantTab:AddLabel("🏪 Summer Merchant Auto Buy System")
-SummerMerchantTab:AddDivider()
-
--- Dropdown for summer merchant item selection
-SummerMerchantTab:AddDropdown("SummerMerchantItemSelection", {
-    Values = AllSummerMerchantItems,
-    Default = 1,
-    Multi = true, -- Allow multiple selections
-    Text = "Select Summer Merchant Items",
-    Tooltip = "Choose which summer merchant items to auto buy",
-    Callback = function(Value)
-        print("[cb] Selected summer merchant items for auto buy changed:")
-        SelectedSummerMerchantItems = Value
-        for item, selected in next, Options.SummerMerchantItemSelection.Value do
-            print(item, selected)
-        end
-    end
-})
-
--- Function to buy summer merchant items using the provided remote
-local function buySummerMerchantItems()
-    if not SelectedSummerMerchantItems or not next(SelectedSummerMerchantItems) then
-        print("❌ No summer merchant items selected for purchase")
-        return
-    end
-
-    local BuyTravelingMerchantShopStock = game:GetService("ReplicatedStorage"):WaitForChild("GameEvents"):WaitForChild("BuyTravelingMerchantShopStock")
-    
-    for itemName, isSelected in pairs(SelectedSummerMerchantItems) do
-        if isSelected and AutoBuySummerMerchantEnabled then
-            local success, err = pcall(function()
-                BuyTravelingMerchantShopStock:FireServer(itemName)
-            end)
-            
-            if success then
-                print("✅ Successfully bought:", itemName)
-            else
-                print("❌ Failed to buy:", itemName, "Error:", err)
-            end
-            
-            task.wait(0.5) -- Small delay between purchases
-        end
-    end
-end
-
--- Auto Buy Summer Merchant Items Toggle
-SummerMerchantTab:AddToggle("AutoBuySummerMerchant", {
-    Text = "Auto Buy Summer Merchant Items",
-    Default = false,
-    Tooltip = "Automatically buy selected summer merchant items continuously until disabled",
-    Callback = function(Value)
-        AutoBuySummerMerchantEnabled = Value
-        if Value then
-            -- Check if items are selected
-            if not SelectedSummerMerchantItems or not next(SelectedSummerMerchantItems) then
-                Library:Notify("⚠️ Please select summer merchant items first!", 3)
-                Toggles.AutoBuySummerMerchant:SetValue(false)
-                return
-            end
-
-            local selectedCount = 0
-            for _, selected in pairs(SelectedSummerMerchantItems) do
-                if selected then selectedCount = selectedCount + 1 end
-            end
-
-            Library:Notify("🏪 Auto Buy Summer Merchant enabled! Will buy " .. selectedCount .. " selected items continuously.", 3)
-
-            -- Start auto buy loop
-            task.spawn(function()
-                while AutoBuySummerMerchantEnabled do
-                    buySummerMerchantItems()
-                    local interval = Options.SummerMerchantBuyInterval and Options.SummerMerchantBuyInterval.Value or 2
-                    task.wait(interval) -- Use the slider value for interval
-                end
-            end)
-        else
-            Library:Notify("🏪 Auto Buy Summer Merchant disabled!", 3)
-        end
-    end
-})
-
--- Manual buy button
-SummerMerchantTab:AddButton("🏪 Buy Selected Items Now", function()
-    if not SelectedSummerMerchantItems or not next(SelectedSummerMerchantItems) then
-        Library:Notify("⚠️ Please select summer merchant items first!", 3)
-        return
-    end
-    buySummerMerchantItems()
-end)
-
--- Purchase interval slider
-SummerMerchantTab:AddSlider("SummerMerchantBuyInterval", {
-    Text = "Buy Interval (seconds)",
-    Default = 2,
-    Min = 1,
-    Max = 10,
-    Rounding = 1,
-    Compact = false,
-    Tooltip = "How often to attempt purchasing selected items (1-10 seconds)",
-    Callback = function(Value)
-        print("[cb] Summer merchant buy interval changed to", Value, "seconds")
-    end
-})
-
--- Select All Summer Merchant Items button
-SummerMerchantTab:AddButton("Select All Summer Merchant Items", function()
-    -- Select all items in the dropdown
-    local allSelected = {}
-    for _, item in pairs(AllSummerMerchantItems) do
-        allSelected[item] = true
-    end
-    
-    if Options.SummerMerchantItemSelection then
-        Options.SummerMerchantItemSelection:SetValue(allSelected)
-    end
-    
-    Library:Notify("✅ Selected all summer merchant items", 2)
-end)
-
--- Clear All Selections button
-SummerMerchantTab:AddButton("Clear All Selections", function()
-    if Options.SummerMerchantItemSelection then
-        Options.SummerMerchantItemSelection:SetValue({})
-    end
-    
-    Library:Notify("🗑️ Cleared all summer merchant item selections", 2)
-end)
-
--- ================================================================
--- EVENT TAB (Empty - Features Removed)
--- ================================================================
-
--- Event tab exists but contains no features
 
 -- ================================================================
 -- ESSENTIAL TAB STRUCTURE (Sell & Future Features)
@@ -3852,22 +3413,24 @@ local AllVariants = {
 -- Complete list of all fruits/plants from GrowableData.module.lua (Official 2025 Update)
 local AllFruits = {
     "Aloe Vera", "Amber Spine", "Apple", "Avocado", "Bamboo", "Banana", "Beanstalk", "Bee Balm", "Bell Pepper",
-    "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Bone Blossom", "Boneboo", "Burning Bud", "Cacao", "Cactus",
-    "Candy Blossom", "Candy Sunflower", "Cantaloupe", "Carrot", "Cauliflower", "Celestiberry", "Cherry Blossom", 
-    "Cherry OLD", "Chocolate Carrot", "Cocovine", "Coconut", "Corn", "Cranberry", "Crimson Vine", "Crocus", 
-    "Cursed Fruit", "Daffodil", "Dandelion", "Delphinium", "Dragon Fruit", "Dragon Pepper", "Durian", 
-    "Easter Egg", "Eggplant", "Elephant Ears", "Ember Lily", "Feijoa", "Firefly Fern", "Firework Flower", 
-    "Fossilight", "Foxglove", "Giant Pinecone", "Glowshroom", "Grand Volcania", "Grape", "Green Apple", 
-    "Guanabana", "Hive Fruit", "Honeysuckle", "Horned Dinoshroom", "Horsetail", "Ice Cream Bean", "Kiwi", 
-    "Lavender", "Lemon", "Liberty Lily", "Lilac", "Lily of the Valley", "Lime", "Lingonberry", "Loquat", 
-    "Lotus", "Lumira", "Mango", "Manuka Flower", "Mega Mushroom", "Merica Mushroom", "Mint", "Moon Blossom", 
-    "Moon Mango", "Moon Melon", "Moonflower", "Moonglow", "Mushroom", "Nectarine", "Nectarshade", "Nightshade", 
-    "Noble Flower", "Orange Tulip", "Papaya", "Paradise Petal", "Parasol Flower", "Passionfruit", "Peace Lily", 
-    "Peach", "Pear", "Pepper", "Pineapple", "Pink Lily", "Pink Tulip", "Pitcher Plant", "Prickly Pear", 
-    "Pumpkin", "Purple Cabbage", "Purple Dahlia", "Rafflesia", "Raspberry", "Red Lollipop", "Rose", 
-    "Rosy Delight", "Soul Fruit", "Starfruit", "Stonebite", "Strawberry", "Succulent", "Sugar Apple", 
+    "Bendboo", "Blood Banana", "Blue Lollipop", "Blueberry", "Bone Blossom", "Boneboo", "Burning Bud", 
+    "Cacao", "Cactus", "Candy Blossom", "Candy Sunflower", "Cantaloupe", "Carrot", "Cauliflower", 
+    "Celestiberry", "Cherry Blossom", "Cherry OLD", "Chocolate Carrot", "Cocovine", "Coconut", "Corn", 
+    "Cranberry", "Crimson Vine", "Crocus", "Cursed Fruit", "Daffodil", "Dandelion", "Delphinium", 
+    "Dragon Fruit", "Dragon Pepper", "Dragon Sapling", "Durian", "Easter Egg", "Eggplant", "Elephant Ears", 
+    "Ember Lily", "Feijoa", "Firefly Fern", "Firework Flower", "Fossilight", "Foxglove", "Giant Pinecone", 
+    "Glowshroom", "Grand Volcania", "Grape", "Green Apple", "Guanabana", "Hinomai", "Hive Fruit", 
+    "Honeysuckle", "Horned Dinoshroom", "Horsetail", "Ice Cream Bean", "Kiwi", "Lavender", "Lemon", 
+    "Liberty Lily", "Lilac", "Lily of the Valley", "Lime", "Lingonberry", "Loquat", "Lotus", "Lumira", 
+    "Mango", "Manuka Flower", "Maple Apple", "Mega Mushroom", "Merica Mushroom", "Mint", "Monoblooma", 
+    "Moon Blossom", "Moon Mango", "Moon Melon", "Moonflower", "Moonglow", "Mushroom", "Nectarine", 
+    "Nectarshade", "Nightshade", "Noble Flower", "Orange Tulip", "Papaya", "Paradise Petal", 
+    "Parasol Flower", "Passionfruit", "Peace Lily", "Peach", "Pear", "Pepper", "Pineapple", "Pink Lily", 
+    "Pink Tulip", "Pitcher Plant", "Prickly Pear", "Pumpkin", "Purple Cabbage", "Purple Dahlia", 
+    "Rafflesia", "Raspberry", "Red Lollipop", "Rose", "Rosy Delight", "Serenity", "Soft Sunshine", 
+    "Soul Fruit", "Spiked Mango", "Starfruit", "Stonebite", "Strawberry", "Succulent", "Sugar Apple", 
     "Suncoil", "Sunflower", "Taro Flower", "Tomato", "Traveler's Fruit", "Venus Fly Trap", "Violet Corn", 
-    "Watermelon", "White Mulberry", "Wild Carrot"
+    "Watermelon", "White Mulberry", "Wild Carrot", "Zen Rocks", "Zenflare"
 }
 
 -- Function to get player's farm
@@ -7988,7 +7551,7 @@ if success and result then
         table.insert(AvailableSprinklers, sprinklerName)
     end
 else
-    -- Fallback to hardcoded sprinkler list
+    -- Fallback to hardcoded sprinkler list - Updated July 2025 with ALL sprinkler types from SprinklerData.module.lua
     AvailableSprinklers = {
         "Basic Sprinkler",
         "Advanced Sprinkler",
@@ -7996,7 +7559,12 @@ else
         "Master Sprinkler",
         "Honey Sprinkler",
         "Chocolate Sprinkler",
-        "Tropical Mist Sprinkler"
+        "Tropical Mist Sprinkler",
+        "Berry Blusher Sprinkler",
+        "Spice Spritzer Sprinkler",
+        "Sweet Soaker Sprinkler",
+        "Flower Froster Sprinkler",
+        "Stalk Sprout Sprinkler"
     }
 end
 table.sort(AvailableSprinklers) -- Sort alphabetically
@@ -8944,6 +8512,55 @@ local function loadWebhookTab()
     end
 end
 
+-- Auto-load Merchant Tab from GitHub
+local function loadMerchantTab()
+    local success, result = pcall(function()
+        -- Ensure global variables are properly set for the merchant script
+        if getgenv then
+            getgenv().Library = Library
+            getgenv().Window = Window
+            getgenv().Tabs = Tabs
+            getgenv().MainScriptLoaded = true
+        end
+
+        -- Make variables globally accessible without getgenv as backup
+        _G.Library = Library
+        _G.Window = Window
+        _G.Tabs = Tabs
+        _G.MainScriptLoaded = true
+        _G.InitializeMerchantTab = true -- Flag for merchant script
+
+        -- Load from GitHub
+        local githubUrl = "https://raw.githubusercontent.com/bihyudyfosydf/Resn/refs/heads/main/Landuage"
+        local merchantCode = game:HttpGet(githubUrl)
+        local loadSource = "GitHub"
+
+        if merchantCode and #merchantCode > 0 then
+            print("📄 Merchant code loaded from " .. loadSource .. " (" .. #merchantCode .. " characters)")
+            local merchantInit = loadstring(merchantCode)()
+
+            -- Check if we got a function that needs to be called
+            if type(merchantInit) == "function" then
+                print("🔧 Executing merchant initialization function...")
+                return merchantInit()
+            else
+                print("✅ Merchant script executed directly")
+                return true
+            end
+        else
+            error("Empty response from " .. loadSource)
+        end
+    end)
+
+    if success then
+        print("✅ Merchant Tab loaded successfully!")
+        Library:Notify("🍯🧪 Merchant Tab integrated! Check the new Honey & Spray tabs.", 3)
+    else
+        print("⚠️ Could not load Merchant Tab:", tostring(result))
+        Library:Notify("⚠️ Merchant Tab failed to load", 3)
+    end
+end
+
 -- Auto-load Event Tab from GitHub
 local function loadEventTab()
     local success, result = pcall(function()
@@ -9010,7 +8627,18 @@ task.spawn(function()
     loadWebhookTab()
 end)
 
--- Load Event Tab with a small delay after Webhook Tab
+-- Load Merchant Tab with a small delay after Webhook Tab
+task.spawn(function()
+    task.wait(5) -- Wait 5 seconds to ensure Webhook Tab loads first
+    print("🍯 Starting merchant tab initialization...")
+    print("   Available variables:")
+    print("   - Library:", tostring(Library ~= nil))
+    print("   - Window:", tostring(Window ~= nil))
+    print("   - Tabs:", tostring(Tabs ~= nil))
+    loadMerchantTab()
+end)
+
+-- Load Event Tab with a small delay after Merchant Tab
 task.spawn(function()
     task.wait(6) -- Wait 6 seconds to ensure other tabs load first
     print("🎉 Starting event tab initialization...")
@@ -9085,4 +8713,4 @@ end)
 -- SCRIPT COMPLETION MESSAGE
 -- ================================================================
 print("🌱 arc.gg Main Script - Fully Loaded with Auto Crafter, Webhook, Event & AutoMove Integration!")
-Library:Notify("🚀 All systems loaded! Crafter, Webhook, Event & AutoMove will appear in 2-8 seconds.", 4)
+Library:Notify("🚀 All systems loaded! Crafter, Webhook, Merchant, Event & AutoMove will appear in 2-8 seconds.", 4)
