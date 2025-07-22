@@ -72,6 +72,38 @@
             margin-bottom: 25px;
         }
 
+        .header-content {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .logo-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .arc-logo {
+            width: 60px;
+            height: 60px;
+            border-radius: 12px;
+            box-shadow: 
+                0 0 20px rgba(138, 43, 226, 0.6),
+                0 0 40px rgba(138, 43, 226, 0.3);
+            transition: all 0.3s ease;
+            border: 2px solid rgba(138, 43, 226, 0.5);
+        }
+
+        .arc-logo:hover {
+            transform: scale(1.1);
+            box-shadow: 
+                0 0 30px rgba(138, 43, 226, 0.8),
+                0 0 60px rgba(138, 43, 226, 0.5);
+        }
+
         .key-header h1 {
             color: #e6e6fa;
             font-size: 2.5rem;
@@ -82,6 +114,7 @@
                 0 0 30px rgba(138, 43, 226, 0.4);
             font-weight: 700;
             letter-spacing: 2px;
+            margin: 0;
         }
 
         .key-header p {
@@ -483,6 +516,16 @@
                 font-size: 2.2rem;
             }
             
+            .header-content {
+                flex-direction: column;
+                gap: 15px;
+            }
+            
+            .arc-logo {
+                width: 50px;
+                height: 50px;
+            }
+            
             .info-grid {
                 grid-template-columns: 1fr;
             }
@@ -498,8 +541,15 @@
     <div class="container">
         <div class="key-container">
             <div class="key-header">
-                <h1><i class="fas fa-key"></i> arc.gg Hub Keys</h1>
-                <p>Get your premium script access key</p>
+                <div class="header-content">
+                    <div class="logo-container">
+                        <img src="https://i.ibb.co/9k0CWzP/arc-logo.png" alt="arc.gg Logo" class="arc-logo">
+                        <div>
+                            <h1><i class="fas fa-key"></i> arc.gg Hub Keys</h1>
+                            <p>Get your premium script access key</p>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="main-content">
