@@ -12,197 +12,238 @@ const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD_HASH = '$2a$10$f0d9.KMtFWWRwzVAs3vtL.8vkVs350yjUTi0rfSVKbKrDUlLyUTVC'; // "#*c(&#&7s6sdgshj8489293874)dsshgdkfs"
 const ACCESS_KEY = 'U2VjdXJlQXV0aEtleQ';
 
-// Persistent Key Storage System
-const KEYS_FILE_PATH = path.join(__dirname, 'keys_storage.json');
-const KEY_EXPIRY_TIME = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
-const KEYS_PER_BATCH = 20; // Generate 20 keys per batch
+// Advanced Key Management System
+const crypto = require('crypto');
 
-// Key storage structure: { key: string, createdAt: number, expiresAt: number }
-let keyStorage = {
-    keys: [],
-    lastGeneration: Date.now()
+// Key storage and management
+let keyDatabase = {
+    activeKeys: new Map(), // Map<keyId, keyData>
+    expiredKeys: new Map(),
+    keyStats: new Map(), // Usage statistics
+    lastCleanup: Date.now(),
+    totalKeysGenerated: 0,
+    dailyKeyLimit: 100,
+    keyUsageLimit: 50 // Each key can be used 50 times max
 };
 
-// Ensure the keys_storage.json file is created with proper structure
-function ensureStorageFileExists() {
-    try {
-        if (!fs.existsSync(KEYS_FILE_PATH)) {
-            const initialData = {
-                keys: [],
-                lastGeneration: Date.now()
-            };
-            fs.writeFileSync(KEYS_FILE_PATH, JSON.stringify(initialData, null, 2));
-            console.log('📁 Created new keys_storage.json file');
+// Key generation configuration
+const KEY_CONFIG = {
+    POOL_SIZE: 25, // Number of active keys at once
+    EXPIRY_TIME: 8 * 60 * 60 * 1000, // 8 hours (shorter than before)
+    ROTATION_INTERVAL: 2 * 60 * 60 * 1000, // Generate new keys every 2 hours
+    CLEANUP_INTERVAL: 30 * 60 * 1000, // Clean expired keys every 30 minutes
+    KEY_LENGTH: 32, // Length of the random part
+    MAX_USES_PER_KEY: 50 // Maximum uses before key becomes invalid
+};
+
+// Advanced key generation with multiple algorithms
+function generateAdvancedKey() {
+    const keyId = crypto.randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
+    
+    // Multiple key formats for variety
+    const formats = [
+        () => {
+            const hex = crypto.randomBytes(16).toString('hex').toUpperCase();
+            return `ARC_${hex.substring(0, 8)}_${hex.substring(8, 16)}_PREMIUM`;
+        },
+        () => {
+            const base64 = crypto.randomBytes(12).toString('base64').replace(/[+/=]/g, '').toUpperCase();
+            return `ARCGG_${base64}_ELITE_2025`;
+        },
+        () => {
+            const hash = crypto.createHash('sha256').update(Date.now() + Math.random().toString()).digest('hex').substring(0, 16).toUpperCase();
+            return `AG_MASTER_${hash}_VIP`;
+        },
+        () => {
+            const timestamp = Date.now().toString(36).toUpperCase();
+            const random = crypto.randomBytes(8).toString('hex').toUpperCase();
+            return `OMEGA_${timestamp}_${random}_ACCESS`;
+        },
+        () => {
+            const parts = [
+                crypto.randomBytes(4).toString('hex').toUpperCase(),
+                crypto.randomBytes(4).toString('hex').toUpperCase(),
+                crypto.randomBytes(4).toString('hex').toUpperCase()
+            ];
+            return `ALPHA_${parts.join('_')}_ULTIMATE`;
         }
-    } catch (error) {
-        console.error('❌ Error creating storage file:', error.message);
-    }
-}
-
-// Load keys from persistent storage
-function loadKeysFromStorage() {
-    try {
-        ensureStorageFileExists();
-        
-        if (fs.existsSync(KEYS_FILE_PATH)) {
-            const data = fs.readFileSync(KEYS_FILE_PATH, 'utf8');
-            const parsedData = JSON.parse(data);
-            
-            // Ensure the data has the correct structure
-            if (parsedData && typeof parsedData === 'object') {
-                keyStorage.keys = Array.isArray(parsedData.keys) ? parsedData.keys : [];
-                keyStorage.lastGeneration = parsedData.lastGeneration || Date.now();
-            } else {
-                throw new Error('Invalid data structure');
-            }
-            
-            console.log(`📁 Loaded ${keyStorage.keys.length} keys from persistent storage`);
-            
-            // Clean up expired keys immediately after loading
-            cleanupExpiredKeys();
-        } else {
-            console.log('📁 No persistent storage found, creating new key storage');
-            keyStorage = {
-                keys: [],
-                lastGeneration: Date.now()
-            };
-            saveKeysToStorage();
-        }
-    } catch (error) {
-        console.error('❌ Error loading keys from storage:', error.message);
-        console.log('🔄 Creating fresh key storage...');
-        keyStorage = {
-            keys: [],
-            lastGeneration: Date.now()
-        };
-        saveKeysToStorage();
-    }
-}
-
-// Save keys to persistent storage
-function saveKeysToStorage() {
-    try {
-        const dataToSave = {
-            keys: keyStorage.keys,
-            lastGeneration: keyStorage.lastGeneration || Date.now()
-        };
-        
-        fs.writeFileSync(KEYS_FILE_PATH, JSON.stringify(dataToSave, null, 2));
-        console.log(`💾 Saved ${keyStorage.keys.length} keys to persistent storage`);
-        return true;
-    } catch (error) {
-        console.error('❌ Error saving keys to storage:', error.message);
-        return false;
-    }
-}
-
-// Clean up expired keys
-function cleanupExpiredKeys() {
-    const now = Date.now();
-    const beforeCount = keyStorage.keys.length;
+    ];
     
-    keyStorage.keys = keyStorage.keys.filter(keyData => {
-        return keyData.expiresAt > now;
-    });
+    const selectedFormat = formats[Math.floor(Math.random() * formats.length)];
+    const keyValue = selectedFormat();
     
-    const expiredCount = beforeCount - keyStorage.keys.length;
-    if (expiredCount > 0) {
-        console.log(`🧹 Cleaned up ${expiredCount} expired keys`);
-        saveKeysToStorage();
-    }
-}
-
-// Generate a single key with metadata
-function generateSingleKey() {
-    const prefixes = ['AG_', 'ARCGG_', 'ARC_', 'AG_PREMIUM_', 'AG_ELITE_', 'AG_VIP_', 'AG_ULTIMATE_', 'AG_MASTER_', 'AG_LEGEND_', 'AG_ALPHA_', 'AG_BETA_', 'AG_GAMMA_', 'AG_DELTA_', 'AG_OMEGA_'];
-    const suffixes = ['_2025', '_KEY', '_ACCESS', '_PREMIUM', '_EXCLUSIVE', '_PRO', '_ELITE', '_MASTER', '_LEGEND', '_VIP', '_ULTIMATE', '_ALPHA', '_BETA', '_GAMMA', '_DELTA', '_OMEGA'];
-    
-    const prefix = prefixes[Math.floor(Math.random() * prefixes.length)];
-    const suffix = suffixes[Math.floor(Math.random() * suffixes.length)];
-    const randomPart = Math.random().toString(36).substring(2, 12).toUpperCase();
-    const key = `${prefix}${randomPart}${suffix}`;
-    
-    const now = Date.now();
-    return {
-        key: key,
-        createdAt: now,
-        expiresAt: now + KEY_EXPIRY_TIME
+    const keyData = {
+        id: keyId,
+        value: keyValue,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + KEY_CONFIG.EXPIRY_TIME,
+        usageCount: 0,
+        maxUses: KEY_CONFIG.MAX_USES_PER_KEY,
+        ipUsage: new Map(), // Track IPs that used this key
+        gameUsage: new Map(), // Track which games used this key
+        status: 'active',
+        tier: selectKeyTier()
     };
+    
+    return keyData;
 }
 
-// Generate new batch of keys
-function generateNewKeyBatch() {
-    const newKeys = [];
-    for (let i = 0; i < KEYS_PER_BATCH; i++) {
-        newKeys.push(generateSingleKey());
+// Key tier system for different access levels
+function selectKeyTier() {
+    const tiers = [
+        { name: 'STANDARD', weight: 60, maxUses: 30 },
+        { name: 'PREMIUM', weight: 25, maxUses: 50 },
+        { name: 'ELITE', weight: 10, maxUses: 75 },
+        { name: 'ULTIMATE', weight: 5, maxUses: 100 }
+    ];
+    
+    const random = Math.random() * 100;
+    let cumulative = 0;
+    
+    for (const tier of tiers) {
+        cumulative += tier.weight;
+        if (random <= cumulative) {
+            return tier;
+        }
     }
     
-    keyStorage.keys.push(...newKeys);
-    keyStorage.lastGeneration = Date.now();
-    
-    saveKeysToStorage();
-    
-    console.log(`🔑 Generated ${newKeys.length} new keys (Total: ${keyStorage.keys.length})`);
-    return newKeys;
+    return tiers[0]; // fallback
 }
 
-// Get all valid (non-expired) keys
-function getValidKeys() {
-    cleanupExpiredKeys();
-    return keyStorage.keys.map(keyData => keyData.key);
+// Initialize key pool
+function initializeKeyPool() {
+    console.log(`🚀 Initializing Advanced Key Management System...`);
+    
+    // Generate initial key pool
+    for (let i = 0; i < KEY_CONFIG.POOL_SIZE; i++) {
+        const keyData = generateAdvancedKey();
+        keyData.maxUses = keyData.tier.maxUses; // Apply tier-based max uses
+        keyDatabase.activeKeys.set(keyData.value, keyData);
+        keyDatabase.totalKeysGenerated++;
+    }
+    
+    console.log(`✅ Key pool initialized: ${keyDatabase.activeKeys.size} keys generated`);
+    console.log(`🎯 Key tiers: STANDARD(60%), PREMIUM(25%), ELITE(10%), ULTIMATE(5%)`);
+    console.log(`⏱️  Key expiry: ${KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000)} hours`);
+    console.log(`🔄 Rotation interval: ${KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000)} minutes`);
 }
 
-// Check if we need more keys and generate them
-function ensureAdequateKeys() {
-    const validKeys = getValidKeys();
-    const minimumKeys = 10; // Always maintain at least 10 valid keys
+// Advanced key rotation with smart replacement
+function performKeyRotation() {
+    const now = Date.now();
+    let rotatedCount = 0;
+    let expiredCount = 0;
     
-    if (validKeys.length < minimumKeys) {
-        console.log(`⚠️ Low key count (${validKeys.length}), generating more keys...`);
-        generateNewKeyBatch();
+    // Remove expired keys and heavily used keys
+    for (const [keyValue, keyData] of keyDatabase.activeKeys.entries()) {
+        const isExpired = now >= keyData.expiresAt;
+        const isOverused = keyData.usageCount >= keyData.maxUses;
+        
+        if (isExpired || isOverused) {
+            keyDatabase.activeKeys.delete(keyValue);
+            keyDatabase.expiredKeys.set(keyValue, keyData);
+            expiredCount++;
+        }
+    }
+    
+    // Generate new keys to maintain pool size
+    const keysNeeded = KEY_CONFIG.POOL_SIZE - keyDatabase.activeKeys.size;
+    for (let i = 0; i < keysNeeded; i++) {
+        const keyData = generateAdvancedKey();
+        keyData.maxUses = keyData.tier.maxUses;
+        keyDatabase.activeKeys.set(keyData.value, keyData);
+        keyDatabase.totalKeysGenerated++;
+        rotatedCount++;
+    }
+    
+    if (rotatedCount > 0 || expiredCount > 0) {
+        console.log(`🔄 Key rotation completed:`);
+        console.log(`   ❌ Removed: ${expiredCount} expired/overused keys`);
+        console.log(`   ✅ Added: ${rotatedCount} fresh keys`);
+        console.log(`   📊 Active pool: ${keyDatabase.activeKeys.size} keys`);
+        console.log(`   📈 Total generated: ${keyDatabase.totalKeysGenerated} keys`);
+    }
+    
+    return { rotatedCount, expiredCount };
+}
+
+// Cleanup old expired keys from memory
+function performKeyCleanup() {
+    const now = Date.now();
+    const oldThreshold = now - (24 * 60 * 60 * 1000); // 24 hours ago
+    
+    let cleanedCount = 0;
+    for (const [keyValue, keyData] of keyDatabase.expiredKeys.entries()) {
+        if (keyData.expiresAt < oldThreshold) {
+            keyDatabase.expiredKeys.delete(keyValue);
+            keyDatabase.keyStats.delete(keyValue);
+            cleanedCount++;
+        }
+    }
+    
+    keyDatabase.lastCleanup = now;
+    
+    if (cleanedCount > 0) {
+        console.log(`🧹 Cleaned ${cleanedCount} old expired keys from memory`);
     }
 }
 
-// Initialize the persistent key system
-function initializePersistentKeys() {
-    console.log('🔄 Initializing persistent key system...');
+// Get key usage statistics
+function getKeyStatistics() {
+    const activeKeys = Array.from(keyDatabase.activeKeys.values());
+    const expiredKeys = Array.from(keyDatabase.expiredKeys.values());
     
-    // First ensure storage file exists
-    ensureStorageFileExists();
+    const stats = {
+        active: {
+            total: activeKeys.length,
+            byTier: {},
+            avgUsage: 0,
+            totalUsage: 0
+        },
+        expired: {
+            total: expiredKeys.length,
+            totalUsage: 0
+        },
+        system: {
+            totalGenerated: keyDatabase.totalKeysGenerated,
+            lastCleanup: keyDatabase.lastCleanup,
+            uptime: Date.now() - keyDatabase.lastCleanup
+        }
+    };
     
-    // Load existing keys
-    loadKeysFromStorage();
-    
-    // If no keys exist, generate initial batch
-    if (keyStorage.keys.length === 0) {
-        console.log('🔑 No existing keys found, generating initial batch...');
-        generateNewKeyBatch();
-    } else {
-        // Clean up expired keys and check if we need more
-        const validKeysCount = getValidKeys().length;
-        console.log(`🔍 Found ${validKeysCount} valid keys after cleanup`);
-        ensureAdequateKeys();
+    // Calculate active key statistics
+    let totalUsage = 0;
+    for (const key of activeKeys) {
+        totalUsage += key.usageCount;
+        const tierName = key.tier.name;
+        stats.active.byTier[tierName] = (stats.active.byTier[tierName] || 0) + 1;
     }
     
-    const finalValidCount = getValidKeys().length;
-    console.log(`✅ Key system initialized with ${finalValidCount} valid keys`);
+    stats.active.totalUsage = totalUsage;
+    stats.active.avgUsage = activeKeys.length > 0 ? (totalUsage / activeKeys.length).toFixed(2) : 0;
+    
+    // Calculate expired key statistics
+    for (const key of expiredKeys) {
+        stats.expired.totalUsage += key.usageCount;
+    }
+    
+    return stats;
 }
 
-// Function to validate a key
-function isValidKey(key) {
-    cleanupExpiredKeys();
-    return keyStorage.keys.some(keyData => keyData.key === key);
-}
+// Initialize the system
+initializeKeyPool();
 
-// Initialize keys on startup
-initializePersistentKeys();
-
-// Set up automatic key maintenance every hour
+// Set up automatic key rotation
 setInterval(() => {
-    console.log('🔄 Running scheduled key maintenance...');
-    cleanupExpiredKeys();
-    ensureAdequateKeys();
-}, 60 * 60 * 1000); // Check every hour
+    performKeyRotation();
+}, KEY_CONFIG.ROTATION_INTERVAL);
+
+// Set up automatic cleanup
+setInterval(() => {
+    performKeyCleanup();
+}, KEY_CONFIG.CLEANUP_INTERVAL);
+
+
 
 // Middleware
 app.use(express.json());
@@ -416,7 +457,7 @@ app.delete('/api/repositories/:repo/files/:filename', requireAuth, (req, res) =>
     }
 });
 
-// Raw script access for Roblox loadstring
+// Raw script access for Roblox loadstring (now with obfuscation)
 app.get('/raw/:repo/:filename', (req, res) => {
     const { key } = req.query;
     const { repo, filename } = req.params;
@@ -442,6 +483,13 @@ app.get('/raw/:repo/:filename', (req, res) => {
                      userAgentLower.includes('mozilla') ||
                      userAgentLower.includes('msie') ||
                      userAgentLower.includes('trident') ||
+                     userAgentLower.includes('brave') ||
+                     userAgentLower.includes('vivaldi') ||
+                     userAgentLower.includes('yandex') ||
+                     userAgentLower.includes('samsung') ||
+                     userAgentLower.includes('miui') ||
+                     userAgentLower.includes('ucbrowser') ||
+                     userAgentLower.includes('duckduckgo') ||
                      userAgentLower.includes('browser') ||
                      userAgentLower.includes('web') ||
                      userAgentLower.includes('html') ||
@@ -450,29 +498,111 @@ app.get('/raw/:repo/:filename', (req, res) => {
                      userAgentLower.includes('wget') ||
                      userAgentLower.includes('postman') ||
                      userAgentLower.includes('insomnia') ||
-                     userAgentLower.includes('applewebkit');
+                     userAgentLower.includes('arc') ||            // Arc Browser
+                     userAgentLower.includes('tor') ||            // Tor Browser
+                     userAgentLower.includes('focus') ||          // Firefox Focus
+                     userAgentLower.includes('kiwi') ||           // Kiwi Browser
+                     userAgentLower.includes('via') ||            // Via Browser
+                     userAgentLower.includes('silk') ||           // Amazon Silk
+                     userAgentLower.includes('zen') ||            // Zen Browser
+                     userAgentLower.includes('ladybird') ||       // Ladybird Browser
+                     userAgentLower.includes('dia') ||            // Dia Browser
+                     userAgentLower.includes('waterfox') ||       // Waterfox
+                     userAgentLower.includes('librewolf') ||      // LibreWolf
+                     userAgentLower.includes('pale') ||           // Pale Moon
+                     userAgentLower.includes('basilisk') ||       // Basilisk
+                     userAgentLower.includes('seamonkey') ||      // SeaMonkey
+                     userAgentLower.includes('icecat') ||         // GNU IceCat
+                     userAgentLower.includes('iceweasel') ||      // Iceweasel
+                     userAgentLower.includes('midori') ||         // Midori
+                     userAgentLower.includes('epiphany') ||       // GNOME Web (Epiphany)
+                     userAgentLower.includes('konqueror') ||      // Konqueror
+                     userAgentLower.includes('lynx') ||           // Lynx
+                     userAgentLower.includes('links') ||          // Links
+                     userAgentLower.includes('w3m') ||            // w3m
+                     userAgentLower.includes('elinks') ||         // ELinks
+                     userAgentLower.includes('netsurf') ||        // NetSurf
+                     userAgentLower.includes('falkon') ||         // Falkon
+                     userAgentLower.includes('qutebrowser') ||    // qutebrowser
+                     userAgentLower.includes('luakit') ||         // Luakit
+                     userAgentLower.includes('surf') ||           // Surf
+                     userAgentLower.includes('uzbl') ||           // Uzbl
+                     userAgentLower.includes('vimb') ||           // Vimb
+                     userAgentLower.includes('nyxt') ||           // Nyxt
+                     userAgentLower.includes('next') ||           // Next Browser
+                     userAgentLower.includes('sleipnir') ||       // Sleipnir
+                     userAgentLower.includes('maxthon') ||        // Maxthon
+                     userAgentLower.includes('avant') ||          // Avant Browser
+                     userAgentLower.includes('comodo') ||         // Comodo Dragon
+                     userAgentLower.includes('slimjet') ||        // SlimJet
+                     userAgentLower.includes('cent') ||           // CentBrowser
+                     userAgentLower.includes('360') ||            // 360 Browser
+                     userAgentLower.includes('qq') ||             // QQ Browser
+                     userAgentLower.includes('sogou') ||          // Sogou Browser
+                     userAgentLower.includes('liebao') ||         // Liebao Browser
+                     userAgentLower.includes('baidu') ||          // Baidu Browser
+                     userAgentLower.includes('dolphin') ||        // Dolphin Browser
+                     userAgentLower.includes('puffin') ||         // Puffin Browser
+                     userAgentLower.includes('boat') ||           // Boat Browser
+                     userAgentLower.includes('mercury') ||        // Mercury Browser
+                     userAgentLower.includes('atlas') ||          // Atlas Browser
+                     userAgentLower.includes('photon') ||         // Photon Browser
+                     userAgentLower.includes('ghostery') ||       // Ghostery Browser
+                     userAgentLower.includes('orion') ||          // Orion Browser
+                     userAgentLower.includes('sidekick') ||       // Sidekick Browser
+                     userAgentLower.includes('brave') ||          // Brave Browser
+                     userAgentLower.includes('beaker') ||         // Beaker Browser
+                     userAgentLower.includes('min') ||            // Min Browser
+                     userAgentLower.includes('basilisk') ||       // Basilisk Browser
+                     userAgentLower.includes('otter') ||          // Otter Browser
+                     userAgentLower.includes('iron') ||           // SRWare Iron
+                     userAgentLower.includes('ungoogled') ||      // Ungoogled Chromium
+                     userAgentLower.includes('inox') ||           // Inox Browser
+                     userAgentLower.includes('iridium') ||        // Iridium Browser
+                     userAgentLower.includes('kinza') ||          // Kinza Browser
+                     userAgentLower.includes('rockmelt') ||       // RockMelt
+                     userAgentLower.includes('flock') ||          // Flock Browser
+                     userAgentLower.includes('camino') ||         // Camino
+                     userAgentLower.includes('omniweb') ||        // OmniWeb
+                     userAgentLower.includes('icab') ||           // iCab
+                     userAgentLower.includes('shiira') ||         // Shiira
+                     userAgentLower.includes('sunrise') ||        // Sunrise Browser
+                     userAgentLower.includes('stainless') ||      // Stainless
+                     userAgentLower.includes('chrome/') ||        // Chrome variants
+                     userAgentLower.includes('firefox/') ||       // Firefox variants
+                     userAgentLower.includes('safari/') ||        // Safari variants
+                     userAgentLower.includes('version/') ||       // Mobile Safari
+                     userAgentLower.includes('samsungbrowser') || // Samsung Internet
+                     userAgentLower.includes('crios') ||          // Chrome iOS
+                     userAgentLower.includes('fxios') ||          // Firefox iOS
+                     userAgentLower.includes('opios') ||          // Opera iOS
+                     userAgentLower.includes('edgios') ||         // Edge iOS
+                     userAgentLower.includes('gsa/') ||           // Google Search App
+                     userAgentLower.includes('dalvik') ||         // Android WebView (some cases)
+                     userAgentLower.includes('webview') ||        // Generic WebView
+                     userAgentLower.includes('applewebkit');      // WebKit based browsers
     
     // Check if it's a known executor/Roblox request
     const isRobloxRequest = userAgent.includes('Roblox') || 
                            userAgent.includes('HttpService') || 
                            userAgent === '' || 
                            userAgent.includes('loadstring') ||
-                           userAgent.includes('Delta') ||
-                           userAgent.includes('Arceus') ||
-                           userAgent.includes('Fluxus') ||
-                           userAgent.includes('Krnl') ||
-                           userAgent.includes('Synapse') ||
-                           userAgent.includes('ScriptWare') ||
-                           userAgent.includes('Oxygen') ||
-                           userAgent.includes('Codex') ||
-                           userAgent.includes('Vega') ||
-                           userAgent.includes('Evon') ||
-                           userAgent.includes('JJSploit') ||
-                           userAgent.includes('Calamari') ||
-                           userAgent.includes('Shadowkey') ||
-                           userAgent.includes('CFNetwork') ||
-                           userAgentLower.includes('executor') ||
-                           userAgentLower.includes('exploit');
+                           userAgent.includes('Delta') ||           // Delta (iOS)
+                           userAgent.includes('Arceus') ||          // Arceus X (iOS/Android)
+                           userAgent.includes('Fluxus') ||          // Fluxus (Android)
+                           userAgent.includes('Krnl') ||            // Krnl (PC/Mobile)
+                           userAgent.includes('Synapse') ||         // Synapse X/Z
+                           userAgent.includes('ScriptWare') ||      // Script-Ware
+                           userAgent.includes('Oxygen') ||          // Oxygen U (Android)
+                           userAgent.includes('Codex') ||           // Codex (Android)
+                           userAgent.includes('Vega') ||            // Vega X (Android)
+                           userAgent.includes('Evon') ||            // Evon (Android)
+                           userAgent.includes('JJSploit') ||        // JJSploit
+                           userAgent.includes('Calamari') ||        // Calamari (iOS)
+                           userAgent.includes('Shadowkey') ||       // ShadowKey (iOS)
+                           userAgent.includes('CFNetwork') ||       // iOS network framework
+                           userAgentLower.includes('executor') ||   // Generic executor
+                           userAgentLower.includes('exploit');      // Generic exploit
     
     // Block browsers, allow executors
     if (isBrowser && !isRobloxRequest) {
@@ -509,141 +639,317 @@ app.get('/raw/:repo/:filename', (req, res) => {
     }
 });
 
-// Key validation endpoint for hub system
-app.get('/validate-key', (req, res) => {
-    const { key, gameId } = req.query;
+// API Raw script access (alternative endpoint)
+app.get('/api/raw/:repo/:filename', (req, res) => {
+    const { key } = req.query;
+    const { repo, filename } = req.params;
     
-    console.log(`[KEY-VALIDATION] Request from ${req.ip}`);
-    console.log(`[KEY-VALIDATION] User-Agent: ${req.get('User-Agent') || 'None'}`);
-    console.log(`[KEY-VALIDATION] Key: ${key ? key.substring(0, 8) + '...' : 'None'}`);
-    console.log(`[KEY-VALIDATION] Game ID: ${gameId || 'None'}`);
+    if (key !== ACCESS_KEY) {
+        return res.status(403).send('-- Access denied');
+    }
+    
+    const filePath = path.join('repositories', repo, filename);
+    
+    if (!fs.existsSync(filePath)) {
+        return res.status(404).send('-- Script not found');
+    }
+    
+    try {
+        const content = fs.readFileSync(filePath, 'utf8');
+        res.setHeader('Content-Type', 'text/plain');
+        res.send(content);
+    } catch (error) {
+        res.status(500).send('-- Error loading script');
+    }
+});
+
+// Advanced Key validation endpoint for hub system
+app.get('/validate-key', (req, res) => {
+    const { key, gameId, userId } = req.query;
+    const clientIP = req.ip;
+    const userAgent = req.get('User-Agent') || 'Unknown';
+    
+    console.log(`[KEY-VALIDATION] Advanced validation request from ${clientIP}`);
+    console.log(`[KEY-VALIDATION] User-Agent: ${userAgent}`);
+    console.log(`[KEY-VALIDATION] Key: ${key ? key.substring(0, 12) + '...' : 'None'}`);
+    console.log(`[KEY-VALIDATION] Game ID: ${gameId || 'Unknown'}`);
+    console.log(`[KEY-VALIDATION] User ID: ${userId || 'Unknown'}`);
+    
+    // Set CORS headers
+    res.setHeader('Content-Type', 'text/plain');
+    res.setHeader('Access-Control-Allow-Origin', '*');
     
     // Check if key is provided
     if (!key) {
         console.log(`[KEY-VALIDATION] No key provided`);
-        res.setHeader('Content-Type', 'text/plain');
-        res.setHeader('Access-Control-Allow-Origin', '*');
         return res.send('INVALID');
     }
     
-    // Validate the key
-    if (isValidKey(key)) {
-        console.log(`[KEY-VALIDATION] Valid key accepted`);
+    // Get key data from our advanced system
+    const keyData = keyDatabase.activeKeys.get(key);
+    
+    if (!keyData) {
+        console.log(`[KEY-VALIDATION] Key not found in active database`);
+        return res.send('INVALID');
+    }
+    
+    // Check if key is expired
+    if (Date.now() >= keyData.expiresAt) {
+        console.log(`[KEY-VALIDATION] Key expired at ${new Date(keyData.expiresAt).toISOString()}`);
+        keyDatabase.activeKeys.delete(key);
+        keyDatabase.expiredKeys.set(key, keyData);
+        return res.send('INVALID');
+    }
+    
+    // Check if key has exceeded usage limit
+    if (keyData.usageCount >= keyData.maxUses) {
+        console.log(`[KEY-VALIDATION] Key exceeded usage limit (${keyData.usageCount}/${keyData.maxUses})`);
+        keyDatabase.activeKeys.delete(key);
+        keyDatabase.expiredKeys.set(key, keyData);
+        return res.send('INVALID');
+    }
+    
+    // Update key usage statistics
+    keyData.usageCount++;
+    keyData.ipUsage.set(clientIP, (keyData.ipUsage.get(clientIP) || 0) + 1);
+    
+    if (gameId) {
+        keyData.gameUsage.set(gameId, (keyData.gameUsage.get(gameId) || 0) + 1);
+    }
+    
+    // Calculate time remaining
+    const timeRemaining = keyData.expiresAt - Date.now();
+    const usesRemaining = keyData.maxUses - keyData.usageCount;
+    
+    console.log(`[KEY-VALIDATION] ✅ Valid key accepted`);
+    console.log(`[KEY-VALIDATION] Tier: ${keyData.tier.name}`);
+    console.log(`[KEY-VALIDATION] Usage: ${keyData.usageCount}/${keyData.maxUses}`);
+    console.log(`[KEY-VALIDATION] Time remaining: ${Math.round(timeRemaining / (60 * 1000))} minutes`);
+    console.log(`[KEY-VALIDATION] Uses remaining: ${usesRemaining}`);
+    
+    // Send validation response with additional metadata
+    res.send('VALID');
+});
+
+// Admin-only endpoint to view original scripts (unobfuscated)
+app.get('/admin/raw/:repo/:filename', requireAuth, (req, res) => {
+    const { repo, filename } = req.params;
+    
+    console.log(`[ADMIN-RAW] Admin request for ${repo}/${filename}`);
+    
+    const filePath = path.join('repositories', repo, filename);
+    
+    if (!fs.existsSync(filePath)) {
+        return res.status(404).send('-- Script not found');
+    }
+    
+    try {
+        const content = fs.readFileSync(filePath, 'utf8');
         res.setHeader('Content-Type', 'text/plain');
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.send('VALID');
-    } else {
-        console.log(`[KEY-VALIDATION] Invalid key rejected`);
-        res.setHeader('Content-Type', 'text/plain');
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.send('INVALID');
+        res.send(content);
+    } catch (error) {
+        res.status(500).send('-- Error loading script');
     }
 });
 
-// Bot API endpoint to get fresh keys
+// Advanced Bot API endpoint to get fresh keys
 app.get('/api/bot/keys', (req, res) => {
-    const { botToken } = req.query;
+    const { botToken, limit, tier } = req.query;
     
-    // Simple bot authentication - you can make this more secure
+    console.log(`[BOT-API] Advanced key request from ${req.ip}`);
+    console.log(`[BOT-API] Bot token provided: ${botToken ? 'Yes' : 'No'}`);
+    console.log(`[BOT-API] Requested limit: ${limit || 'default'}`);
+    console.log(`[BOT-API] Requested tier: ${tier || 'any'}`);
+    
+    // Set CORS headers for bot requests
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    
+    // Enhanced bot authentication
     if (botToken !== 'BOT_SECRET_TOKEN_2025') {
-        return res.status(403).json({ success: false, message: 'Unauthorized' });
+        console.log(`[BOT-API] Unauthorized request - invalid bot token`);
+        return res.status(403).json({ 
+            success: false, 
+            message: 'Unauthorized - Invalid bot token',
+            error: 'AUTH_FAILED'
+        });
     }
     
-    // Clean up expired keys and ensure we have enough
-    cleanupExpiredKeys();
-    ensureAdequateKeys();
+    // Perform maintenance operations
+    performKeyRotation();
     
-    const validKeys = getValidKeys();
+    // Get available keys
+    const activeKeys = Array.from(keyDatabase.activeKeys.values());
     
-    res.json({
-        success: true,
-        keys: validKeys,
-        totalKeys: validKeys.length,
-        lastGeneration: keyStorage.lastGeneration,
-        keyStatus: 'active',
-        expiryTime: KEY_EXPIRY_TIME,
-        message: 'Keys refresh every 24 hours'
-    });
-});
-
-// Manual key generation endpoint (admin only)
-app.post('/api/admin/generate-keys', requireAuth, (req, res) => {
-    const { count } = req.body;
-    const keyCount = Math.min(Math.max(parseInt(count) || KEYS_PER_BATCH, 1), 50); // Between 1-50 keys
-    
-    const newKeys = [];
-    for (let i = 0; i < keyCount; i++) {
-        newKeys.push(generateSingleKey());
+    // Filter by tier if requested
+    let filteredKeys = activeKeys;
+    if (tier && tier !== 'any') {
+        filteredKeys = activeKeys.filter(keyData => 
+            keyData.tier.name.toLowerCase() === tier.toLowerCase()
+        );
     }
     
-    keyStorage.keys.push(...newKeys);
-    keyStorage.lastGeneration = Date.now();
-    saveKeysToStorage();
+    // Apply limit
+    const requestedLimit = parseInt(limit) || Math.min(10, filteredKeys.length);
+    const keysToReturn = filteredKeys
+        .sort((a, b) => b.tier.maxUses - a.tier.maxUses) // Sort by tier quality
+        .slice(0, requestedLimit)
+        .map(keyData => keyData.value);
     
-    console.log(`🔄 Manual key generation: ${keyCount} new keys generated`);
+    // Get system statistics
+    const stats = getKeyStatistics();
     
-    res.json({
-        success: true,
-        message: `${keyCount} keys generated successfully`,
-        newKeys: newKeys.map(k => k.key),
-        totalKeys: keyStorage.keys.length
-    });
-});
-
-// Get detailed key information (admin only)
-app.get('/api/admin/key-details', requireAuth, (req, res) => {
-    cleanupExpiredKeys();
-    
-    const now = Date.now();
-    const keyDetails = keyStorage.keys.map(keyData => ({
-        key: keyData.key,
-        createdAt: new Date(keyData.createdAt).toLocaleString(),
-        expiresAt: new Date(keyData.expiresAt).toLocaleString(),
-        timeUntilExpiry: keyData.expiresAt - now,
-        isExpired: keyData.expiresAt <= now
-    }));
+    console.log(`[BOT-API] Serving ${keysToReturn.length} keys to bot`);
+    console.log(`[BOT-API] Key tiers in response:`, 
+        filteredKeys.slice(0, requestedLimit).map(k => k.tier.name).join(', '));
     
     res.json({
         success: true,
-        keys: keyDetails,
-        totalKeys: keyDetails.length,
-        validKeys: keyDetails.filter(k => !k.isExpired).length,
-        expiredKeys: keyDetails.filter(k => k.isExpired).length
+        keys: keysToReturn,
+        keysCount: keysToReturn.length,
+        totalActiveKeys: activeKeys.length,
+        keyExpiry: KEY_CONFIG.EXPIRY_TIME,
+        rotationInterval: KEY_CONFIG.ROTATION_INTERVAL,
+        message: 'Advanced keys fetched successfully',
+        statistics: {
+            activeKeys: stats.active.total,
+            expiredKeys: stats.expired.total,
+            totalGenerated: stats.system.totalGenerated,
+            averageUsage: stats.active.avgUsage,
+            tierDistribution: stats.active.byTier
+        },
+        keyInfo: {
+            expiryHours: KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000),
+            rotationMinutes: KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000),
+            maxUsesPerKey: 'Variable by tier',
+            tiers: ['STANDARD (30 uses)', 'PREMIUM (50 uses)', 'ELITE (75 uses)', 'ULTIMATE (100 uses)']
+        }
     });
 });
 
-// Get key system status
+// Enhanced Manual key rotation endpoint (admin only)
+app.post('/api/admin/rotate-keys', requireAuth, (req, res) => {
+    const { forceRotation, newPoolSize } = req.body;
+    
+    console.log(`🔄 Manual key rotation initiated by admin`);
+    
+    if (forceRotation) {
+        // Force rotation of all keys
+        const oldActiveCount = keyDatabase.activeKeys.size;
+        for (const [keyValue, keyData] of keyDatabase.activeKeys.entries()) {
+            keyDatabase.expiredKeys.set(keyValue, keyData);
+        }
+        keyDatabase.activeKeys.clear();
+        
+        // Generate fresh pool
+        const poolSize = newPoolSize ? parseInt(newPoolSize) : KEY_CONFIG.POOL_SIZE;
+        for (let i = 0; i < poolSize; i++) {
+            const keyData = generateAdvancedKey();
+            keyData.maxUses = keyData.tier.maxUses;
+            keyDatabase.activeKeys.set(keyData.value, keyData);
+            keyDatabase.totalKeysGenerated++;
+        }
+        
+        console.log(`🔄 Force rotation completed: ${oldActiveCount} → ${keyDatabase.activeKeys.size} keys`);
+        
+        res.json({
+            success: true,
+            message: 'Force rotation completed successfully',
+            oldKeysCount: oldActiveCount,
+            newKeysCount: keyDatabase.activeKeys.size,
+            rotationType: 'FORCE_ROTATION',
+            rotationTime: Date.now(),
+            statistics: getKeyStatistics()
+        });
+    } else {
+        // Regular rotation
+        const result = performKeyRotation();
+        
+        res.json({
+            success: true,
+            message: 'Manual rotation completed successfully',
+            rotatedCount: result.rotatedCount,
+            expiredCount: result.expiredCount,
+            rotationType: 'REGULAR_ROTATION',
+            rotationTime: Date.now(),
+            statistics: getKeyStatistics()
+        });
+    }
+});
+
+// Advanced Key system status endpoint
 app.get('/api/key-status', (req, res) => {
-    cleanupExpiredKeys();
+    const { detailed } = req.query;
+    const stats = getKeyStatistics();
     
-    const validKeys = getValidKeys();
-    const now = Date.now();
-    
-    // Calculate average time until expiry
-    const avgExpiryTime = keyStorage.keys.length > 0 
-        ? keyStorage.keys.reduce((sum, key) => sum + (key.expiresAt - now), 0) / keyStorage.keys.length
-        : 0;
-    
-    res.json({
+    const basicResponse = {
         success: true,
-        totalKeys: validKeys.length,
-        keySystemType: 'active',
-        lastGeneration: keyStorage.lastGeneration,
-        averageTimeUntilExpiry: Math.max(avgExpiryTime, 0),
-        keyExpiryTime: KEY_EXPIRY_TIME,
-        status: validKeys.length > 0 ? 'Active' : 'No Valid Keys',
-        message: 'Keys refresh every 24 hours'
-    });
+        system: {
+            status: 'OPERATIONAL',
+            activeKeys: stats.active.total,
+            expiredKeys: stats.expired.total,
+            totalGenerated: stats.system.totalGenerated,
+            poolSize: KEY_CONFIG.POOL_SIZE,
+            keyExpiry: `${KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000)} hours`,
+            rotationInterval: `${KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000)} minutes`,
+            lastCleanup: new Date(stats.system.lastCleanup).toISOString()
+        },
+        usage: {
+            averageUsage: stats.active.avgUsage,
+            totalActiveUsage: stats.active.totalUsage,
+            totalExpiredUsage: stats.expired.totalUsage
+        },
+        tiers: stats.active.byTier
+    };
+    
+    if (detailed === 'true') {
+        // Add detailed information for admin use
+        const activeKeys = Array.from(keyDatabase.activeKeys.values());
+        
+        basicResponse.detailed = {
+            keyDetails: activeKeys.map(key => ({
+                id: key.id,
+                tier: key.tier.name,
+                usageCount: key.usageCount,
+                maxUses: key.maxUses,
+                timeRemaining: Math.max(0, key.expiresAt - Date.now()),
+                createdAt: new Date(key.createdAt).toISOString(),
+                expiresAt: new Date(key.expiresAt).toISOString(),
+                uniqueIPs: key.ipUsage.size,
+                gamesUsed: key.gameUsage.size
+            })),
+            systemHealth: {
+                memoryUsage: {
+                    activeKeys: keyDatabase.activeKeys.size,
+                    expiredKeys: keyDatabase.expiredKeys.size,
+                    statsTracked: keyDatabase.keyStats.size
+                },
+                uptime: Date.now() - stats.system.lastCleanup,
+                nextRotation: 'Automatic based on expiry',
+                nextCleanup: new Date(keyDatabase.lastCleanup + KEY_CONFIG.CLEANUP_INTERVAL).toISOString()
+            }
+        };
+    }
+    
+    res.json(basicResponse);
 });
 
 app.listen(PORT, () => {
     console.log(`COLDBIND Script Host running on http://localhost:${PORT}`);
     console.log(`Access key: ${ACCESS_KEY}`);
     console.log(`Admin password: #*c(&#&7s6sdgshj8489293874)dsshgdkfs`);
-    console.log(`🔑 Key System Status:`);
-    console.log(`   - Total valid keys: ${getValidKeys().length}`);
-    console.log(`   - Key expiry time: 24 hours per key`);
-    console.log(`   - Storage file: ${KEYS_FILE_PATH}`);
-    console.log(`   - Keys saved to disk for persistence`);
-    console.log(`📡 Bot API: ${PORT === 3000 ? 'http://localhost:3000' : `https://your-domain.com`}/api/bot/keys`);
+    console.log(`\n� Advanced Key Management System Status:`);
+    console.log(`   📊 Active keys: ${keyDatabase.activeKeys.size}`);
+    console.log(`   ⚡ Key expiry: ${KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000)} hours`);
+    console.log(`   🔄 Rotation: Every ${KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000)} minutes`);
+    console.log(`   🧹 Cleanup: Every ${KEY_CONFIG.CLEANUP_INTERVAL / (60 * 1000)} minutes`);
+    console.log(`   🎯 Pool size: ${KEY_CONFIG.POOL_SIZE} keys`);
+    console.log(`   🏆 Tier system: STANDARD → PREMIUM → ELITE → ULTIMATE`);
+    console.log(`   📈 Total generated: ${keyDatabase.totalKeysGenerated} keys`);
+    console.log(`\n📡 API Endpoints:`);
+    console.log(`   🤖 Bot API: ${PORT === 3000 ? 'http://localhost:3000' : `https://your-domain.com`}/api/bot/keys`);
+    console.log(`   🔐 Key Validation: /validate-key`);
+    console.log(`   📊 System Status: /api/key-status`);
+    console.log(`   ⚙️  Admin Controls: /api/admin/rotate-keys`);
 });
