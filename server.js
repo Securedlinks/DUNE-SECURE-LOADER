@@ -935,6 +935,106 @@ app.get('/api/key-status', (req, res) => {
     res.json(basicResponse);
 });
 
+// API endpoint for web users to get keys (separate from Discord bot)
+app.post('/api/get-user-key', (req, res) => {
+    try {
+        console.log('🌐 Web user requesting key...');
+        
+        // Ensure we have keys available
+        performKeyRotation();
+        
+        if (keyDatabase.activeKeys.size === 0) {
+            console.log('❌ No keys available for web user');
+            return res.status(503).json({
+                success: false,
+                message: 'Key system temporarily unavailable. Please try again in a few minutes.',
+                error: 'NO_KEYS_AVAILABLE'
+            });
+        }
+        
+        // Get a random key from available pool
+        const activeKeysArray = Array.from(keyDatabase.activeKeys.values());
+        const selectedKey = activeKeysArray[Math.floor(Math.random() * activeKeysArray.length)];
+        
+        if (!selectedKey) {
+            return res.status(503).json({
+                success: false,
+                message: 'Unable to generate key at this time.',
+                error: 'KEY_SELECTION_FAILED'
+            });
+        }
+        
+        // Get request metadata
+        const userIP = req.ip || req.connection.remoteAddress || 'unknown';
+        const userAgent = req.get('User-Agent') || 'unknown';
+        const requestTime = Date.now();
+        
+        // Track usage statistics (but don't increment the key usage count for web requests)
+        if (!selectedKey.webRequests) {
+            selectedKey.webRequests = [];
+        }
+        selectedKey.webRequests.push({
+            ip: userIP,
+            userAgent: userAgent,
+            timestamp: requestTime
+        });
+        
+        console.log(`✅ Web key distributed: ${selectedKey.value.substring(0, 8)}...`);
+        console.log(`   🏆 Tier: ${selectedKey.tier.name}`);
+        console.log(`   📊 Pool status: ${keyDatabase.activeKeys.size} keys available`);
+        console.log(`   🌐 User IP: ${userIP}`);
+        
+        // Prepare response with key and system stats
+        const stats = getKeyStatistics();
+        
+        res.json({
+            success: true,
+            key: selectedKey.value,
+            keyInfo: {
+                tier: selectedKey.tier.name,
+                maxUses: selectedKey.maxUses,
+                currentUsage: selectedKey.usageCount,
+                expiresAt: new Date(selectedKey.expiresAt).toISOString(),
+                timeRemaining: Math.max(0, selectedKey.expiresAt - Date.now()),
+                usageRemaining: Math.max(0, selectedKey.maxUses - selectedKey.usageCount)
+            },
+            stats: {
+                activeKeys: stats.active.total,
+                totalGenerated: stats.system.totalGenerated,
+                systemStatus: 'operational'
+            },
+            instructions: {
+                usage: 'Copy this key and paste it into your script when prompted',
+                expiry: `Key expires in ${Math.round((selectedKey.expiresAt - Date.now()) / (60 * 60 * 1000))} hours`,
+                support: 'Generate a new key if this one stops working'
+            }
+        });
+        
+    } catch (error) {
+        console.error('❌ Error generating key for web user:', error.message);
+        res.status(500).json({
+            success: false,
+            message: 'Internal server error while generating key',
+            error: 'INTERNAL_ERROR'
+        });
+    }
+});
+
+// Route to serve the key page
+app.get('/getkey', (req, res) => {
+    res.sendFile(path.join(__dirname, 'getkey.html'));
+});
+
+// Route to serve the key page with alternative path
+app.get('/key', (req, res) => {
+    res.sendFile(path.join(__dirname, 'getkey.html'));
+});
+
+// Route to serve the key page with another alternative path
+app.get('/keys', (req, res) => {
+    res.sendFile(path.join(__dirname, 'getkey.html'));
+});
+
 app.listen(PORT, () => {
     console.log(`COLDBIND Script Host running on http://localhost:${PORT}`);
     console.log(`Access key: ${ACCESS_KEY}`);
