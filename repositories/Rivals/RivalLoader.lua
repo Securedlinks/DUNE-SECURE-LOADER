@@ -1,8 +1,8 @@
--- Grow A Garden Loader
+-- Rivals Loader
 -- Made by arc.gg Team
 -- Version 1.0
 
-print("arc.gg: Loading Grow A Garden Script...")
+print("arc.gg: Loading Rivals Script...")
 
 -- Load the main script
 spawn(function()
@@ -11,8 +11,8 @@ spawn(function()
     end)
     
     if success then
-        print("arc.gg: Grow A Garden Script loaded successfully!")
+        print("arc.gg: Rival Script loaded successfully!")
     else
-        warn("arc.gg: Failed to load Grow A Garden Script - " .. tostring(error))
+        warn("arc.gg: Failed to load Rival - " .. tostring(error))
     end
 end)
