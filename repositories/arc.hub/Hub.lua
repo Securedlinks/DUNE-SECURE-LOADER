@@ -96,7 +96,8 @@ local gameIds = {
     dig = 126244816328678,
     growAGarden = 126884695634066,
     nights99 = 79546208627805, -- 99 Nights main
-    nightsTeleport = 7326934954 -- 99 Nights teleport
+    nightsTeleport = 7326934954, -- 99 Nights teleport
+    rivals = 17625359962 -- Rivals game
 }
 
 -- Function to validate key with server
@@ -128,6 +129,9 @@ local function executeScript(validatedKey)
     elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport then
         scriptUrl = "https://arc-gg-loader.onrender.com/raw/99Nights/99Loader.lua?key=" .. serverKey
         scriptName = "99 Nights"
+    elseif gameId == gameIds.rivals then
+        scriptUrl = "https://arc-gg-loader.onrender.com/raw/Rivals/RivalLoader.lua"
+        scriptName = "Rivals"
     else
         -- Universal Aimbot for unsupported games
         scriptUrl = "https://arc-gg-loader.onrender.com/raw/UniAimbot/UniLoader.lua?key=" .. serverKey
