@@ -1,1 +1,1971 @@
+-- Wait for game to load completely
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
 
+-- Wait for essential services to be available
+repeat wait() until game:GetService("Players")
+repeat wait() until game:GetService("Players").LocalPlayer
+repeat wait() until game:GetService("Workspace")
+repeat wait() until game:GetService("RunService")
+repeat wait() until game:GetService("UserInputService")
+
+local MacLib = loadstring(game:HttpGet("https://github.com/biggaboy212/Maclib/releases/latest/download/maclib.txt"))()
+
+local Window = MacLib:Window({
+	Title = "arc.gg",
+	Subtitle = "MADE BY TAEVO",
+	Size = UDim2.fromOffset(868, 650),
+	DragStyle = 1,
+	DisabledWindowControls = {},
+	ShowUserInfo = true,
+	Keybind = Enum.KeyCode.RightControl,
+	AcrylicBlur = true,
+})
+
+local tabGroups = {
+	TabGroup1 = Window:TabGroup()
+}
+
+local tabs = {
+	Main = tabGroups.TabGroup1:Tab({ Name = "Main", Image = "rbxassetid://99275039709063" }),
+	ESP = tabGroups.TabGroup1:Tab({ Name = "ESP", Image = "rbxassetid://99275039709063" }),
+}
+
+local sections = {
+	MainSection1 = tabs.Main:Section({ Side = "Left" }),
+	MainSection2 = tabs.Main:Section({ Side = "Right" }),
+	ESPSection1 = tabs.ESP:Section({ Side = "Left" }),
+	ESPSection2 = tabs.ESP:Section({ Side = "Right" }),
+}
+
+-- Aimbot variables
+local aimbotEnabled = false
+local aimbotConnection = nil
+local aimbotKeybind = Enum.UserInputType.MouseButton2 -- Default to right click
+local fovRadius = 130
+local fovVisible = false
+local aimSmoothing = 0.1 -- Add smoothing factor
+local lockTarget = false -- Lock onto target toggle
+local lockedPlayer = nil -- Currently locked player
+local snapAim = false -- Snap aim toggle
+local targetPart = "Head" -- Target body part
+local visibleCheck = false -- Visible check toggle
+local teamCheck = false -- Team check toggle
+
+-- Silent Aim variables
+local silentAimEnabled = false
+local silentAimConnection = nil
+local silentAimSettings = {
+    TeamCheck = false,
+    VisibleCheck = false,
+    TargetPart = "HumanoidRootPart",
+    SilentAimMethod = "Raycast",
+    FOVRadius = 130,
+    FOVVisible = false,
+    ShowSilentAimTarget = false,
+    MouseHitPrediction = false,
+    MouseHitPredictionAmount = 0.165,
+    HitChance = 100
+}
+
+-- ESP Settings
+local ESPSettings = {
+	Enabled = false,
+	TeamCheck = false,
+	TeamColor = true,
+	BoxEnabled = true,
+	TracersEnabled = true,
+	HealthBarEnabled = true,
+	BoxColor = Color3.fromRGB(255, 0, 0),
+	TracerColor = Color3.fromRGB(255, 0, 0),
+	TracerThickness = 1,
+	BoxThickness = 1,
+	TracerOrigin = "Bottom", -- Middle or Bottom
+	TracerFollowMouse = false,
+	TeamCheckGreen = Color3.fromRGB(0, 255, 0),
+	TeamCheckRed = Color3.fromRGB(255, 0, 0)
+}
+
+-- Name ESP Settings
+local NameESPSettings = {
+	Enabled = false,
+	TeamCheck = false,
+	TeamColor = false,
+	FontSize = 16,
+	ShowDisplayName = true,
+	ShowUsername = false,
+	Color = Color3.fromRGB(255, 255, 255),
+	FriendlyColor = Color3.fromRGB(0, 255, 0),
+	EnemyColor = Color3.fromRGB(255, 0, 0)
+}
+
+-- Distance ESP Settings
+local DistanceESPSettings = {
+	Enabled = false,
+	TeamCheck = false,
+	TeamColor = false,
+	FontSize = 20,
+	Color = Color3.fromRGB(255, 255, 255),
+	FriendlyColor = Color3.fromRGB(0, 255, 0),
+	EnemyColor = Color3.fromRGB(255, 0, 0)
+}
+
+-- Get services safely
+local players = game:GetService("Players")
+local runService = game:GetService("RunService")
+local userInputService = game:GetService("UserInputService")
+
+-- Wait for LocalPlayer to be available
+local localPlayer = players.LocalPlayer
+if not localPlayer then
+    players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+    localPlayer = players.LocalPlayer
+end
+
+local mouse = localPlayer:GetMouse()
+local camera = workspace.CurrentCamera
+
+-- FOV Circle Drawing (like SilentAim)
+local fov_circle
+if Drawing then
+	fov_circle = Drawing.new("Circle")
+	fov_circle.Thickness = 1
+	fov_circle.NumSides = 100
+	fov_circle.Radius = fovRadius
+	fov_circle.Filled = false
+	fov_circle.Visible = false
+	fov_circle.ZIndex = 999
+	fov_circle.Transparency = 1
+	fov_circle.Color = Color3.fromRGB(54, 57, 241)
+end
+
+-- Silent Aim FOV Circle
+local silent_fov_circle
+if Drawing then
+	silent_fov_circle = Drawing.new("Circle")
+	silent_fov_circle.Thickness = 1
+	silent_fov_circle.NumSides = 100
+	silent_fov_circle.Radius = silentAimSettings.FOVRadius
+	silent_fov_circle.Filled = false
+	silent_fov_circle.Visible = false
+	silent_fov_circle.ZIndex = 999
+	silent_fov_circle.Transparency = 1
+	silent_fov_circle.Color = Color3.fromRGB(255, 0, 0)
+end
+
+-- Silent Aim Target Box
+local silent_target_box
+if Drawing then
+	silent_target_box = Drawing.new("Square")
+	silent_target_box.Visible = false
+	silent_target_box.ZIndex = 999
+	silent_target_box.Color = Color3.fromRGB(255, 0, 0)
+	silent_target_box.Thickness = 2
+	silent_target_box.Size = Vector2.new(20, 20)
+	silent_target_box.Filled = false
+end
+
+-- Aimbot functions
+local function getMousePosition()
+	return userInputService:GetMouseLocation()
+end
+
+-- Silent Aim functions
+local function calculateChance(percentage)
+    percentage = math.floor(percentage)
+    local chance = math.floor(Random.new().NextNumber(Random.new(), 0, 1) * 100) / 100
+    return chance <= percentage / 100
+end
+
+local function getPositionOnScreen(vector)
+    local vec3, onScreen = camera:WorldToViewportPoint(vector)
+    return Vector2.new(vec3.X, vec3.Y), onScreen
+end
+
+local function validateArguments(args, rayMethod)
+    local matches = 0
+    if #args < rayMethod.ArgCountRequired then
+        return false
+    end
+    for pos, argument in next, args do
+        if typeof(argument) == rayMethod.Args[pos] then
+            matches = matches + 1
+        end
+    end
+    return matches >= rayMethod.ArgCountRequired
+end
+
+local function getDirection(origin, position)
+    return (position - origin).Unit * 1000
+end
+
+local function isPlayerVisible(player)
+    local playerCharacter = player.Character
+    local localPlayerCharacter = localPlayer.Character
+
+    if not (playerCharacter or localPlayerCharacter) then return end
+
+    local playerRoot = playerCharacter:FindFirstChild(silentAimSettings.TargetPart) or playerCharacter:FindFirstChild("HumanoidRootPart")
+
+    if not playerRoot then return end
+
+    local castPoints, ignoreList = {playerRoot.Position, localPlayerCharacter, playerCharacter}, {localPlayerCharacter, playerCharacter}
+    local obscuringObjects = #camera:GetPartsObscuringTarget(castPoints, ignoreList)
+
+    return obscuringObjects == 0
+end
+
+local function isPlayerVisibleAimbot(player)
+    local playerCharacter = player.Character
+    local localPlayerCharacter = localPlayer.Character
+
+    if not (playerCharacter or localPlayerCharacter) then return false end
+
+    local playerRoot = playerCharacter:FindFirstChild(targetPart) or playerCharacter:FindFirstChild("HumanoidRootPart")
+
+    if not playerRoot then return false end
+
+    local castPoints, ignoreList = {playerRoot.Position, localPlayerCharacter, playerCharacter}, {localPlayerCharacter, playerCharacter}
+    local obscuringObjects = #camera:GetPartsObscuringTarget(castPoints, ignoreList)
+
+    return obscuringObjects == 0
+end
+
+local function getClosestPlayerSilent()
+    if not silentAimSettings.TargetPart then return end
+    local closest = nil
+    local distanceToMouse = nil
+    
+    for _, player in pairs(players:GetPlayers()) do
+        if player == localPlayer then continue end
+        if silentAimSettings.TeamCheck and player.Team == localPlayer.Team then continue end
+
+        local character = player.Character
+        if not character then continue end
+
+        if silentAimSettings.VisibleCheck and not isPlayerVisible(player) then continue end
+
+        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character:FindFirstChild("Humanoid")
+        if not humanoidRootPart or not humanoid or humanoid.Health <= 0 then continue end
+
+        local screenPosition, onScreen = getPositionOnScreen(humanoidRootPart.Position)
+        if not onScreen then continue end
+
+        local distance = (getMousePosition() - screenPosition).Magnitude
+        if distance <= (distanceToMouse or silentAimSettings.FOVRadius or 2000) then
+            if silentAimSettings.TargetPart == "Random" then
+                local validParts = {"Head", "HumanoidRootPart"}
+                closest = character[validParts[math.random(1, #validParts)]]
+            else
+                closest = character[silentAimSettings.TargetPart]
+            end
+            distanceToMouse = distance
+        end
+    end
+    return closest
+end
+
+local ExpectedArguments = {
+    FindPartOnRayWithIgnoreList = {
+        ArgCountRequired = 3,
+        Args = {"Instance", "Ray", "table", "boolean", "boolean"}
+    },
+    FindPartOnRayWithWhitelist = {
+        ArgCountRequired = 3,
+        Args = {"Instance", "Ray", "table", "boolean"}
+    },
+    FindPartOnRay = {
+        ArgCountRequired = 2,
+        Args = {"Instance", "Ray", "Instance", "boolean", "boolean"}
+    },
+    Raycast = {
+        ArgCountRequired = 3,
+        Args = {"Instance", "Vector3", "Vector3", "RaycastParams"}
+    }
+}
+
+local function updateFOVCircle()
+	if fov_circle then
+		local mousePos = getMousePosition()
+		fov_circle.Position = mousePos
+		fov_circle.Radius = fovRadius
+		fov_circle.Visible = fovVisible and aimbotEnabled
+	end
+end
+
+local function updateSilentAimVisuals()
+	-- Update Silent Aim FOV Circle
+	if silent_fov_circle then
+		local mousePos = getMousePosition()
+		silent_fov_circle.Position = mousePos
+		silent_fov_circle.Radius = silentAimSettings.FOVRadius
+		silent_fov_circle.Visible = silentAimSettings.FOVVisible and silentAimEnabled
+	end
+	
+	-- Update Silent Aim Target Box
+	if silent_target_box and silentAimSettings.ShowSilentAimTarget and silentAimEnabled then
+		local targetPart = getClosestPlayerSilent()
+		if targetPart then
+			local rootPart = targetPart.Parent.PrimaryPart or targetPart
+			local screenPos, onScreen = camera:WorldToViewportPoint(rootPart.Position)
+			silent_target_box.Visible = onScreen
+			silent_target_box.Position = Vector2.new(screenPos.X - 10, screenPos.Y - 10)
+		else
+			silent_target_box.Visible = false
+		end
+	elseif silent_target_box then
+		silent_target_box.Visible = false
+	end
+end
+
+local function getClosestPlayerInFOV()
+	local mousePos = getMousePosition()
+	local closestPlayer = nil
+	local closestDistance = math.huge
+	
+	for _, player in pairs(players:GetPlayers()) do
+		if player ~= localPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+			-- Check team if enabled (supports both standard Roblox teams and custom TeamID attribute)
+			if teamCheck then
+				-- Check standard Roblox teams first
+				if player.Team and localPlayer.Team and player.Team == localPlayer.Team then
+					continue
+				end
+				-- Check custom TeamID attribute (for games like RIVALS)
+				local playerTeamID = player:GetAttribute("TeamID")
+				local localTeamID = localPlayer:GetAttribute("TeamID")
+				if playerTeamID and localTeamID and playerTeamID == localTeamID then
+					continue
+				end
+			end
+			
+			-- Check visibility if enabled
+			if visibleCheck and not isPlayerVisibleAimbot(player) then
+				continue
+			end
+			
+			local screenPoint, onScreen = camera:WorldToViewportPoint(player.Character.HumanoidRootPart.Position)
+			if onScreen then
+				local distance = math.sqrt((screenPoint.X - mousePos.X)^2 + (screenPoint.Y - mousePos.Y)^2)
+				-- Only target players within FOV radius
+				if distance < closestDistance and distance <= fovRadius then
+					closestDistance = distance
+					closestPlayer = player
+				end
+			end
+		end
+	end
+	
+	return closestPlayer
+end
+
+local function getTargetPlayer()
+	-- If lock is enabled and we have a locked player, check if they're still valid
+	if lockTarget and lockedPlayer then
+		if lockedPlayer.Character and lockedPlayer.Character:FindFirstChild(targetPart) then
+			return lockedPlayer
+		else
+			-- Player left or died, clear the lock
+			lockedPlayer = nil
+		end
+	end
+	
+	-- Get new target from FOV
+	local newTarget = getClosestPlayerInFOV()
+	
+	-- If lock is enabled and we found a new target, lock onto it
+	if lockTarget and newTarget then
+		lockedPlayer = newTarget
+	end
+	
+	return newTarget
+end
+
+local function aimAtPlayer(targetPlayer)
+	if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild(targetPart) then
+		local targetPosition = targetPlayer.Character[targetPart].Position
+		
+		-- Always use mousemoverel for natural movement (if available)
+		if mousemoverel then
+			pcall(function()
+				local screenPoint, onScreen = camera:WorldToViewportPoint(targetPosition)
+				if onScreen then
+					local mousePos = getMousePosition()
+					local deltaX = screenPoint.X - mousePos.X
+					local deltaY = screenPoint.Y - mousePos.Y
+					
+					if snapAim then
+						-- Snap aim: Move mouse to exact position instantly (no smoothing)
+						mousemoverel(deltaX, deltaY)
+					else
+						-- Smooth aim: Apply smoothing factor
+						deltaX = deltaX * aimSmoothing
+						deltaY = deltaY * aimSmoothing
+						mousemoverel(deltaX, deltaY)
+					end
+				end
+			end)
+		else
+			-- Fallback: Only smooth character rotation (no CFrame camera manipulation)
+			pcall(function()
+				local character = localPlayer.Character
+				if character and character:FindFirstChild("HumanoidRootPart") then
+					local hrp = character.HumanoidRootPart
+					local lookVector = (targetPosition - hrp.Position).Unit
+					
+					local currentCF = hrp.CFrame
+					local targetCF = CFrame.lookAt(currentCF.Position, currentCF.Position + lookVector)
+					
+					if snapAim then
+						-- Snap: Instant character rotation
+						hrp.CFrame = targetCF
+					else
+						-- Smooth: Gradual character rotation
+						local smoothCF = currentCF:Lerp(targetCF, aimSmoothing * 0.1)
+						hrp.CFrame = smoothCF
+					end
+				end
+			end)
+		end
+	end
+end
+
+-- ESP Functions and Storage
+local ESPConnections = {}
+local ESPObjects = {}
+
+local function NewQuad(thickness, color)
+	local quad = Drawing.new("Quad")
+	quad.Visible = false
+	quad.PointA = Vector2.new(0,0)
+	quad.PointB = Vector2.new(0,0)
+	quad.PointC = Vector2.new(0,0)
+	quad.PointD = Vector2.new(0,0)
+	quad.Color = color
+	quad.Filled = false
+	quad.Thickness = thickness
+	quad.Transparency = 1
+	return quad
+end
+
+local function NewLine(thickness, color)
+	local line = Drawing.new("Line")
+	line.Visible = false
+	line.From = Vector2.new(0, 0)
+	line.To = Vector2.new(0, 0)
+	line.Color = color 
+	line.Thickness = thickness
+	line.Transparency = 1
+	return line
+end
+
+local function ESPVisibility(state, lib)
+	for u, x in pairs(lib) do
+		if x and x.Visible ~= nil then
+			x.Visible = state
+		end
+	end
+end
+
+local function CleanupESPObjects(lib)
+	for u, x in pairs(lib) do
+		if x and x.Remove then
+			pcall(function()
+				x.Visible = false
+				x:Remove()
+			end)
+		end
+	end
+end
+
+local black = Color3.fromRGB(0, 0, 0)
+
+local function ESP(plr)
+	local library = {
+		blacktracer = NewLine(ESPSettings.TracerThickness*2, black),
+		tracer = NewLine(ESPSettings.TracerThickness, ESPSettings.TracerColor),
+		black = NewQuad(ESPSettings.BoxThickness*2, black),
+		box = NewQuad(ESPSettings.BoxThickness, ESPSettings.BoxColor),
+		healthbar = NewLine(3, black),
+		greenhealth = NewLine(1.5, black)
+	}
+
+	-- Store ESP objects for cleanup
+	ESPObjects[plr.Name] = library
+
+	local function Colorize(color)
+		for u, x in pairs(library) do
+			if x ~= library.healthbar and x ~= library.greenhealth and x ~= library.blacktracer and x ~= library.black then
+				x.Color = color
+			end
+		end
+	end
+
+	local function Updater()
+		local connection
+		connection = runService.RenderStepped:Connect(function()
+			if not ESPSettings.Enabled then
+				ESPVisibility(false, library)
+				return
+			end
+			
+			if plr.Character ~= nil and plr.Character:FindFirstChild("Humanoid") ~= nil and plr.Character:FindFirstChild("HumanoidRootPart") ~= nil and plr.Character.Humanoid.Health > 0 and plr.Character:FindFirstChild("Head") ~= nil then
+				local HumPos, OnScreen = camera:WorldToViewportPoint(plr.Character.HumanoidRootPart.Position)
+				if OnScreen then
+					local head = camera:WorldToViewportPoint(plr.Character.Head.Position)
+					local DistanceY = math.clamp((Vector2.new(head.X, head.Y) - Vector2.new(HumPos.X, HumPos.Y)).magnitude, 2, math.huge)
+					
+					local function Size(item)
+						item.PointA = Vector2.new(HumPos.X + DistanceY, HumPos.Y - DistanceY*2)
+						item.PointB = Vector2.new(HumPos.X - DistanceY, HumPos.Y - DistanceY*2)
+						item.PointC = Vector2.new(HumPos.X - DistanceY, HumPos.Y + DistanceY*2)
+						item.PointD = Vector2.new(HumPos.X + DistanceY, HumPos.Y + DistanceY*2)
+					end
+					
+					-- Box ESP
+					if ESPSettings.BoxEnabled then
+						Size(library.box)
+						Size(library.black)
+						library.box.Visible = true
+						library.black.Visible = true
+					else
+						library.box.Visible = false
+						library.black.Visible = false
+					end
+
+					-- Tracer ESP
+					if ESPSettings.TracersEnabled then
+						if ESPSettings.TracerOrigin == "Middle" then
+							library.tracer.From = camera.ViewportSize*0.5
+							library.blacktracer.From = camera.ViewportSize*0.5
+						elseif ESPSettings.TracerOrigin == "Bottom" then
+							library.tracer.From = Vector2.new(camera.ViewportSize.X*0.5, camera.ViewportSize.Y) 
+							library.blacktracer.From = Vector2.new(camera.ViewportSize.X*0.5, camera.ViewportSize.Y)
+						end
+						if ESPSettings.TracerFollowMouse then
+							library.tracer.From = Vector2.new(mouse.X, mouse.Y+36)
+							library.blacktracer.From = Vector2.new(mouse.X, mouse.Y+36)
+						end
+						library.tracer.To = Vector2.new(HumPos.X, HumPos.Y + DistanceY*2)
+						library.blacktracer.To = Vector2.new(HumPos.X, HumPos.Y + DistanceY*2)
+						library.tracer.Visible = true
+						library.blacktracer.Visible = true
+					else 
+						library.tracer.Visible = false
+						library.blacktracer.Visible = false
+					end
+
+					-- Health Bar ESP
+					if ESPSettings.HealthBarEnabled then
+						local d = (Vector2.new(HumPos.X - DistanceY, HumPos.Y - DistanceY*2) - Vector2.new(HumPos.X - DistanceY, HumPos.Y + DistanceY*2)).magnitude 
+						local healthoffset = plr.Character.Humanoid.Health/plr.Character.Humanoid.MaxHealth * d
+
+						library.greenhealth.From = Vector2.new(HumPos.X - DistanceY - 4, HumPos.Y + DistanceY*2)
+						library.greenhealth.To = Vector2.new(HumPos.X - DistanceY - 4, HumPos.Y + DistanceY*2 - healthoffset)
+
+						library.healthbar.From = Vector2.new(HumPos.X - DistanceY - 4, HumPos.Y + DistanceY*2)
+						library.healthbar.To = Vector2.new(HumPos.X - DistanceY - 4, HumPos.Y - DistanceY*2)
+
+						local green = Color3.fromRGB(0, 255, 0)
+						local red = Color3.fromRGB(255, 0, 0)
+
+						library.greenhealth.Color = red:lerp(green, plr.Character.Humanoid.Health/plr.Character.Humanoid.MaxHealth)
+						library.healthbar.Visible = true
+						library.greenhealth.Visible = true
+					else
+						library.healthbar.Visible = false
+						library.greenhealth.Visible = false
+					end
+
+					-- Team/Color checks
+					if ESPSettings.TeamCheck then
+						if plr.TeamColor == localPlayer.TeamColor then
+							Colorize(ESPSettings.TeamCheckGreen)
+						else 
+							Colorize(ESPSettings.TeamCheckRed)
+						end
+					else 
+						library.tracer.Color = ESPSettings.TracerColor
+						library.box.Color = ESPSettings.BoxColor
+					end
+					
+					if ESPSettings.TeamColor == true then
+						Colorize(plr.TeamColor.Color)
+					end
+				else 
+					ESPVisibility(false, library)
+				end
+			else 
+				ESPVisibility(false, library)
+				if players:FindFirstChild(plr.Name) == nil then
+					-- Player left, clean up their ESP objects
+					CleanupESPObjects(library)
+					ESPObjects[plr.Name] = nil
+					connection:Disconnect()
+					ESPConnections[plr.Name] = nil
+				end
+			end
+		end)
+		
+		-- Store connection for cleanup
+		ESPConnections[plr.Name] = connection
+	end
+	coroutine.wrap(Updater)()
+end
+
+-- Cleanup all ESP
+local function CleanupAllESP()
+	-- Disconnect all connections
+	for playerName, connection in pairs(ESPConnections) do
+		if connection then
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+	end
+	ESPConnections = {}
+	
+	-- Remove all ESP objects
+	for playerName, library in pairs(ESPObjects) do
+		CleanupESPObjects(library)
+	end
+	ESPObjects = {}
+end
+
+-- Initialize ESP for existing players
+local function InitializeESP()
+	-- Clean up any existing ESP first
+	CleanupAllESP()
+	
+	for i, v in pairs(players:GetPlayers()) do
+		if v.Name ~= localPlayer.Name then
+			coroutine.wrap(ESP)(v)
+		end
+	end
+
+	-- Store player added connection for cleanup
+	if not ESPConnections.PlayerAdded then
+		ESPConnections.PlayerAdded = players.PlayerAdded:Connect(function(newplr)
+			if newplr.Name ~= localPlayer.Name then
+				coroutine.wrap(ESP)(newplr)
+			end
+		end)
+	end
+end
+
+-- Name ESP Implementation
+local NameESPConnections = {}
+local NameESPObjects = {}
+
+local function CleanupNameESP()
+	for _, connection in pairs(NameESPConnections) do
+		if connection then
+			connection:Disconnect()
+		end
+	end
+	NameESPConnections = {}
+	
+	for _, objects in pairs(NameESPObjects) do
+		if objects.text then
+			objects.text.Visible = false
+			objects.text:Remove()
+		end
+	end
+	NameESPObjects = {}
+end
+
+local function CreateNameESP(player, character)
+	if not character or not character.Parent then return end
+	
+	local humanoid = character:FindFirstChild("Humanoid")
+	local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+	local head = character:FindFirstChild("Head")
+	
+	if not humanoid or not humanoidRootPart or not head then return end
+	
+	local text = Drawing.new("Text")
+	text.Visible = false
+	text.Center = true
+	text.Outline = true
+	text.Font = 2
+	text.Color = NameESPSettings.Color
+	text.Size = NameESPSettings.FontSize
+	
+	local playerKey = tostring(player.UserId)
+	NameESPObjects[playerKey] = {
+		text = text,
+		player = player,
+		character = character,
+		head = head
+	}
+	
+	local function cleanup()
+		if NameESPObjects[playerKey] then
+			if NameESPObjects[playerKey].text then
+				NameESPObjects[playerKey].text.Visible = false
+				NameESPObjects[playerKey].text:Remove()
+			end
+			NameESPObjects[playerKey] = nil
+		end
+	end
+	
+	-- Clean up when character is removed
+	local ancestryConnection = character.AncestryChanged:Connect(function(_, parent)
+		if not parent then
+			cleanup()
+		end
+	end)
+	
+	-- Clean up when player dies
+	local healthConnection = humanoid.HealthChanged:Connect(function(health)
+		if health <= 0 or humanoid:GetState() == Enum.HumanoidStateType.Dead then
+			cleanup()
+		end
+	end)
+	
+	NameESPConnections[playerKey .. "_ancestry"] = ancestryConnection
+	NameESPConnections[playerKey .. "_health"] = healthConnection
+end
+
+local function UpdateNameESP()
+	if not NameESPSettings.Enabled then return end
+	
+	for playerKey, espData in pairs(NameESPObjects) do
+		if espData.character and espData.character.Parent and espData.head and espData.head.Parent then
+			-- Team check
+			if NameESPSettings.TeamCheck then
+				if espData.player.Team and localPlayer.Team and espData.player.Team == localPlayer.Team then
+					espData.text.Visible = false
+					continue
+				end
+			end
+			
+			-- Calculate position above head
+			local headPosition = espData.head.Position + Vector3.new(0, 2, 0)
+			local screenPos, onScreen = camera:WorldToViewportPoint(headPosition)
+			
+			if onScreen then
+				espData.text.Position = Vector2.new(screenPos.X, screenPos.Y)
+				
+				-- Determine what name to show
+				local displayText = ""
+				if NameESPSettings.ShowDisplayName and espData.player.DisplayName and espData.player.DisplayName ~= "" then
+					displayText = espData.player.DisplayName
+				end
+				
+				if NameESPSettings.ShowUsername then
+					if displayText ~= "" then
+						displayText = displayText .. " (@" .. espData.player.Name .. ")"
+					else
+						displayText = espData.player.Name
+					end
+				end
+				
+				if displayText == "" then
+					displayText = espData.player.Name
+				end
+				
+				espData.text.Text = displayText
+				
+				-- Set color based on team
+				if NameESPSettings.TeamColor then
+					if espData.player.Team and localPlayer.Team then
+						if espData.player.Team == localPlayer.Team then
+							espData.text.Color = NameESPSettings.FriendlyColor
+						else
+							espData.text.Color = NameESPSettings.EnemyColor
+						end
+					else
+						espData.text.Color = NameESPSettings.EnemyColor
+					end
+				else
+					espData.text.Color = NameESPSettings.Color
+				end
+				
+				espData.text.Size = NameESPSettings.FontSize
+				espData.text.Visible = true
+			else
+				espData.text.Visible = false
+			end
+		else
+			-- Clean up invalid objects
+			if espData.text then
+				espData.text.Visible = false
+				espData.text:Remove()
+			end
+			NameESPObjects[playerKey] = nil
+		end
+	end
+end
+
+local function InitializeNameESP()
+	CleanupNameESP()
+	
+	-- Create ESP for existing players
+	for _, player in pairs(players:GetPlayers()) do
+		if player ~= localPlayer and player.Character then
+			CreateNameESP(player, player.Character)
+		end
+	end
+	
+	-- Handle new characters
+	local function onCharacterAdded(character, player)
+		if player ~= localPlayer then
+			wait(0.1) -- Small delay to ensure character is fully loaded
+			CreateNameESP(player, character)
+		end
+	end
+	
+	-- Connect to existing players
+	for _, player in pairs(players:GetPlayers()) do
+		if player ~= localPlayer then
+			local charConnection = player.CharacterAdded:Connect(function(character)
+				onCharacterAdded(character, player)
+			end)
+			NameESPConnections[tostring(player.UserId) .. "_char"] = charConnection
+		end
+	end
+	
+	-- Connect to new players
+	local playerAddedConnection = players.PlayerAdded:Connect(function(player)
+		local charConnection = player.CharacterAdded:Connect(function(character)
+			onCharacterAdded(character, player)
+		end)
+		NameESPConnections[tostring(player.UserId) .. "_char"] = charConnection
+	end)
+	NameESPConnections["playerAdded"] = playerAddedConnection
+	
+	-- Main update loop
+	local renderConnection = runService.RenderStepped:Connect(UpdateNameESP)
+	NameESPConnections["render"] = renderConnection
+end
+
+-- Distance ESP Implementation
+local DistanceESPConnections = {}
+local DistanceESPObjects = {}
+
+local function CleanupDistanceESP()
+	for _, connection in pairs(DistanceESPConnections) do
+		if connection then
+			connection:Disconnect()
+		end
+	end
+	DistanceESPConnections = {}
+	
+	for _, objects in pairs(DistanceESPObjects) do
+		if objects.text then
+			objects.text.Visible = false
+			objects.text:Remove()
+		end
+	end
+	DistanceESPObjects = {}
+end
+
+local function CreateDistanceESP(player, character)
+	if not character or not character.Parent then return end
+	
+	local humanoid = character:FindFirstChild("Humanoid")
+	local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+	
+	if not humanoid or not humanoidRootPart then return end
+	
+	local text = Drawing.new("Text")
+	text.Visible = false
+	text.Center = true
+	text.Outline = true
+	text.Font = 2
+	text.Color = DistanceESPSettings.Color
+	text.Size = DistanceESPSettings.FontSize
+	
+	local playerKey = tostring(player.UserId)
+	DistanceESPObjects[playerKey] = {
+		text = text,
+		player = player,
+		character = character,
+		humanoidRootPart = humanoidRootPart
+	}
+	
+	local function cleanup()
+		if DistanceESPObjects[playerKey] then
+			if DistanceESPObjects[playerKey].text then
+				DistanceESPObjects[playerKey].text.Visible = false
+				DistanceESPObjects[playerKey].text:Remove()
+			end
+			DistanceESPObjects[playerKey] = nil
+		end
+	end
+	
+	-- Clean up when character is removed
+	local ancestryConnection = character.AncestryChanged:Connect(function(_, parent)
+		if not parent then
+			cleanup()
+		end
+	end)
+	
+	-- Clean up when player dies
+	local healthConnection = humanoid.HealthChanged:Connect(function(health)
+		if health <= 0 or humanoid:GetState() == Enum.HumanoidStateType.Dead then
+			cleanup()
+		end
+	end)
+	
+	DistanceESPConnections[playerKey .. "_ancestry"] = ancestryConnection
+	DistanceESPConnections[playerKey .. "_health"] = healthConnection
+end
+
+local function UpdateDistanceESP()
+	if not DistanceESPSettings.Enabled then return end
+	
+	if not localPlayer or not localPlayer.Character or not localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+		return
+	end
+	
+	local localPosition = localPlayer.Character.HumanoidRootPart.Position
+	
+	for playerKey, espData in pairs(DistanceESPObjects) do
+		if espData.character and espData.character.Parent and espData.humanoidRootPart and espData.humanoidRootPart.Parent then
+			-- Team check
+			if DistanceESPSettings.TeamCheck then
+				if espData.player.Team and localPlayer.Team and espData.player.Team == localPlayer.Team then
+					espData.text.Visible = false
+					continue
+				end
+			end
+			
+			-- Calculate distance
+			local distance = (espData.humanoidRootPart.Position - localPosition).Magnitude
+			local screenPos, onScreen = camera:WorldToViewportPoint(espData.humanoidRootPart.Position)
+			
+			if onScreen then
+				espData.text.Position = Vector2.new(screenPos.X, screenPos.Y)
+				espData.text.Text = tostring(math.floor(distance))
+				
+				-- Set color based on team
+				if DistanceESPSettings.TeamColor then
+					if espData.player.Team and localPlayer.Team then
+						if espData.player.Team == localPlayer.Team then
+							espData.text.Color = DistanceESPSettings.FriendlyColor
+						else
+							espData.text.Color = DistanceESPSettings.EnemyColor
+						end
+					else
+						espData.text.Color = DistanceESPSettings.EnemyColor
+					end
+				else
+					espData.text.Color = DistanceESPSettings.Color
+				end
+				
+				espData.text.Size = DistanceESPSettings.FontSize
+				espData.text.Visible = true
+			else
+				espData.text.Visible = false
+			end
+		else
+			-- Clean up invalid objects
+			if espData.text then
+				espData.text.Visible = false
+				espData.text:Remove()
+			end
+			DistanceESPObjects[playerKey] = nil
+		end
+	end
+end
+
+local function InitializeDistanceESP()
+	CleanupDistanceESP()
+	
+	-- Create ESP for existing players
+	for _, player in pairs(players:GetPlayers()) do
+		if player ~= localPlayer and player.Character then
+			CreateDistanceESP(player, player.Character)
+		end
+	end
+	
+	-- Handle new characters
+	local function onCharacterAdded(character, player)
+		if player ~= localPlayer then
+			wait(0.1) -- Small delay to ensure character is fully loaded
+			CreateDistanceESP(player, character)
+		end
+	end
+	
+	-- Connect to existing players
+	for _, player in pairs(players:GetPlayers()) do
+		if player ~= localPlayer then
+			local charConnection = player.CharacterAdded:Connect(function(character)
+				onCharacterAdded(character, player)
+			end)
+			DistanceESPConnections[tostring(player.UserId) .. "_char"] = charConnection
+		end
+	end
+	
+	-- Connect to new players
+	local playerAddedConnection = players.PlayerAdded:Connect(function(player)
+		local charConnection = player.CharacterAdded:Connect(function(character)
+			onCharacterAdded(character, player)
+		end)
+		DistanceESPConnections[tostring(player.UserId) .. "_char"] = charConnection
+	end)
+	DistanceESPConnections["playerAdded"] = playerAddedConnection
+	
+	-- Main update loop
+	local renderConnection = runService.RenderStepped:Connect(UpdateDistanceESP)
+	DistanceESPConnections["render"] = renderConnection
+end
+
+-- ESP UI Elements
+sections.ESPSection1:Toggle({
+	Name = "Enable ESP",
+	Default = false,
+	Callback = function(value)
+		ESPSettings.Enabled = value
+		if value then
+			InitializeESP()
+			Window:Notify({
+				Title = "arc.gg",
+				Description = "ESP Enabled",
+				Lifetime = 2
+			})
+		end
+	end,
+}, "ESPEnabled")
+
+sections.ESPSection1:Toggle({
+	Name = "Team Check",
+	Default = false,
+	Callback = function(value)
+		ESPSettings.TeamCheck = value
+	end,
+}, "ESPTeamCheck")
+
+sections.ESPSection1:Toggle({
+	Name = "Team Color",
+	Default = true,
+	Callback = function(value)
+		ESPSettings.TeamColor = value
+	end,
+}, "ESPTeamColor")
+
+sections.ESPSection1:Toggle({
+	Name = "Box ESP",
+	Default = true,
+	Callback = function(value)
+		ESPSettings.BoxEnabled = value
+	end,
+}, "ESPBoxEnabled")
+
+sections.ESPSection1:Toggle({
+	Name = "Tracers",
+	Default = true,
+	Callback = function(value)
+		ESPSettings.TracersEnabled = value
+	end,
+}, "ESPTracersEnabled")
+
+sections.ESPSection1:Toggle({
+	Name = "Health Bar",
+	Default = true,
+	Callback = function(value)
+		ESPSettings.HealthBarEnabled = value
+	end,
+}, "ESPHealthBarEnabled")
+
+sections.ESPSection1:Colorpicker({
+	Name = "Box Color",
+	Default = Color3.fromRGB(255, 0, 0),
+	Callback = function(value)
+		ESPSettings.BoxColor = value
+	end
+}, "ESPBoxColor")
+
+sections.ESPSection1:Colorpicker({
+	Name = "Tracer Color",
+	Default = Color3.fromRGB(255, 0, 0),
+	Callback = function(value)
+		ESPSettings.TracerColor = value
+	end
+}, "ESPTracerColor")
+
+sections.ESPSection2:Slider({
+	Name = "Box Thickness",
+	Default = 1,
+	Minimum = 1,
+	Maximum = 5,
+	DisplayMethod = "Value",
+	Precision = 0,
+	Callback = function(value)
+		ESPSettings.BoxThickness = value
+	end
+}, "ESPBoxThickness")
+
+sections.ESPSection2:Slider({
+	Name = "Tracer Thickness",
+	Default = 1,
+	Minimum = 1,
+	Maximum = 5,
+	DisplayMethod = "Value",
+	Precision = 0,
+	Callback = function(value)
+		ESPSettings.TracerThickness = value
+	end
+}, "ESPTracerThickness")
+
+sections.ESPSection2:Dropdown({
+	Name = "Tracer Origin",
+	Default = "Bottom",
+	Options = {"Bottom", "Middle"},
+	Callback = function(value)
+		ESPSettings.TracerOrigin = value
+	end
+}, "ESPTracerOrigin")
+
+sections.ESPSection2:Toggle({
+	Name = "Tracer Follow Mouse",
+	Default = false,
+	Callback = function(value)
+		ESPSettings.TracerFollowMouse = value
+	end,
+}, "ESPTracerFollowMouse")
+
+sections.ESPSection2:Colorpicker({
+	Name = "Friendly Color",
+	Default = Color3.fromRGB(0, 255, 0),
+	Callback = function(value)
+		ESPSettings.TeamCheckGreen = value
+	end
+}, "ESPFriendlyColor")
+
+sections.ESPSection2:Colorpicker({
+	Name = "Enemy Color",
+	Default = Color3.fromRGB(255, 0, 0),
+	Callback = function(value)
+		ESPSettings.TeamCheckRed = value
+	end
+}, "ESPEnemyColor")
+
+sections.ESPSection2:Toggle({
+	Name = "Enable Name ESP",
+	Default = false,
+	Callback = function(value)
+		NameESPSettings.Enabled = value
+		if value then
+			InitializeNameESP()
+			Window:Notify({
+				Title = "arc.gg",
+				Description = "Name ESP Enabled",
+				Lifetime = 2
+			})
+		else
+			CleanupNameESP()
+		end
+	end,
+}, "NameESPEnabled")
+
+sections.ESPSection2:Toggle({
+	Name = "Show Display Name",
+	Default = true,
+	Callback = function(value)
+		NameESPSettings.ShowDisplayName = value
+	end,
+}, "NameESPShowDisplayName")
+
+sections.ESPSection2:Toggle({
+	Name = "Show Username",
+	Default = false,
+	Callback = function(value)
+		NameESPSettings.ShowUsername = value
+	end,
+}, "NameESPShowUsername")
+
+sections.ESPSection2:Slider({
+	Name = "Name Font Size",
+	Default = 16,
+	Minimum = 10,
+	Maximum = 25,
+	DisplayMethod = "Value",
+	Precision = 0,
+	Callback = function(value)
+		NameESPSettings.FontSize = value
+	end
+}, "NameESPFontSize")
+
+-- Main tab content
+sections.MainSection1:Header({
+	Name = "AimAssist"
+})
+
+sections.MainSection1:Toggle({
+	Name = "AimAssist",
+	Default = false,
+	Callback = function(value)
+		aimbotEnabled = value
+		
+		if aimbotEnabled then
+			-- Connect the aimbot functionality
+			aimbotConnection = runService.RenderStepped:Connect(function()
+				-- Update FOV circle position and visibility
+				updateFOVCircle()
+				
+				local isPressed = false
+				
+				-- Check if it's a mouse button
+				if aimbotKeybind == Enum.UserInputType.MouseButton1 or 
+				   aimbotKeybind == Enum.UserInputType.MouseButton2 or 
+				   aimbotKeybind == Enum.UserInputType.MouseButton3 then
+					isPressed = userInputService:IsMouseButtonPressed(aimbotKeybind)
+				else
+					-- It's a keyboard key
+					isPressed = userInputService:IsKeyDown(aimbotKeybind)
+				end
+				
+				if isPressed then
+					local targetPlayer = getTargetPlayer()
+					if targetPlayer then
+						aimAtPlayer(targetPlayer)
+					end
+				else
+					-- Key released, clear the lock if lock mode is enabled
+					if lockTarget then
+						lockedPlayer = nil
+					end
+				end
+			end)
+			
+			Window:Notify({
+				Title = "arc.gg",
+				Description = "AimAssist Enabled",
+				Lifetime = 2
+			})
+		else
+			-- Disconnect the aimbot
+			if aimbotConnection then
+				aimbotConnection:Disconnect()
+				aimbotConnection = nil
+			end
+			
+			-- Hide FOV circle when aimbot is disabled
+			if fov_circle then
+				fov_circle.Visible = false
+			end
+			
+			Window:Notify({
+				Title = "arc.gg",
+				Description = "AimAssist Disabled",
+				Lifetime = 2
+			})
+		end
+	end,
+}, "AimAssist")
+
+sections.MainSection1:Keybind({
+	Name = "AimAssist Keybind",
+	Default = Enum.UserInputType.MouseButton2,
+	Blacklist = false,
+	Callback = function(binded)
+		-- Removed notification to avoid distraction
+	end,
+	onBinded = function(bind)
+		aimbotKeybind = bind
+	end,
+}, "AimAssistKeybind")
+
+sections.MainSection1:Slider({
+	Name = "FOV Radius",
+	Default = 130,
+	Minimum = 50,
+	Maximum = 500,
+	DisplayMethod = "Default",
+	Precision = 0,
+	Callback = function(value)
+		fovRadius = value
+		if fov_circle then
+			fov_circle.Radius = value
+		end
+	end
+}, "FOVRadius")
+
+sections.MainSection1:Slider({
+	Name = "Aim Smoothing",
+	Default = 0.1,
+	Minimum = 0.01,
+	Maximum = 1,
+	DisplayMethod = "Default",
+	Precision = 2,
+	Callback = function(value)
+		aimSmoothing = value
+	end
+}, "AimSmoothing")
+
+sections.MainSection1:Toggle({
+	Name = "Lock Target",
+	Default = false,
+	Callback = function(value)
+		lockTarget = value
+		-- Clear any existing lock when toggle is disabled
+		if not value then
+			lockedPlayer = nil
+		end
+	end,
+}, "LockTarget")
+
+sections.MainSection1:Toggle({
+	Name = "Snap Aim",
+	Default = false,
+	Callback = function(value)
+		snapAim = value
+	end,
+}, "SnapAim")
+
+sections.MainSection1:Toggle({
+	Name = "Visible Check",
+	Default = false,
+	Callback = function(value)
+		visibleCheck = value
+		-- Clear locked player when changing visibility check
+		if lockTarget then
+			lockedPlayer = nil
+		end
+	end,
+}, "VisibleCheck")
+
+sections.MainSection1:Toggle({
+	Name = "Team Check",
+	Default = false,
+	Callback = function(value)
+		teamCheck = value
+		-- Clear locked player when changing team check
+		if lockTarget then
+			lockedPlayer = nil
+		end
+	end,
+}, "TeamCheck")
+
+sections.MainSection1:Dropdown({
+	Name = "Target Body Part",
+	Description = "Choose which body part to aim at",
+	Default = "Head",
+	Options = {"Head", "Torso", "HumanoidRootPart", "LeftArm", "RightArm", "LeftLeg", "RightLeg"},
+	Callback = function(value)
+		targetPart = value
+		-- Clear locked player when changing target part
+		if lockTarget then
+			lockedPlayer = nil
+		end
+	end
+}, "TargetPart")
+
+sections.MainSection1:Toggle({
+	Name = "Show FOV Circle",
+	Default = false,
+	Callback = function(value)
+		fovVisible = value
+		if not aimbotEnabled and fov_circle then
+			fov_circle.Visible = false
+		end
+	end,
+}, "FOVVisible")
+
+sections.MainSection1:Colorpicker({
+	Name = "FOV Circle Color",
+	Default = Color3.fromRGB(54, 57, 241),
+	Callback = function(color)
+		if fov_circle then
+			fov_circle.Color = color
+		end
+	end,
+}, "FOVColor")
+
+-- Silent Aim Section
+sections.MainSection2:Header({
+	Name = "Silent Aim"
+})
+
+sections.MainSection2:Toggle({
+	Name = "Silent Aim",
+	Default = false,
+	Callback = function(value)
+		silentAimEnabled = value
+		
+		if silentAimEnabled then
+			-- Create Silent Aim visual connection
+			silentAimConnection = runService.RenderStepped:Connect(function()
+				updateSilentAimVisuals()
+			end)
+		else
+			-- Disconnect Silent Aim visuals
+			if silentAimConnection then
+				silentAimConnection:Disconnect()
+				silentAimConnection = nil
+			end
+			
+			-- Hide visuals when disabled
+			if silent_fov_circle then silent_fov_circle.Visible = false end
+			if silent_target_box then silent_target_box.Visible = false end
+		end
+	end,
+}, "SilentAim")
+
+sections.MainSection2:Toggle({
+	Name = "Team Check",
+	Default = false,
+	Callback = function(value)
+		silentAimSettings.TeamCheck = value
+	end,
+}, "SilentTeamCheck")
+
+sections.MainSection2:Toggle({
+	Name = "Visible Check",
+	Default = false,
+	Callback = function(value)
+		silentAimSettings.VisibleCheck = value
+	end,
+}, "SilentVisibleCheck")
+
+sections.MainSection2:Dropdown({
+	Name = "Target Part",
+	Description = "Choose which body part to target",
+	Default = "HumanoidRootPart",
+	Options = {"Head", "HumanoidRootPart", "Random"},
+	Callback = function(value)
+		silentAimSettings.TargetPart = value
+	end
+}, "SilentTargetPart")
+
+sections.MainSection2:Dropdown({
+	Name = "Silent Aim Method",
+	Description = "Choose the silent aim method",
+	Default = "Raycast",
+	Options = {"Raycast", "FindPartOnRay", "FindPartOnRayWithWhitelist", "FindPartOnRayWithIgnoreList", "Mouse.Hit/Target"},
+	Callback = function(value)
+		silentAimSettings.SilentAimMethod = value
+	end
+}, "SilentAimMethod")
+
+sections.MainSection2:Slider({
+	Name = "Silent FOV Radius",
+	Default = 130,
+	Minimum = 50,
+	Maximum = 500,
+	DisplayMethod = "Default",
+	Precision = 0,
+	Callback = function(value)
+		silentAimSettings.FOVRadius = value
+		if silent_fov_circle then
+			silent_fov_circle.Radius = value
+		end
+	end
+}, "SilentFOVRadius")
+
+sections.MainSection2:Slider({
+	Name = "Hit Chance",
+	Default = 100,
+	Minimum = 0,
+	Maximum = 100,
+	DisplayMethod = "Default",
+	Precision = 1,
+	Callback = function(value)
+		silentAimSettings.HitChance = value
+	end
+}, "SilentHitChance")
+
+sections.MainSection2:Toggle({
+	Name = "Show Silent FOV Circle",
+	Default = false,
+	Callback = function(value)
+		silentAimSettings.FOVVisible = value
+		if not silentAimEnabled and silent_fov_circle then
+			silent_fov_circle.Visible = false
+		end
+	end,
+}, "SilentFOVVisible")
+
+sections.MainSection2:Colorpicker({
+	Name = "Silent FOV Color",
+	Default = Color3.fromRGB(255, 0, 0),
+	Callback = function(color)
+		if silent_fov_circle then
+			silent_fov_circle.Color = color
+		end
+	end,
+}, "SilentFOVColor")
+
+sections.MainSection2:Toggle({
+	Name = "Show Silent Aim Target",
+	Default = false,
+	Callback = function(value)
+		silentAimSettings.ShowSilentAimTarget = value
+		if not silentAimEnabled and silent_target_box then
+			silent_target_box.Visible = false
+		end
+	end,
+}, "SilentShowTarget")
+
+sections.MainSection2:Colorpicker({
+	Name = "Target Box Color",
+	Default = Color3.fromRGB(255, 0, 0),
+	Callback = function(color)
+		if silent_target_box then
+			silent_target_box.Color = color
+		end
+	end,
+}, "SilentTargetColor")
+
+sections.MainSection2:Toggle({
+	Name = "Mouse Hit Prediction",
+	Default = false,
+	Callback = function(value)
+		silentAimSettings.MouseHitPrediction = value
+	end,
+}, "SilentPrediction")
+
+sections.MainSection2:Slider({
+	Name = "Prediction Amount",
+	Default = 0.165,
+	Minimum = 0.165,
+	Maximum = 1,
+	DisplayMethod = "Default",
+	Precision = 3,
+	Callback = function(value)
+		silentAimSettings.MouseHitPredictionAmount = value
+	end
+}, "SilentPredictionAmount")
+
+-- Silent Aim Hooks
+local oldNamecall
+oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(...)
+    local method = getnamecallmethod()
+    local arguments = {...}
+    local self = arguments[1]
+    local chance = calculateChance(silentAimSettings.HitChance)
+    
+    if silentAimEnabled and self == workspace and not checkcaller() and chance == true then
+        if method == "FindPartOnRayWithIgnoreList" and silentAimSettings.SilentAimMethod == method then
+            if validateArguments(arguments, ExpectedArguments.FindPartOnRayWithIgnoreList) then
+                local aRay = arguments[2]
+                local hitPart = getClosestPlayerSilent()
+                if hitPart then
+                    local origin = aRay.Origin
+                    local direction = getDirection(origin, hitPart.Position)
+                    arguments[2] = Ray.new(origin, direction)
+                    return oldNamecall(unpack(arguments))
+                end
+            end
+        elseif method == "FindPartOnRayWithWhitelist" and silentAimSettings.SilentAimMethod == method then
+            if validateArguments(arguments, ExpectedArguments.FindPartOnRayWithWhitelist) then
+                local aRay = arguments[2]
+                local hitPart = getClosestPlayerSilent()
+                if hitPart then
+                    local origin = aRay.Origin
+                    local direction = getDirection(origin, hitPart.Position)
+                    arguments[2] = Ray.new(origin, direction)
+                    return oldNamecall(unpack(arguments))
+                end
+            end
+        elseif (method == "FindPartOnRay" or method == "findPartOnRay") and silentAimSettings.SilentAimMethod:lower() == method:lower() then
+            if validateArguments(arguments, ExpectedArguments.FindPartOnRay) then
+                local aRay = arguments[2]
+                local hitPart = getClosestPlayerSilent()
+                if hitPart then
+                    local origin = aRay.Origin
+                    local direction = getDirection(origin, hitPart.Position)
+                    arguments[2] = Ray.new(origin, direction)
+                    return oldNamecall(unpack(arguments))
+                end
+            end
+        elseif method == "Raycast" and silentAimSettings.SilentAimMethod == method then
+            if validateArguments(arguments, ExpectedArguments.Raycast) then
+                local aOrigin = arguments[2]
+                local hitPart = getClosestPlayerSilent()
+                if hitPart then
+                    arguments[3] = getDirection(aOrigin, hitPart.Position)
+                    return oldNamecall(unpack(arguments))
+                end
+            end
+        end
+    end
+    return oldNamecall(...)
+end))
+
+local oldIndex = nil
+oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, index)
+    if self == mouse and not checkcaller() and silentAimEnabled and silentAimSettings.SilentAimMethod == "Mouse.Hit/Target" and getClosestPlayerSilent() then
+        local hitPart = getClosestPlayerSilent()
+
+        if index == "Target" or index == "target" then
+            return hitPart
+        elseif index == "Hit" or index == "hit" then
+            return ((silentAimSettings.MouseHitPrediction and (hitPart.CFrame + (hitPart.Velocity * silentAimSettings.MouseHitPredictionAmount))) or (not silentAimSettings.MouseHitPrediction and hitPart.CFrame))
+        elseif index == "X" or index == "x" then
+            return self.X
+        elseif index == "Y" or index == "y" then
+            return self.Y
+        elseif index == "UnitRay" then
+            return Ray.new(self.Origin, (self.Hit - self.Origin).Unit)
+        end
+    end
+
+    return oldIndex(self, index)
+end))
+
+-- ESP Tab Content
+sections.ESPSection1:Header({
+	Name = "ESP Settings"
+})
+
+sections.ESPSection1:Toggle({
+	Name = "Enable ESP",
+	Default = false,
+	Callback = function(value)
+		ESPSettings.Enabled = value
+		if value then
+			InitializeESP()
+			Window:Notify({
+				Title = "arc.gg",
+				Description = "ESP Enabled",
+				Lifetime = 2
+			})
+		else
+			CleanupAllESP()
+			Window:Notify({
+				Title = "arc.gg",
+				Description = "ESP Disabled",
+				Lifetime = 2
+			})
+		end
+	end,
+}, "ESP_Enabled")
+
+sections.ESPSection1:Toggle({
+	Name = "Team Check",
+	Default = false,
+	Callback = function(value)
+		ESPSettings.TeamCheck = value
+	end,
+}, "ESP_TeamCheck")
+
+sections.ESPSection1:Toggle({
+	Name = "Team Color",
+	Default = true,
+	Callback = function(value)
+		ESPSettings.TeamColor = value
+	end,
+}, "ESP_TeamColor")
+
+sections.ESPSection1:Toggle({
+	Name = "Box ESP",
+	Default = true,
+	Callback = function(value)
+		ESPSettings.BoxEnabled = value
+	end,
+}, "ESP_BoxEnabled")
+
+sections.ESPSection1:Toggle({
+	Name = "Tracers",
+	Default = true,
+	Callback = function(value)
+		ESPSettings.TracersEnabled = value
+	end,
+}, "ESP_TracersEnabled")
+
+sections.ESPSection1:Toggle({
+	Name = "Health Bar",
+	Default = true,
+	Callback = function(value)
+		ESPSettings.HealthBarEnabled = value
+	end,
+}, "ESP_HealthBarEnabled")
+
+sections.ESPSection1:Colorpicker({
+	Name = "Box Color",
+	Default = Color3.fromRGB(255, 0, 0),
+	Callback = function(color)
+		ESPSettings.BoxColor = color
+	end,
+}, "ESP_BoxColor")
+
+sections.ESPSection1:Colorpicker({
+	Name = "Tracer Color",
+	Default = Color3.fromRGB(255, 0, 0),
+	Callback = function(color)
+		ESPSettings.TracerColor = color
+	end,
+}, "ESP_TracerColor")
+
+sections.ESPSection1:Slider({
+	Name = "Box Thickness",
+	Default = 1,
+	Minimum = 1,
+	Maximum = 5,
+	DisplayMethod = "Default",
+	Precision = 0,
+	Callback = function(value)
+		ESPSettings.BoxThickness = value
+	end
+}, "ESP_BoxThickness")
+
+sections.ESPSection1:Slider({
+	Name = "Tracer Thickness",
+	Default = 1,
+	Minimum = 1,
+	Maximum = 5,
+	DisplayMethod = "Default",
+	Precision = 0,
+	Callback = function(value)
+		ESPSettings.TracerThickness = value
+	end
+}, "ESP_TracerThickness")
+
+sections.ESPSection1:Dropdown({
+	Name = "Tracer Origin",
+	Description = "Choose where tracers start from",
+	Default = "Bottom",
+	Options = {"Bottom", "Middle"},
+	Callback = function(value)
+		ESPSettings.TracerOrigin = value
+	end
+}, "ESP_TracerOrigin")
+
+sections.ESPSection1:Toggle({
+	Name = "Tracer Follow Mouse",
+	Default = false,
+	Callback = function(value)
+		ESPSettings.TracerFollowMouse = value
+	end,
+}, "ESP_TracerFollowMouse")
+
+sections.ESPSection2:Header({
+	Name = "Team Colors"
+})
+
+sections.ESPSection2:Colorpicker({
+	Name = "Friendly Color",
+	Default = Color3.fromRGB(0, 255, 0),
+	Callback = function(color)
+		ESPSettings.TeamCheckGreen = color
+	end,
+}, "ESP_TeamCheckGreen")
+
+sections.ESPSection2:Colorpicker({
+	Name = "Enemy Color",
+	Default = Color3.fromRGB(255, 0, 0),
+	Callback = function(color)
+		ESPSettings.TeamCheckRed = color
+	end,
+}, "ESP_TeamCheckRed")
+
+sections.ESPSection2:Header({
+	Name = "Name ESP"
+})
+
+sections.ESPSection2:Toggle({
+	Name = "Enable Name ESP",
+	Default = false,
+	Callback = function(value)
+		NameESPSettings.Enabled = value
+		if value then
+			InitializeNameESP()
+			Window:Notify({
+				Title = "arc.gg",
+				Description = "Name ESP Enabled",
+				Lifetime = 2
+			})
+		else
+			CleanupNameESP()
+		end
+	end,
+}, "NameESP_Enabled")
+
+sections.ESPSection2:Toggle({
+	Name = "Name Team Check",
+	Default = false,
+	Callback = function(value)
+		NameESPSettings.TeamCheck = value
+	end,
+}, "NameESP_TeamCheck")
+
+sections.ESPSection2:Toggle({
+	Name = "Name Team Color",
+	Default = false,
+	Callback = function(value)
+		NameESPSettings.TeamColor = value
+	end,
+}, "NameESP_TeamColor")
+
+sections.ESPSection2:Toggle({
+	Name = "Show Display Name",
+	Default = true,
+	Callback = function(value)
+		NameESPSettings.ShowDisplayName = value
+	end,
+}, "NameESP_ShowDisplayName")
+
+sections.ESPSection2:Toggle({
+	Name = "Show Username",
+	Default = false,
+	Callback = function(value)
+		NameESPSettings.ShowUsername = value
+	end,
+}, "NameESP_ShowUsername")
+
+sections.ESPSection2:Slider({
+	Name = "Name Font Size",
+	Default = 16,
+	Minimum = 10,
+	Maximum = 25,
+	DisplayMethod = "Default",
+	Precision = 0,
+	Callback = function(value)
+		NameESPSettings.FontSize = value
+	end
+}, "NameESP_FontSize")
+
+sections.ESPSection2:Colorpicker({
+	Name = "Name Color",
+	Default = Color3.fromRGB(255, 255, 255),
+	Callback = function(color)
+		NameESPSettings.Color = color
+	end,
+}, "NameESP_Color")
+
+sections.ESPSection2:Colorpicker({
+	Name = "Name Friendly Color",
+	Default = Color3.fromRGB(0, 255, 0),
+	Callback = function(color)
+		NameESPSettings.FriendlyColor = color
+	end,
+}, "NameESP_FriendlyColor")
+
+sections.ESPSection2:Colorpicker({
+	Name = "Name Enemy Color",
+	Default = Color3.fromRGB(255, 0, 0),
+	Callback = function(color)
+		NameESPSettings.EnemyColor = color
+	end,
+}, "NameESP_EnemyColor")
+
+sections.ESPSection2:Header({
+	Name = "Distance ESP"
+})
+
+sections.ESPSection2:Toggle({
+	Name = "Enable Distance ESP",
+	Default = false,
+	Callback = function(value)
+		DistanceESPSettings.Enabled = value
+		if value then
+			InitializeDistanceESP()
+			Window:Notify({
+				Title = "arc.gg",
+				Description = "Distance ESP Enabled",
+				Lifetime = 2
+			})
+		else
+			CleanupDistanceESP()
+		end
+	end,
+}, "DistanceESP_Enabled")
+
+sections.ESPSection2:Toggle({
+	Name = "Distance Team Check",
+	Default = false,
+	Callback = function(value)
+		DistanceESPSettings.TeamCheck = value
+	end,
+}, "DistanceESP_TeamCheck")
+
+sections.ESPSection2:Toggle({
+	Name = "Distance Team Color",
+	Default = false,
+	Callback = function(value)
+		DistanceESPSettings.TeamColor = value
+	end,
+}, "DistanceESP_TeamColor")
+
+sections.ESPSection2:Slider({
+	Name = "Distance Font Size",
+	Default = 20,
+	Minimum = 10,
+	Maximum = 30,
+	DisplayMethod = "Default",
+	Precision = 0,
+	Callback = function(value)
+		DistanceESPSettings.FontSize = value
+	end
+}, "DistanceESP_FontSize")
+
+sections.ESPSection2:Colorpicker({
+	Name = "Distance Color",
+	Default = Color3.fromRGB(255, 255, 255),
+	Callback = function(color)
+		DistanceESPSettings.Color = color
+	end,
+}, "DistanceESP_Color")
+
+sections.ESPSection2:Colorpicker({
+	Name = "Distance Friendly Color",
+	Default = Color3.fromRGB(0, 255, 0),
+	Callback = function(color)
+		DistanceESPSettings.FriendlyColor = color
+	end,
+}, "DistanceESP_FriendlyColor")
+
+sections.ESPSection2:Colorpicker({
+	Name = "Distance Enemy Color",
+	Default = Color3.fromRGB(255, 0, 0),
+	Callback = function(color)
+		DistanceESPSettings.EnemyColor = color
+	end,
+}, "DistanceESP_EnemyColor")
+
+-- Master cleanup function for all features
+local function CleanupAllFeatures()
+	-- Clean up ESP
+	pcall(function()
+		CleanupAllESP()
+		CleanupNameESP()
+		CleanupDistanceESP()
+	end)
+	
+	-- Clean up Aimbot
+	pcall(function()
+		if aimbotConnection then
+			aimbotConnection:Disconnect()
+			aimbotConnection = nil
+		end
+		if fov_circle then
+			fov_circle.Visible = false
+			fov_circle:Remove()
+		end
+	end)
+	
+	-- Clean up Silent Aim
+	pcall(function()
+		if silentAimConnection then
+			silentAimConnection:Disconnect()
+			silentAimConnection = nil
+		end
+		if silent_fov_circle then
+			silent_fov_circle.Visible = false
+			silent_fov_circle:Remove()
+		end
+		if silent_target_box then
+			silent_target_box.Visible = false
+			silent_target_box:Remove()
+		end
+	end)
+	
+	print("All features cleaned up successfully!")
+end
+
+MacLib:SetFolder("ArcHub")
+
+Window.onUnloaded(function()
+	print("Arc Hub Unloading...")
+	CleanupAllFeatures()
+	print("Arc Hub Unloaded!")
+end)
+
+tabs.Main:Select()
+MacLib:LoadAutoLoadConfig()
