@@ -119,17 +119,26 @@ local function executeScript(validatedKey)
     local scriptUrl = ""
     local scriptName = ""
     local serverKey = "U2VjdXJlQXV0aEtleQ" -- Use server access key for script loading
-    
+
+    -- Get game name using MarketplaceService
+    local gameName = ""
+    local success, info = pcall(function()
+        return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+    end)
+    if success and info and info.Name then
+        gameName = string.upper(info.Name)
+    end
+
     if gameId == gameIds.dig then
         scriptUrl = "https://arc-gg-loader.onrender.com/raw/DigScript/DigLoader.lua?key=" .. serverKey
         scriptName = "Dig Script"
     elseif gameId == gameIds.growAGarden then
         scriptUrl = "https://arc-gg-loader.onrender.com/raw/GrowAGarden/GrowLoader.lua?key=" .. serverKey
         scriptName = "Grow A Garden"
-    elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport then
+    elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport or gameName == "SURVIVE 99 NIGHTS" then
         scriptUrl = "https://arc-gg-loader.onrender.com/raw/99Nights/99Loader.lua?key=" .. serverKey
-        scriptName = "99 Nights"
-    elseif gameId == gameIds.rivals then
+        scriptName = "99 Nights (Game Update)"
+    elseif gameId == 117398147513099 or gameId == 17625359962 or gameId == gameIds.rivals then
         scriptUrl = "https://arc-gg-loader.onrender.com/raw/Rivals/RivalLoader.lua"
         scriptName = "Rivals"
     else
