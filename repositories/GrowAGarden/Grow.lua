@@ -25,7 +25,7 @@ Library.ShowToggleFrameInKeybinds = true
 -- ================================================================
 Window = Library:CreateWindow({ -- Made global for CRAFTERTAB
 	Title = "arc.gg",
-	Footer = "MADE BY taevo",
+	Footer = "https://discord.gg/7qq4Shqvzb",
 	Icon = 72121840417705,
 	NotifySide = "Right",
 	ShowCustomCursor = false,
