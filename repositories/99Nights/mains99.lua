@@ -14,7 +14,7 @@ Library.ShowToggleFrameInKeybinds = true
 
 local Window = Library:CreateWindow({
 	Title = "arc.gg",
-	Footer = "Made By taevo",
+	Footer = "https://discord.gg/7qq4Shqvzb",
 	Icon = 72121840417705,
 	NotifySide = "Right",
 	ShowCustomCursor = true,
