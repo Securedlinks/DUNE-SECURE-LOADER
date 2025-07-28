@@ -14,7 +14,7 @@ local MacLib = loadstring(game:HttpGet("https://github.com/biggaboy212/Maclib/re
 
 local Window = MacLib:Window({
 	Title = "arc.gg",
-	Subtitle = "MADE BY TAEVO",
+	Subtitle = "https://discord.gg/7qq4Shqvzb",
 	Size = UDim2.fromOffset(868, 650),
 	DragStyle = 1,
 	DisabledWindowControls = {},
