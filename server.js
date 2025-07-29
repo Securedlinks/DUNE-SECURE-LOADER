@@ -1020,19 +1020,19 @@ app.post('/api/get-user-key', (req, res) => {
     }
 });
 
-// Route to serve the key page
-app.get('/getkey', (req, res) => {
-    res.sendFile(path.join(__dirname, 'getkey.html'));
-});
 
-// Route to serve the key page with alternative path
-app.get('/key', (req, res) => {
-    res.sendFile(path.join(__dirname, 'getkey.html'));
-});
-
-// Route to serve the key page with another alternative path
-app.get('/keys', (req, res) => {
-    res.sendFile(path.join(__dirname, 'getkey.html'));
+// Route to serve the key page with proper content type (fix: always serve HTML, never server code)
+app.get(['/getkey', '/key', '/keys'], (req, res) => {
+    const filePath = path.join(__dirname, 'getkey.html');
+    if (!fs.existsSync(filePath)) {
+        console.error(`[GETKEY] File not found: ${filePath}`);
+        return res.status(404).send('Key page not found');
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.sendFile(filePath);
 });
 
 app.listen(PORT, () => {
