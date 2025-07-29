@@ -1,5 +1,5 @@
--- arc.gg Hub
--- Made by arc.gg Team
+-- DUNE Hub
+-- Made by DUNE Team
 -- Version 3.0 - Advanced Key System with Website Integration
 -- Auto-commit test: Updated on 2025-07-22T12:00:00.000Z
 
@@ -13,7 +13,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- Function to create notification GUI
 local function createNotification(title, message, isError)
     local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "ArcGGNotification"
+    screenGui.Name = "DUNENotification"
     screenGui.Parent = playerGui
     screenGui.ResetOnSpawn = false
     screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -103,7 +103,7 @@ local gameIds = {
 -- Function to validate key with server
 local function validateKeyWithServer(inputKey)
     local success, result = pcall(function()
-        local response = game:HttpGet("https://arc-gg-loader.onrender.com/validate-key?key=" .. inputKey .. "&gameId=" .. tostring(gameId))
+        local response = game:HttpGet("https://dune-secure-loader.onrender.com/validate-key?key=" .. inputKey .. "&gameId=" .. tostring(gameId))
         return response
     end)
     
@@ -130,37 +130,37 @@ local function executeScript(validatedKey)
     end
 
     if gameId == gameIds.dig then
-        scriptUrl = "https://arc-gg-loader.onrender.com/raw/DigScript/DigLoader.lua?key=" .. serverKey
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/DigScript/DigLoader.lua?key=" .. serverKey
         scriptName = "Dig Script"
     elseif gameId == gameIds.growAGarden then
-        scriptUrl = "https://arc-gg-loader.onrender.com/raw/GrowAGarden/GrowLoader.lua?key=" .. serverKey
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/GrowAGarden/GrowLoader.lua?key=" .. serverKey
         scriptName = "Grow A Garden"
     elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport or gameName == "SURVIVE 99 NIGHTS" then
-        scriptUrl = "https://arc-gg-loader.onrender.com/raw/99Nights/99Loader.lua?key=" .. serverKey
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/99Nights/99Loader.lua?key=" .. serverKey
         scriptName = "99 Nights (Game Update)"
     elseif gameId == 117398147513099 or gameId == 17625359962 or gameId == gameIds.rivals then
-        scriptUrl = "https://arc-gg-loader.onrender.com/raw/Rivals/RivalLoader.lua"
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/Rivals/RivalLoader.lua"
         scriptName = "Rivals"
     else
         -- Universal Aimbot for unsupported games
-        scriptUrl = "https://arc-gg-loader.onrender.com/raw/UniAimbot/UniLoader.lua?key=" .. serverKey
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/UniAimbot/UniLoader.lua?key=" .. serverKey
         scriptName = "Universal Aimbot"
     end
     
-    print("arc.gg Hub: Loading " .. scriptName .. " for game ID: " .. tostring(gameId))
-    print("arc.gg Hub: Script URL: " .. scriptUrl)
+    print("DUNE Hub: Loading " .. scriptName .. " for game ID: " .. tostring(gameId))
+    print("DUNE Hub: Script URL: " .. scriptUrl)
     
     spawn(function()
         local success, errorMsg = pcall(function()
             local scriptContent = game:HttpGet(scriptUrl)
-            print("arc.gg Hub: Downloaded script content (" .. #scriptContent .. " characters)")
+            print("DUNE Hub: Downloaded script content (" .. #scriptContent .. " characters)")
             loadstring(scriptContent)()
         end)
         
         if success then
-            print("arc.gg Hub: " .. scriptName .. " loaded successfully!")
+            print("DUNE Hub: " .. scriptName .. " loaded successfully!")
         else
-            warn("arc.gg Hub: Failed to load " .. scriptName .. " - " .. tostring(errorMsg))
+            warn("DUNE Hub: Failed to load " .. scriptName .. " - " .. tostring(errorMsg))
         end
     end)
 end
@@ -173,25 +173,25 @@ local function main()
     -- Check if script_key variable exists
     if not userKey then
         createNotification("⚠️ No Key Provided", "Please use the format:\nscript_key=\"YOUR_KEY_HERE\";\n(loadstring...)()", true)
-        error("arc.gg Hub: No key provided! Please use the format:\n" ..
+        error("DUNE Hub: No key provided! Please use the format:\n" ..
               'script_key="YOUR_KEY_HERE";\n' ..
-              '(loadstring or load)(game:HttpGet("https://arc-gg-loader.onrender.com/raw/arc.hub/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
+              '(loadstring or load)(game:HttpGet("https://dune-secure-loader.onrender.com/raw/dune.hub/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
         return
     end
     
     -- Check if key is empty or placeholder
     if userKey == "" or userKey == "PASTEKEYHERE" then
-        createNotification("⚠️ Invalid Key Format", "Please replace PASTEKEYHERE with your actual key.\nGet a key from: https://arc-gg-loader.onrender.com/getkey", true)
-        error("arc.gg Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
-              "Get a valid key from: https://arc-gg-loader.onrender.com/getkey")
+        createNotification("⚠️ Invalid Key Format", "Please replace PASTEKEYHERE with your actual key.\nGet a key from: https://dune-secure-loader.onrender.com/getkey", true)
+        error("DUNE Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
+              "Get a valid key from: https://dune-secure-loader.onrender.com/getkey")
         return
     end
     
-    print("arc.gg Hub: Validating key...")
+    print("DUNE Hub: Validating key...")
     
     -- Validate key with server
     if validateKeyWithServer(userKey) then
-        print("arc.gg Hub: Key validated successfully!")
+        print("DUNE Hub: Key validated successfully!")
         
         -- Check if game is supported before showing success notification
         if gameId == gameIds.dig then
@@ -207,10 +207,10 @@ local function main()
         
         executeScript(userKey)
     else
-        print("arc.gg Hub: Invalid key!")
-        createNotification("❌ Invalid Key", "Please check your key and try again.\nGet a valid key from: https://arc-gg-loader.onrender.com/getkey", true)
-        error("arc.gg Hub: Invalid key! Please check your key and try again.\n" ..
-              "Get a valid key from: https://arc-gg-loader.onrender.com/getkey")
+        print("DUNE Hub: Invalid key!")
+        createNotification("❌ Invalid Key", "Please check your key and try again.\nGet a valid key from: https://dune-secure-loader.onrender.com/getkey", true)
+        error("DUNE Hub: Invalid key! Please check your key and try again.\n" ..
+              "Get a valid key from: https://dune-secure-loader.onrender.com/getkey")
     end
 end
 
