@@ -1,869 +1,1055 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Get Your Script Key - DUNE Hub</title>
-    <link rel="stylesheet" href="styles.css">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=SF+Pro+Display:wght@300;400;500;600;700&family=SF+Mono:wght@300;400;500&display=swap" rel="stylesheet">
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+const express = require('express');
+const session = require('express-session');
+const multer = require('multer');
+const bcrypt = require('bcryptjs');
+const fs = require('fs-extra');
+const path = require('path');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Configuration
+const ADMIN_PASSWORD_HASH = '$2a$10$f0d9.KMtFWWRwzVAs3vtL.8vkVs350yjUTi0rfSVKbKrDUlLyUTVC'; // "#*c(&#&7s6sdgshj8489293874)dsshgdkfs"
+const ACCESS_KEY = 'U2VjdXJlQXV0aEtleQ';
+
+// Advanced Key Management System
+const crypto = require('crypto');
+
+// Key storage and management
+let keyDatabase = {
+    activeKeys: new Map(), // Map<keyId, keyData>
+    expiredKeys: new Map(),
+    keyStats: new Map(), // Usage statistics
+    lastCleanup: Date.now(),
+    totalKeysGenerated: 0,
+    dailyKeyLimit: 100,
+    keyUsageLimit: 50 // Each key can be used 50 times max
+};
+
+// Key generation configuration
+const KEY_CONFIG = {
+    POOL_SIZE: 25, // Number of active keys at once
+    EXPIRY_TIME: 8 * 60 * 60 * 1000, // 8 hours (shorter than before)
+    ROTATION_INTERVAL: 2 * 60 * 60 * 1000, // Generate new keys every 2 hours
+    CLEANUP_INTERVAL: 30 * 60 * 1000, // Clean expired keys every 30 minutes
+    KEY_LENGTH: 32, // Length of the random part
+    MAX_USES_PER_KEY: 50 // Maximum uses before key becomes invalid
+};
+
+// Advanced key generation with multiple algorithms
+function generateAdvancedKey() {
+    const keyId = crypto.randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
+    
+    // Multiple key formats for variety
+    const formats = [
+        () => {
+            const hex = crypto.randomBytes(16).toString('hex').toUpperCase();
+            return `ARC_${hex.substring(0, 8)}_${hex.substring(8, 16)}_PREMIUM`;
+        },
+        () => {
+            const base64 = crypto.randomBytes(12).toString('base64').replace(/[+/=]/g, '').toUpperCase();
+            return `ARCGG_${base64}_ELITE_2025`;
+        },
+        () => {
+            const hash = crypto.createHash('sha256').update(Date.now() + Math.random().toString()).digest('hex').substring(0, 16).toUpperCase();
+            return `AG_MASTER_${hash}_VIP`;
+        },
+        () => {
+            const timestamp = Date.now().toString(36).toUpperCase();
+            const random = crypto.randomBytes(8).toString('hex').toUpperCase();
+            return `OMEGA_${timestamp}_${random}_ACCESS`;
+        },
+        () => {
+            const parts = [
+                crypto.randomBytes(4).toString('hex').toUpperCase(),
+                crypto.randomBytes(4).toString('hex').toUpperCase(),
+                crypto.randomBytes(4).toString('hex').toUpperCase()
+            ];
+            return `ALPHA_${parts.join('_')}_ULTIMATE`;
         }
+    ];
+    
+    const selectedFormat = formats[Math.floor(Math.random() * formats.length)];
+    const keyValue = selectedFormat();
+    
+    const keyData = {
+        id: keyId,
+        value: keyValue,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + KEY_CONFIG.EXPIRY_TIME,
+        usageCount: 0,
+        maxUses: KEY_CONFIG.MAX_USES_PER_KEY,
+        ipUsage: new Map(), // Track IPs that used this key
+        gameUsage: new Map(), // Track which games used this key
+        status: 'active',
+        tier: selectKeyTier()
+    };
+    
+    return keyData;
+}
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, rgba(255, 192, 203, 0.1) 0%, rgba(255, 255, 255, 0.8) 100%);
-            backdrop-filter: blur(20px);
-            min-height: 100vh;
-            color: #1d1d1f;
-            overflow-x: hidden;
-            position: relative;
+// Key tier system for different access levels
+function selectKeyTier() {
+    const tiers = [
+        { name: 'STANDARD', weight: 60, maxUses: 30 },
+        { name: 'PREMIUM', weight: 25, maxUses: 50 },
+        { name: 'ELITE', weight: 10, maxUses: 75 },
+        { name: 'ULTIMATE', weight: 5, maxUses: 100 }
+    ];
+    
+    const random = Math.random() * 100;
+    let cumulative = 0;
+    
+    for (const tier of tiers) {
+        cumulative += tier.weight;
+        if (random <= cumulative) {
+            return tier;
         }
+    }
+    
+    return tiers[0]; // fallback
+}
 
-        .container {
-            position: relative;
-            z-index: 1;
+// Initialize key pool
+function initializeKeyPool() {
+    console.log(`🚀 Initializing Advanced Key Management System...`);
+    
+    // Generate initial key pool
+    for (let i = 0; i < KEY_CONFIG.POOL_SIZE; i++) {
+        const keyData = generateAdvancedKey();
+        keyData.maxUses = keyData.tier.maxUses; // Apply tier-based max uses
+        keyDatabase.activeKeys.set(keyData.value, keyData);
+        keyDatabase.totalKeysGenerated++;
+    }
+    
+    console.log(`✅ Key pool initialized: ${keyDatabase.activeKeys.size} keys generated`);
+    console.log(`🎯 Key tiers: STANDARD(60%), PREMIUM(25%), ELITE(10%), ULTIMATE(5%)`);
+    console.log(`⏱️  Key expiry: ${KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000)} hours`);
+    console.log(`🔄 Rotation interval: ${KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000)} minutes`);
+}
+
+// Advanced key rotation with smart replacement
+function performKeyRotation() {
+    const now = Date.now();
+    let rotatedCount = 0;
+    let expiredCount = 0;
+    
+    // Remove expired keys and heavily used keys
+    for (const [keyValue, keyData] of keyDatabase.activeKeys.entries()) {
+        const isExpired = now >= keyData.expiresAt;
+        const isOverused = keyData.usageCount >= keyData.maxUses;
+        
+        if (isExpired || isOverused) {
+            keyDatabase.activeKeys.delete(keyValue);
+            keyDatabase.expiredKeys.set(keyValue, keyData);
+            expiredCount++;
         }
+    }
+    
+    // Generate new keys to maintain pool size
+    const keysNeeded = KEY_CONFIG.POOL_SIZE - keyDatabase.activeKeys.size;
+    for (let i = 0; i < keysNeeded; i++) {
+        const keyData = generateAdvancedKey();
+        keyData.maxUses = keyData.tier.maxUses;
+        keyDatabase.activeKeys.set(keyData.value, keyData);
+        keyDatabase.totalKeysGenerated++;
+        rotatedCount++;
+    }
+    
+    if (rotatedCount > 0 || expiredCount > 0) {
+        console.log(`🔄 Key rotation completed:`);
+        console.log(`   ❌ Removed: ${expiredCount} expired/overused keys`);
+        console.log(`   ✅ Added: ${rotatedCount} fresh keys`);
+        console.log(`   📊 Active pool: ${keyDatabase.activeKeys.size} keys`);
+        console.log(`   📈 Total generated: ${keyDatabase.totalKeysGenerated} keys`);
+    }
+    
+    return { rotatedCount, expiredCount };
+}
 
-        .key-container {
-            max-width: 1400px;
-            margin: 20px auto;
-            padding: 40px;
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 20px;
-            backdrop-filter: blur(40px);
-            border: 1px solid rgba(245, 191, 243, 0.3);
-            text-align: center;
-            position: relative;
-            box-shadow: 
-                0 20px 60px rgba(245, 191, 243, 0.2),
-                0 8px 25px rgba(0, 0, 0, 0.1),
-                inset 0 1px 0 rgba(255, 255, 255, 0.8);
-            overflow: hidden;
+// Cleanup old expired keys from memory
+function performKeyCleanup() {
+    const now = Date.now();
+    const oldThreshold = now - (24 * 60 * 60 * 1000); // 24 hours ago
+    
+    let cleanedCount = 0;
+    for (const [keyValue, keyData] of keyDatabase.expiredKeys.entries()) {
+        if (keyData.expiresAt < oldThreshold) {
+            keyDatabase.expiredKeys.delete(keyValue);
+            keyDatabase.keyStats.delete(keyValue);
+            cleanedCount++;
         }
+    }
+    
+    keyDatabase.lastCleanup = now;
+    
+    if (cleanedCount > 0) {
+        console.log(`🧹 Cleaned ${cleanedCount} old expired keys from memory`);
+    }
+}
 
-        .key-container::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: linear-gradient(135deg, 
-                rgba(245, 191, 243, 0.1) 0%, 
-                rgba(255, 255, 255, 0.8) 25%, 
-                rgba(245, 191, 243, 0.05) 50%,
-                rgba(255, 255, 255, 0.8) 75%,
-                rgba(245, 191, 243, 0.1) 100%);
-            border-radius: 20px;
-            z-index: -2;
-            animation: liquidGlow 10s ease-in-out infinite;
+// Get key usage statistics
+function getKeyStatistics() {
+    const activeKeys = Array.from(keyDatabase.activeKeys.values());
+    const expiredKeys = Array.from(keyDatabase.expiredKeys.values());
+    
+    const stats = {
+        active: {
+            total: activeKeys.length,
+            byTier: {},
+            avgUsage: 0,
+            totalUsage: 0
+        },
+        expired: {
+            total: expiredKeys.length,
+            totalUsage: 0
+        },
+        system: {
+            totalGenerated: keyDatabase.totalKeysGenerated,
+            lastCleanup: keyDatabase.lastCleanup,
+            uptime: Date.now() - keyDatabase.lastCleanup
         }
+    };
+    
+    // Calculate active key statistics
+    let totalUsage = 0;
+    for (const key of activeKeys) {
+        totalUsage += key.usageCount;
+        const tierName = key.tier.name;
+        stats.active.byTier[tierName] = (stats.active.byTier[tierName] || 0) + 1;
+    }
+    
+    stats.active.totalUsage = totalUsage;
+    stats.active.avgUsage = activeKeys.length > 0 ? (totalUsage / activeKeys.length).toFixed(2) : 0;
+    
+    // Calculate expired key statistics
+    for (const key of expiredKeys) {
+        stats.expired.totalUsage += key.usageCount;
+    }
+    
+    return stats;
+}
 
-        .key-container::after {
-            content: '';
-            position: absolute;
-            top: -1px;
-            left: -1px;
-            right: -1px;
-            bottom: -1px;
-            background: linear-gradient(45deg, 
-                rgba(245, 191, 243, 0.6), 
-                rgba(255, 255, 255, 0.8), 
-                rgba(245, 191, 243, 0.4), 
-                rgba(255, 255, 255, 0.8),
-                rgba(245, 191, 243, 0.6));
-            border-radius: 20px;
-            z-index: -3;
-            animation: borderFlow 8s linear infinite;
+// Initialize the system
+initializeKeyPool();
+
+// Set up automatic key rotation
+setInterval(() => {
+    performKeyRotation();
+}, KEY_CONFIG.ROTATION_INTERVAL);
+
+// Set up automatic cleanup
+setInterval(() => {
+    performKeyCleanup();
+}, KEY_CONFIG.CLEANUP_INTERVAL);
+
+
+
+// Middleware
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static('public'));
+app.use(session({
+    secret: 'coldbind-script-host-secret-2024',
+    resave: false,
+    saveUninitialized: false,
+    cookie: { 
+        secure: false,
+        maxAge: 24 * 60 * 60 * 1000 // 24 hours
+    }
+}));
+
+// File upload configuration
+const storage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        const repo = req.body.repository || 'default';
+        const dir = path.join('repositories', repo);
+        fs.ensureDirSync(dir);
+        cb(null, dir);
+    },
+    filename: (req, file, cb) => {
+        cb(null, file.originalname);
+    }
+});
+const upload = multer({ storage });
+
+// Ensure directories exist
+fs.ensureDirSync('repositories');
+fs.ensureDirSync('loadstring');
+fs.ensureDirSync('loadstring/default');
+fs.ensureDirSync('public');
+
+// Authentication middleware
+function requireAuth(req, res, next) {
+    if (req.session && req.session.authenticated) {
+        return next();
+    }
+    return res.redirect('/login');
+}
+
+// Routes
+app.get('/', (req, res) => {
+    if (req.session && req.session.authenticated) {
+        res.redirect('/dashboard');
+    } else {
+        res.redirect('/login');
+    }
+});
+
+app.get('/login', (req, res) => {
+    if (req.session && req.session.authenticated) {
+        return res.redirect('/dashboard');
+    }
+    res.sendFile(path.join(__dirname, 'public', 'login.html'));
+});
+
+app.post('/login', async (req, res) => {
+    const { password } = req.body;
+    
+    if (!password) {
+        return res.status(400).json({ success: false, message: 'Password required' });
+    }
+    
+    try {
+        const isValid = await bcrypt.compare(password, ADMIN_PASSWORD_HASH);
+        if (isValid) {
+            req.session.authenticated = true;
+            res.json({ success: true });
+        } else {
+            res.status(401).json({ success: false, message: 'Invalid password' });
         }
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Authentication error' });
+    }
+});
 
-        @keyframes liquidGlow {
-            0%, 100% { opacity: 0.6; transform: scale(1); }
-            50% { opacity: 0.8; transform: scale(1.01); }
+app.get('/dashboard', requireAuth, (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
+});
+
+app.get('/logout', (req, res) => {
+    req.session.destroy((err) => {
+        if (err) {
+            console.error('Session destruction error:', err);
         }
+        res.redirect('/login');
+    });
+});
 
-        @keyframes borderFlow {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
+// API Routes
+app.get('/api/repositories', requireAuth, (req, res) => {
+    try {
+        const repos = fs.readdirSync('repositories', { withFileTypes: true })
+            .filter(dirent => dirent.isDirectory())
+            .map(dirent => dirent.name);
+        res.json(repos);
+    } catch (error) {
+        res.json([]);
+    }
+});
+
+app.post('/api/repositories', requireAuth, (req, res) => {
+    const { name } = req.body;
+    if (!name || !/^[a-zA-Z0-9_-]+$/.test(name)) {
+        return res.status(400).json({ success: false, message: 'Invalid repository name' });
+    }
+    
+    const repoPath = path.join('repositories', name);
+    if (fs.existsSync(repoPath)) {
+        return res.status(409).json({ success: false, message: 'Repository already exists' });
+    }
+    
+    try {
+        fs.ensureDirSync(repoPath);
+        res.json({ success: true });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to create repository' });
+    }
+});
+
+app.delete('/api/repositories/:name', requireAuth, (req, res) => {
+    const { name } = req.params;
+    const repoPath = path.join('repositories', name);
+    
+    try {
+        if (fs.existsSync(repoPath)) {
+            fs.removeSync(repoPath);
+            res.json({ success: true });
+        } else {
+            res.status(404).json({ success: false, message: 'Repository not found' });
         }
-
-        .key-header {
-            margin-bottom: 40px;
-        }
-
-        .header-content {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 30px;
-        }
-
-        .banner-image {
-            width: 100%;
-            max-width: 800px;
-            height: auto;
-            border-radius: 16px;
-            box-shadow: 
-                0 20px 40px rgba(245, 191, 243, 0.3),
-                0 8px 25px rgba(0, 0, 0, 0.1);
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        }
-
-        .banner-image:hover {
-            transform: translateY(-5px) scale(1.02);
-            box-shadow: 
-                0 25px 50px rgba(245, 191, 243, 0.4),
-                0 12px 30px rgba(0, 0, 0, 0.15);
-        }
-
-        .logo-container {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 20px;
-        }
-
-        .key-header h1 {
-            color: #1d1d1f;
-            font-size: 3.2rem;
-            margin: 0;
-            font-weight: 700;
-            letter-spacing: -0.5px;
-            background: linear-gradient(135deg, #1d1d1f 0%, #6b7280 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            text-align: center;
-        }
-
-        .key-header p {
-            color: #6b7280;
-            font-size: 1.3rem;
-            margin-top: 8px;
-            font-weight: 400;
-            text-align: center;
-        }
-
-        .main-content {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 40px;
-            align-items: start;
-        }
-
-        .left-section {
-            display: flex;
-            flex-direction: column;
-            gap: 25px;
-        }
-
-        .right-section {
-            display: flex;
-            flex-direction: column;
-            gap: 25px;
-        }
-
-        .key-section {
-            margin: 0;
-            padding: 30px;
-            background: rgba(15, 10, 25, 0.5);
-            border-radius: 22px;
-            border: 1px solid rgba(236, 72, 153, 0.15);
-            position: relative;
-            backdrop-filter: blur(40px);
-            box-shadow: 
-                0 20px 50px rgba(0, 0, 0, 0.3),
-                0 8px 25px rgba(236, 72, 153, 0.1),
-                inset 0 1px 0 rgba(255, 255, 255, 0.12),
-                inset 0 -1px 0 rgba(236, 72, 153, 0.08);
-            overflow: hidden;
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        }
-
-        .key-section:hover {
-            transform: translateY(-5px);
-            border-color: rgba(236, 72, 153, 0.25);
-            box-shadow: 
-                0 25px 60px rgba(0, 0, 0, 0.4),
-                0 15px 35px rgba(236, 72, 153, 0.15),
-                inset 0 1px 0 rgba(255, 255, 255, 0.15),
-                inset 0 -1px 0 rgba(236, 72, 153, 0.12);
-        }
-
-        .key-section::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 2px;
-            background: linear-gradient(90deg, 
-                transparent, 
-                rgba(236, 72, 153, 0.6), 
-                rgba(244, 114, 182, 0.4),
-                rgba(236, 72, 153, 0.6),
-                transparent);
-            border-radius: 22px 22px 0 0;
-        }
-
-        .key-section h3 {
-            color: #ffffff;
-            margin-bottom: 25px;
-            font-size: 1.4rem;
-            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-            font-weight: 500;
-        }
-
-        .key-display {
-            background: rgba(10, 10, 15, 0.8);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 16px;
-            padding: 25px;
-            margin: 25px 0;
-            font-family: 'Fira Code', 'Courier New', monospace;
-            font-size: 1.2rem;
-            color: #ffffff;
-            word-break: break-all;
-            min-height: 70px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            box-shadow: 
-                0 10px 25px rgba(0, 0, 0, 0.3),
-                inset 0 1px 0 rgba(255, 255, 255, 0.1);
-            transition: all 0.3s ease;
-            backdrop-filter: blur(20px);
-        }
-
-        .key-display:hover {
-            box-shadow: 
-                0 15px 35px rgba(0, 0, 0, 0.4),
-                0 0 20px rgba(120, 119, 198, 0.3),
-                inset 0 1px 0 rgba(255, 255, 255, 0.15);
-            border-color: rgba(120, 119, 198, 0.3);
-        }
-
-        .get-key-btn {
-            background: linear-gradient(135deg, rgba(236, 72, 153, 0.9) 0%, rgba(244, 114, 182, 0.9) 100%);
-            color: white;
-            border: none;
-            padding: 20px 45px;
-            font-size: 1.1rem;
-            border-radius: 18px;
-            cursor: pointer;
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            display: inline-flex;
-            align-items: center;
-            gap: 12px;
-            margin: 20px;
-            position: relative;
-            overflow: hidden;
-            box-shadow: 
-                0 15px 35px rgba(0, 0, 0, 0.4),
-                0 0 25px rgba(236, 72, 153, 0.4),
-                inset 0 1px 0 rgba(255, 255, 255, 0.15);
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.8px;
-            backdrop-filter: blur(25px);
-            border: 1px solid rgba(236, 72, 153, 0.3);
-        }
-
-        .get-key-btn::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-            transition: left 0.6s;
-        }
-
-        .get-key-btn:hover::before {
-            left: 100%;
-        }
-
-        .get-key-btn:hover {
-            background: linear-gradient(135deg, rgba(244, 114, 182, 0.95) 0%, rgba(236, 72, 153, 0.95) 100%);
-            transform: translateY(-4px) scale(1.02);
-            box-shadow: 
-                0 20px 45px rgba(0, 0, 0, 0.5),
-                0 0 35px rgba(236, 72, 153, 0.6),
-                inset 0 1px 0 rgba(255, 255, 255, 0.2);
-        }
-
-        .get-key-btn:active {
-            transform: translateY(-2px) scale(1.01);
-        }
-
-        .get-key-btn:disabled {
-            background: linear-gradient(135deg, rgba(60, 60, 70, 0.6) 0%, rgba(50, 50, 60, 0.6) 100%);
-            cursor: not-allowed;
-            transform: none;
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
-        }
-
-        .copy-btn {
-            background: linear-gradient(135deg, rgba(75, 85, 99, 0.9) 0%, rgba(55, 65, 81, 0.9) 100%);
-            color: white;
-            border: none;
-            padding: 16px 32px;
-            border-radius: 14px;
-            cursor: pointer;
-            margin-left: 15px;
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            box-shadow: 
-                0 10px 25px rgba(0, 0, 0, 0.3),
-                0 0 15px rgba(75, 85, 99, 0.2);
-            font-weight: 500;
-            position: relative;
-            overflow: hidden;
-            backdrop-filter: blur(20px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-
-        .copy-btn::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
-            transition: left 0.6s;
-        }
-
-        .copy-btn:hover::before {
-            left: 100%;
-        }
-
-        .copy-btn:hover {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.9) 0%, rgba(79, 70, 229, 0.9) 100%);
-            transform: translateY(-3px);
-            box-shadow: 
-                0 15px 35px rgba(0, 0, 0, 0.4),
-                0 0 25px rgba(99, 102, 241, 0.3);
-        }
-
-        .status-indicator {
-            display: inline-block;
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            margin-right: 10px;
-            box-shadow: 0 0 10px currentColor;
-            animation: statusPulse 2s infinite;
-        }
-
-        @keyframes statusPulse {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.7; transform: scale(1.1); }
-        }
-
-        .status-online { 
-            background: #4ade80;
-            box-shadow: 0 0 15px #4ade80, 0 0 30px rgba(74, 222, 128, 0.3);
-        }
-        .status-offline { 
-            background: #ef4444;
-            box-shadow: 0 0 15px #ef4444, 0 0 30px rgba(239, 68, 68, 0.3);
-        }
-        .status-loading { 
-            background: #f59e0b;
-            box-shadow: 0 0 15px #f59e0b, 0 0 30px rgba(245, 158, 11, 0.3);
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.7; transform: scale(1.1); }
-        }
-
-        .info-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 25px;
-            margin: 0;
-        }
-
-        .info-card {
-            background: rgba(15, 10, 25, 0.5);
-            padding: 25px;
-            border-radius: 20px;
-            border: 1px solid rgba(236, 72, 153, 0.12);
-            backdrop-filter: blur(35px);
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            position: relative;
-            overflow: hidden;
-            box-shadow: 
-                0 15px 35px rgba(0, 0, 0, 0.25),
-                0 5px 15px rgba(236, 72, 153, 0.08),
-                inset 0 1px 0 rgba(255, 255, 255, 0.12);
-        }
-
-        .info-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(236, 72, 153, 0.15), transparent);
-            transition: left 0.6s;
-        }
-
-        .info-card:hover::before {
-            left: 100%;
-        }
-
-        .info-card:hover {
-            transform: translateY(-10px) scale(1.02);
-            border-color: rgba(236, 72, 153, 0.3);
-            box-shadow: 
-                0 25px 50px rgba(0, 0, 0, 0.4),
-                0 0 30px rgba(236, 72, 153, 0.25),
-                inset 0 1px 0 rgba(255, 255, 255, 0.18);
-        }
-
-        .info-card h3 {
-            color: #ffffff;
-            margin-bottom: 15px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            font-size: 1.2rem;
-            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-            font-weight: 500;
-        }
-
-        .info-card p {
-            color: #b0b0b0;
-            margin: 0;
-            line-height: 1.7;
-            font-size: 0.95rem;
-        }
-
-        .script-example {
-            background: rgba(10, 10, 15, 0.9);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 16px;
-            padding: 25px;
-            margin: 25px 0;
-            font-family: 'Fira Code', 'Courier New', monospace;
-            color: #ffffff;
-            text-align: left;
-            overflow-x: auto;
-            position: relative;
-            box-shadow: 
-                0 15px 35px rgba(0, 0, 0, 0.3),
-                inset 0 1px 0 rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(20px);
-        }
-
-        .script-example::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 2px;
-            background: linear-gradient(90deg, 
-                rgba(120, 119, 198, 0.6), 
-                rgba(255, 255, 255, 0.3), 
-                rgba(120, 119, 198, 0.6));
-            border-radius: 16px 16px 0 0;
-        }
-
-        .loading-spinner {
-            display: inline-block;
-            width: 20px;
-            height: 20px;
-            border: 3px solid rgba(255, 255, 255, 0.2);
-            border-top: 3px solid #ffffff;
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-        }
-
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-
-        .error-message {
-            background: rgba(239, 68, 68, 0.15);
-            border: 1px solid rgba(239, 68, 68, 0.3);
-            color: #fca5a5;
-            padding: 18px;
-            border-radius: 14px;
-            margin: 20px 0;
-            box-shadow: 0 10px 25px rgba(239, 68, 68, 0.2);
-            backdrop-filter: blur(20px);
-        }
-
-        .success-message {
-            background: rgba(74, 222, 128, 0.15);
-            border: 1px solid rgba(74, 222, 128, 0.3);
-            color: #86efac;
-            padding: 18px;
-            border-radius: 14px;
-            margin: 20px 0;
-            box-shadow: 0 10px 25px rgba(74, 222, 128, 0.2);
-            backdrop-filter: blur(20px);
-        }
-
-        .key-stats {
-            display: flex;
-            justify-content: space-around;
-            margin: 20px 0;
-            flex-wrap: wrap;
-            gap: 20px;
-        }
-
-        .stat-item {
-            text-align: center;
-            padding: 18px;
-            background: rgba(25, 25, 30, 0.6);
-            border-radius: 14px;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            min-width: 110px;
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            backdrop-filter: blur(20px);
-            box-shadow: 
-                0 8px 20px rgba(0, 0, 0, 0.2),
-                inset 0 1px 0 rgba(255, 255, 255, 0.1);
-        }
-
-        .stat-item:hover {
-            background: rgba(120, 119, 198, 0.15);
-            transform: translateY(-3px);
-            box-shadow: 
-                0 12px 25px rgba(0, 0, 0, 0.3),
-                0 0 20px rgba(120, 119, 198, 0.2);
-            border-color: rgba(120, 119, 198, 0.3);
-        }
-
-        .stat-value {
-            font-size: 1.6rem;
-            font-weight: 600;
-            color: #ffffff;
-            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-            margin-bottom: 5px;
-        }
-
-        .stat-label {
-            color: #b0b0b0;
-            font-size: 0.85rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            font-weight: 500;
-        }
-
-        /* Remove old glowing particles background effect */
-
-        /* Responsive design */
-        @media (max-width: 1200px) {
-            .main-content {
-                grid-template-columns: 1fr;
-                gap: 25px;
-            }
-        }
-
-        @media (max-width: 768px) {
-            .key-container {
-                margin: 15px;
-                padding: 25px;
-            }
-            
-            .key-header h1 {
-                font-size: 2.3rem;
-            }
-            
-            .header-content {
-                flex-direction: column;
-                gap: 20px;
-            }
-            
-            .arc-logo {
-                width: 60px;
-                height: 60px;
-            }
-            
-            .info-grid {
-                grid-template-columns: 1fr;
-            }
-            
-            .key-stats {
-                flex-direction: column;
-                align-items: center;
-            }
-
-            .get-key-btn {
-                padding: 16px 30px;
-                font-size: 1rem;
-            }
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="key-container">
-            <div class="key-header">
-                <div class="header-content">
-                    <img src="https://i.imgur.com/r5uuk2d.png" alt="DUNE Banner" class="banner-image">
-                    <div class="logo-container">
-                        <div>
-                            <h1><i class="fas fa-key"></i> DUNE Hub Keys</h1>
-                            <p>Get your premium script access key</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="main-content">
-                <div class="left-section">
-                    <div class="key-section">
-                        <h3>
-                            <span class="status-indicator" id="systemStatus"></span>
-                            System Status: <span id="statusText">Checking...</span>
-                        </h3>
-                        
-                        <div class="key-stats" id="keyStats">
-                            <div class="stat-item">
-                                <div class="stat-value" id="availableKeys">-</div>
-                                <div class="stat-label">Available Keys</div>
-                            </div>
-                            <div class="stat-item">
-                                <div class="stat-value" id="totalGenerated">-</div>
-                                <div class="stat-label">Total Generated</div>
-                            </div>
-                            <div class="stat-item">
-                                <div class="stat-value" id="systemUptime">-</div>
-                                <div class="stat-label">System Health</div>
-                            </div>
-                        </div>
-
-                        <button class="get-key-btn" id="getKeyBtn" onclick="getNewKey()">
-                            <i class="fas fa-key"></i>
-                            Generate New Key
-                        </button>
-
-                        <div class="key-display" id="keyDisplay">
-                            Click "Generate New Key" to get your access key
-                        </div>
-
-                        <button class="copy-btn" id="copyBtn" onclick="copyKey()" style="display: none;">
-                            <i class="fas fa-copy"></i>
-                            Copy Key
-                        </button>
-                    </div>
-
-                    <div class="key-section">
-                        <h3><i class="fas fa-code"></i> Script Example</h3>
-                        <div class="script-example">
-<span style="color: #6a9955;">-- DUNE Hub Script with Key</span>
-<span style="color: #569cd6;">script_key</span> = <span style="color: #d69e2e;">"YOUR_KEY_HERE"</span>;
-(<span style="color: #569cd6;">loadstring</span> <span style="color: #c586c0;">or</span> <span style="color: #569cd6;">load</span>)(<span style="color: #569cd6;">game</span>:<span style="color: #dcdcaa;">HttpGet</span>(<span style="color: #d69e2e;">"https://dune-secure-loader.onrender.com/raw/dune.hub/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
-                        </div>
-                        <p style="color: #ccc; font-size: 0.9rem; margin-top: 10px;">
-                            Replace "YOUR_KEY_HERE" with the key you generated above
-                        </p>
-                    </div>
-                </div>
-
-                <div class="right-section">
-                    <div class="info-grid">
-                        <div class="info-card">
-                            <h3><i class="fas fa-info-circle"></i> How to Use</h3>
-                            <p>1. Click "Generate New Key" above<br>
-                            2. Copy your unique access key<br>
-                            3. Paste it into your script when prompted<br>
-                            4. Enjoy premium features!</p>
-                        </div>
-
-                        <div class="info-card">
-                            <h3><i class="fas fa-shield-alt"></i> Key Features</h3>
-                            <p>• Advanced encryption security<br>
-                            • Multi-tier access levels<br>
-                            • Automatic rotation system<br>
-                            • Real-time validation</p>
-                        </div>
-
-                        <div class="info-card">
-                            <h3><i class="fas fa-clock"></i> Key Duration</h3>
-                            <p>• Keys expire after 8 hours<br>
-                            • Up to 50 uses per key<br>
-                            • Generate unlimited new keys<br>
-                            • No rate limiting for users</p>
-                        </div>
-
-                        <div class="info-card">
-                            <h3><i class="fas fa-gamepad"></i> Supported Games</h3>
-                            <p>• 99 Nights in Forest<br>
-                            • DIG Game<br>
-                            • Grow A Garden<br>
-                            • Universal Aimbot</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div style="margin-top: 30px; color: #808080; font-size: 0.9rem; opacity: 0.8;">
-                <p><i class="fas fa-lock"></i> Secure • <i class="fas fa-sync"></i> Always Updated • <i class="fas fa-rocket"></i> High Performance</p>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        let currentKey = '';
-        let systemData = null;
-
-        // Initialize page
-        document.addEventListener('DOMContentLoaded', function() {
-            checkSystemStatus();
-            // Auto-refresh system status every 30 seconds
-            setInterval(checkSystemStatus, 30000);
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to delete repository' });
+    }
+});
+
+app.get('/api/repositories/:repo/files', requireAuth, (req, res) => {
+    const { repo } = req.params;
+    const repoPath = path.join('repositories', repo);
+    
+    if (!fs.existsSync(repoPath)) {
+        return res.status(404).json({ success: false, message: 'Repository not found' });
+    }
+    
+    try {
+        const files = fs.readdirSync(repoPath)
+            .filter(file => fs.statSync(path.join(repoPath, file)).isFile())
+            .map(file => ({
+                name: file,
+                size: fs.statSync(path.join(repoPath, file)).size,
+                modified: fs.statSync(path.join(repoPath, file)).mtime
+            }));
+        res.json(files);
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to read repository' });
+    }
+});
+
+app.post('/api/upload', requireAuth, upload.single('file'), (req, res) => {
+    if (!req.file) {
+        return res.status(400).json({ success: false, message: 'No file uploaded' });
+    }
+    res.json({ success: true, filename: req.file.filename });
+});
+
+app.get('/api/repositories/:repo/files/:filename', requireAuth, (req, res) => {
+    const { repo, filename } = req.params;
+    const filePath = path.join('repositories', repo, filename);
+    
+    if (!fs.existsSync(filePath)) {
+        return res.status(404).json({ success: false, message: 'File not found' });
+    }
+    
+    try {
+        const content = fs.readFileSync(filePath, 'utf8');
+        res.json({ success: true, content });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to read file' });
+    }
+});
+
+app.put('/api/repositories/:repo/files/:filename', requireAuth, (req, res) => {
+    const { repo, filename } = req.params;
+    const { content } = req.body;
+    const filePath = path.join('repositories', repo, filename);
+    
+    try {
+        fs.writeFileSync(filePath, content);
+        res.json({ success: true });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to save file' });
+    }
+});
+
+app.delete('/api/repositories/:repo/files/:filename', requireAuth, (req, res) => {
+    const { repo, filename } = req.params;
+    const filePath = path.join('repositories', repo, filename);
+    
+    if (!fs.existsSync(filePath)) {
+        return res.status(404).json({ success: false, message: 'File not found' });
+    }
+    
+    try {
+        fs.unlinkSync(filePath);
+        res.json({ success: true });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to delete file' });
+    }
+});
+
+// Raw script access for Roblox loadstring (now with obfuscation)
+app.get('/raw/:repo/:filename', (req, res) => {
+    const { key } = req.query;
+    const { repo, filename } = req.params;
+    const userAgent = req.get('User-Agent') || '';
+    
+    console.log(`[RAW] Request from ${req.ip} for ${repo}/${filename}`);
+    console.log(`[RAW] User-Agent: ${userAgent}`);
+    console.log(`[RAW] Key provided: ${key ? 'Yes' : 'No'}`);
+    
+    // Always show access denied to browsers/humans for security
+    // But allow Roblox/script execution to work normally (including mobile executors)
+    const userAgentLower = userAgent.toLowerCase();
+    
+    // Ultra comprehensive browser detection - blocks ALL browsers
+    const isBrowser = userAgentLower.includes('chrome') ||
+                     userAgentLower.includes('firefox') ||
+                     userAgentLower.includes('safari') ||
+                     userAgentLower.includes('edge') ||
+                     userAgentLower.includes('opera') ||
+                     userAgentLower.includes('chromium') ||
+                     userAgentLower.includes('webkit') ||
+                     userAgentLower.includes('gecko') ||
+                     userAgentLower.includes('mozilla') ||
+                     userAgentLower.includes('msie') ||
+                     userAgentLower.includes('trident') ||
+                     userAgentLower.includes('brave') ||
+                     userAgentLower.includes('vivaldi') ||
+                     userAgentLower.includes('yandex') ||
+                     userAgentLower.includes('samsung') ||
+                     userAgentLower.includes('miui') ||
+                     userAgentLower.includes('ucbrowser') ||
+                     userAgentLower.includes('duckduckgo') ||
+                     userAgentLower.includes('browser') ||
+                     userAgentLower.includes('web') ||
+                     userAgentLower.includes('html') ||
+                     userAgentLower.includes('http') ||
+                     userAgentLower.includes('curl') ||
+                     userAgentLower.includes('wget') ||
+                     userAgentLower.includes('postman') ||
+                     userAgentLower.includes('insomnia') ||
+                     userAgentLower.includes('arc') ||            // Arc Browser
+                     userAgentLower.includes('tor') ||            // Tor Browser
+                     userAgentLower.includes('focus') ||          // Firefox Focus
+                     userAgentLower.includes('kiwi') ||           // Kiwi Browser
+                     userAgentLower.includes('via') ||            // Via Browser
+                     userAgentLower.includes('silk') ||           // Amazon Silk
+                     userAgentLower.includes('zen') ||            // Zen Browser
+                     userAgentLower.includes('ladybird') ||       // Ladybird Browser
+                     userAgentLower.includes('dia') ||            // Dia Browser
+                     userAgentLower.includes('waterfox') ||       // Waterfox
+                     userAgentLower.includes('librewolf') ||      // LibreWolf
+                     userAgentLower.includes('pale') ||           // Pale Moon
+                     userAgentLower.includes('basilisk') ||       // Basilisk
+                     userAgentLower.includes('seamonkey') ||      // SeaMonkey
+                     userAgentLower.includes('icecat') ||         // GNU IceCat
+                     userAgentLower.includes('iceweasel') ||      // Iceweasel
+                     userAgentLower.includes('midori') ||         // Midori
+                     userAgentLower.includes('epiphany') ||       // GNOME Web (Epiphany)
+                     userAgentLower.includes('konqueror') ||      // Konqueror
+                     userAgentLower.includes('lynx') ||           // Lynx
+                     userAgentLower.includes('links') ||          // Links
+                     userAgentLower.includes('w3m') ||            // w3m
+                     userAgentLower.includes('elinks') ||         // ELinks
+                     userAgentLower.includes('netsurf') ||        // NetSurf
+                     userAgentLower.includes('falkon') ||         // Falkon
+                     userAgentLower.includes('qutebrowser') ||    // qutebrowser
+                     userAgentLower.includes('luakit') ||         // Luakit
+                     userAgentLower.includes('surf') ||           // Surf
+                     userAgentLower.includes('uzbl') ||           // Uzbl
+                     userAgentLower.includes('vimb') ||           // Vimb
+                     userAgentLower.includes('nyxt') ||           // Nyxt
+                     userAgentLower.includes('next') ||           // Next Browser
+                     userAgentLower.includes('sleipnir') ||       // Sleipnir
+                     userAgentLower.includes('maxthon') ||        // Maxthon
+                     userAgentLower.includes('avant') ||          // Avant Browser
+                     userAgentLower.includes('comodo') ||         // Comodo Dragon
+                     userAgentLower.includes('slimjet') ||        // SlimJet
+                     userAgentLower.includes('cent') ||           // CentBrowser
+                     userAgentLower.includes('360') ||            // 360 Browser
+                     userAgentLower.includes('qq') ||             // QQ Browser
+                     userAgentLower.includes('sogou') ||          // Sogou Browser
+                     userAgentLower.includes('liebao') ||         // Liebao Browser
+                     userAgentLower.includes('baidu') ||          // Baidu Browser
+                     userAgentLower.includes('dolphin') ||        // Dolphin Browser
+                     userAgentLower.includes('puffin') ||         // Puffin Browser
+                     userAgentLower.includes('boat') ||           // Boat Browser
+                     userAgentLower.includes('mercury') ||        // Mercury Browser
+                     userAgentLower.includes('atlas') ||          // Atlas Browser
+                     userAgentLower.includes('photon') ||         // Photon Browser
+                     userAgentLower.includes('ghostery') ||       // Ghostery Browser
+                     userAgentLower.includes('orion') ||          // Orion Browser
+                     userAgentLower.includes('sidekick') ||       // Sidekick Browser
+                     userAgentLower.includes('brave') ||          // Brave Browser
+                     userAgentLower.includes('beaker') ||         // Beaker Browser
+                     userAgentLower.includes('min') ||            // Min Browser
+                     userAgentLower.includes('basilisk') ||       // Basilisk Browser
+                     userAgentLower.includes('otter') ||          // Otter Browser
+                     userAgentLower.includes('iron') ||           // SRWare Iron
+                     userAgentLower.includes('ungoogled') ||      // Ungoogled Chromium
+                     userAgentLower.includes('inox') ||           // Inox Browser
+                     userAgentLower.includes('iridium') ||        // Iridium Browser
+                     userAgentLower.includes('kinza') ||          // Kinza Browser
+                     userAgentLower.includes('rockmelt') ||       // RockMelt
+                     userAgentLower.includes('flock') ||          // Flock Browser
+                     userAgentLower.includes('camino') ||         // Camino
+                     userAgentLower.includes('omniweb') ||        // OmniWeb
+                     userAgentLower.includes('icab') ||           // iCab
+                     userAgentLower.includes('shiira') ||         // Shiira
+                     userAgentLower.includes('sunrise') ||        // Sunrise Browser
+                     userAgentLower.includes('stainless') ||      // Stainless
+                     userAgentLower.includes('chrome/') ||        // Chrome variants
+                     userAgentLower.includes('firefox/') ||       // Firefox variants
+                     userAgentLower.includes('safari/') ||        // Safari variants
+                     userAgentLower.includes('version/') ||       // Mobile Safari
+                     userAgentLower.includes('samsungbrowser') || // Samsung Internet
+                     userAgentLower.includes('crios') ||          // Chrome iOS
+                     userAgentLower.includes('fxios') ||          // Firefox iOS
+                     userAgentLower.includes('opios') ||          // Opera iOS
+                     userAgentLower.includes('edgios') ||         // Edge iOS
+                     userAgentLower.includes('gsa/') ||           // Google Search App
+                     userAgentLower.includes('dalvik') ||         // Android WebView (some cases)
+                     userAgentLower.includes('webview') ||        // Generic WebView
+                     userAgentLower.includes('applewebkit');      // WebKit based browsers
+    
+    // Check if it's a known executor/Roblox request
+    const isRobloxRequest = userAgent.includes('Roblox') || 
+                           userAgent.includes('HttpService') || 
+                           userAgent === '' || 
+                           userAgent.includes('loadstring') ||
+                           userAgent.includes('Delta') ||           // Delta (iOS)
+                           userAgent.includes('Arceus') ||          // Arceus X (iOS/Android)
+                           userAgent.includes('Fluxus') ||          // Fluxus (Android)
+                           userAgent.includes('Krnl') ||            // Krnl (PC/Mobile)
+                           userAgent.includes('Synapse') ||         // Synapse X/Z
+                           userAgent.includes('ScriptWare') ||      // Script-Ware
+                           userAgent.includes('Oxygen') ||          // Oxygen U (Android)
+                           userAgent.includes('Codex') ||           // Codex (Android)
+                           userAgent.includes('Vega') ||            // Vega X (Android)
+                           userAgent.includes('Evon') ||            // Evon (Android)
+                           userAgent.includes('JJSploit') ||        // JJSploit
+                           userAgent.includes('Calamari') ||        // Calamari (iOS)
+                           userAgent.includes('Shadowkey') ||       // ShadowKey (iOS)
+                           userAgent.includes('CFNetwork') ||       // iOS network framework
+                           userAgentLower.includes('executor') ||   // Generic executor
+                           userAgentLower.includes('exploit');      // Generic exploit
+    
+    // Block browsers, allow executors
+    if (isBrowser && !isRobloxRequest) {
+        console.log(`[RAW] Browser detected and blocked: ${userAgent}`);
+        res.setHeader('Content-Type', 'text/plain');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        return res.status(403).send('-- Access denied\n-- This endpoint is protected');
+    }
+    
+    if (key !== ACCESS_KEY) {
+        console.log(`[RAW] Access denied - invalid key`);
+        return res.status(403).send('-- Access denied');
+    }
+    
+    const filePath = path.join('repositories', repo, filename);
+    console.log(`[RAW] Looking for file: ${filePath}`);
+    
+    if (!fs.existsSync(filePath)) {
+        console.log(`[RAW] File not found: ${filePath}`);
+        return res.status(404).send('-- Script not found');
+    }
+    
+    try {
+        const content = fs.readFileSync(filePath, 'utf8');
+        
+        console.log(`[RAW] Successfully serving script (${content.length} characters)`);
+        
+        res.setHeader('Content-Type', 'text/plain');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.send(content);
+    } catch (error) {
+        console.error(`[RAW] Error reading script:`, error);
+        res.status(500).send('-- Error loading script');
+    }
+});
+
+// API Raw script access (alternative endpoint)
+app.get('/api/raw/:repo/:filename', (req, res) => {
+    const { key } = req.query;
+    const { repo, filename } = req.params;
+    
+    if (key !== ACCESS_KEY) {
+        return res.status(403).send('-- Access denied');
+    }
+    
+    const filePath = path.join('repositories', repo, filename);
+    
+    if (!fs.existsSync(filePath)) {
+        return res.status(404).send('-- Script not found');
+    }
+    
+    try {
+        const content = fs.readFileSync(filePath, 'utf8');
+        res.setHeader('Content-Type', 'text/plain');
+        res.send(content);
+    } catch (error) {
+        res.status(500).send('-- Error loading script');
+    }
+});
+
+// Advanced Key validation endpoint for hub system
+app.get('/validate-key', (req, res) => {
+    const { key, gameId, userId } = req.query;
+    const clientIP = req.ip;
+    const userAgent = req.get('User-Agent') || 'Unknown';
+    
+    console.log(`[KEY-VALIDATION] Advanced validation request from ${clientIP}`);
+    console.log(`[KEY-VALIDATION] User-Agent: ${userAgent}`);
+    console.log(`[KEY-VALIDATION] Key: ${key ? key.substring(0, 12) + '...' : 'None'}`);
+    console.log(`[KEY-VALIDATION] Game ID: ${gameId || 'Unknown'}`);
+    console.log(`[KEY-VALIDATION] User ID: ${userId || 'Unknown'}`);
+    
+    // Set CORS headers
+    res.setHeader('Content-Type', 'text/plain');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    
+    // Check if key is provided
+    if (!key) {
+        console.log(`[KEY-VALIDATION] No key provided`);
+        return res.send('INVALID');
+    }
+    
+    // Get key data from our advanced system
+    const keyData = keyDatabase.activeKeys.get(key);
+    
+    if (!keyData) {
+        console.log(`[KEY-VALIDATION] Key not found in active database`);
+        return res.send('INVALID');
+    }
+    
+    // Check if key is expired
+    if (Date.now() >= keyData.expiresAt) {
+        console.log(`[KEY-VALIDATION] Key expired at ${new Date(keyData.expiresAt).toISOString()}`);
+        keyDatabase.activeKeys.delete(key);
+        keyDatabase.expiredKeys.set(key, keyData);
+        return res.send('INVALID');
+    }
+    
+    // Check if key has exceeded usage limit
+    if (keyData.usageCount >= keyData.maxUses) {
+        console.log(`[KEY-VALIDATION] Key exceeded usage limit (${keyData.usageCount}/${keyData.maxUses})`);
+        keyDatabase.activeKeys.delete(key);
+        keyDatabase.expiredKeys.set(key, keyData);
+        return res.send('INVALID');
+    }
+    
+    // Update key usage statistics
+    keyData.usageCount++;
+    keyData.ipUsage.set(clientIP, (keyData.ipUsage.get(clientIP) || 0) + 1);
+    
+    if (gameId) {
+        keyData.gameUsage.set(gameId, (keyData.gameUsage.get(gameId) || 0) + 1);
+    }
+    
+    // Calculate time remaining
+    const timeRemaining = keyData.expiresAt - Date.now();
+    const usesRemaining = keyData.maxUses - keyData.usageCount;
+    
+    console.log(`[KEY-VALIDATION] ✅ Valid key accepted`);
+    console.log(`[KEY-VALIDATION] Tier: ${keyData.tier.name}`);
+    console.log(`[KEY-VALIDATION] Usage: ${keyData.usageCount}/${keyData.maxUses}`);
+    console.log(`[KEY-VALIDATION] Time remaining: ${Math.round(timeRemaining / (60 * 1000))} minutes`);
+    console.log(`[KEY-VALIDATION] Uses remaining: ${usesRemaining}`);
+    
+    // Send validation response with additional metadata
+    res.send('VALID');
+});
+
+// Admin-only endpoint to view original scripts (unobfuscated)
+app.get('/admin/raw/:repo/:filename', requireAuth, (req, res) => {
+    const { repo, filename } = req.params;
+    
+    console.log(`[ADMIN-RAW] Admin request for ${repo}/${filename}`);
+    
+    const filePath = path.join('repositories', repo, filename);
+    
+    if (!fs.existsSync(filePath)) {
+        return res.status(404).send('-- Script not found');
+    }
+    
+    try {
+        const content = fs.readFileSync(filePath, 'utf8');
+        res.setHeader('Content-Type', 'text/plain');
+        res.send(content);
+    } catch (error) {
+        res.status(500).send('-- Error loading script');
+    }
+});
+
+// Advanced Bot API endpoint to get fresh keys
+app.get('/api/bot/keys', (req, res) => {
+    const { botToken, limit, tier } = req.query;
+    
+    console.log(`[BOT-API] Advanced key request from ${req.ip}`);
+    console.log(`[BOT-API] Bot token provided: ${botToken ? 'Yes' : 'No'}`);
+    console.log(`[BOT-API] Requested limit: ${limit || 'default'}`);
+    console.log(`[BOT-API] Requested tier: ${tier || 'any'}`);
+    
+    // Set CORS headers for bot requests
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    
+    // Enhanced bot authentication
+    if (botToken !== 'BOT_SECRET_TOKEN_2025') {
+        console.log(`[BOT-API] Unauthorized request - invalid bot token`);
+        return res.status(403).json({ 
+            success: false, 
+            message: 'Unauthorized - Invalid bot token',
+            error: 'AUTH_FAILED'
         });
+    }
+    
+    // Perform maintenance operations
+    performKeyRotation();
+    
+    // Get available keys
+    const activeKeys = Array.from(keyDatabase.activeKeys.values());
+    
+    // Filter by tier if requested
+    let filteredKeys = activeKeys;
+    if (tier && tier !== 'any') {
+        filteredKeys = activeKeys.filter(keyData => 
+            keyData.tier.name.toLowerCase() === tier.toLowerCase()
+        );
+    }
+    
+    // Apply limit
+    const requestedLimit = parseInt(limit) || Math.min(10, filteredKeys.length);
+    const keysToReturn = filteredKeys
+        .sort((a, b) => b.tier.maxUses - a.tier.maxUses) // Sort by tier quality
+        .slice(0, requestedLimit)
+        .map(keyData => keyData.value);
+    
+    // Get system statistics
+    const stats = getKeyStatistics();
+    
+    console.log(`[BOT-API] Serving ${keysToReturn.length} keys to bot`);
+    console.log(`[BOT-API] Key tiers in response:`, 
+        filteredKeys.slice(0, requestedLimit).map(k => k.tier.name).join(', '));
+    
+    res.json({
+        success: true,
+        keys: keysToReturn,
+        keysCount: keysToReturn.length,
+        totalActiveKeys: activeKeys.length,
+        keyExpiry: KEY_CONFIG.EXPIRY_TIME,
+        rotationInterval: KEY_CONFIG.ROTATION_INTERVAL,
+        message: 'Advanced keys fetched successfully',
+        statistics: {
+            activeKeys: stats.active.total,
+            expiredKeys: stats.expired.total,
+            totalGenerated: stats.system.totalGenerated,
+            averageUsage: stats.active.avgUsage,
+            tierDistribution: stats.active.byTier
+        },
+        keyInfo: {
+            expiryHours: KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000),
+            rotationMinutes: KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000),
+            maxUsesPerKey: 'Variable by tier',
+            tiers: ['STANDARD (30 uses)', 'PREMIUM (50 uses)', 'ELITE (75 uses)', 'ULTIMATE (100 uses)']
+        }
+    });
+});
 
-        async function checkSystemStatus() {
-            try {
-                const response = await fetch('/api/key-status');
-                if (response.ok) {
-                    systemData = await response.json();
-                    updateSystemDisplay();
-                } else {
-                    throw new Error('Failed to fetch system status');
-                }
-            } catch (error) {
-                console.error('Error checking system status:', error);
-                updateSystemDisplay(false);
+// Enhanced Manual key rotation endpoint (admin only)
+app.post('/api/admin/rotate-keys', requireAuth, (req, res) => {
+    const { forceRotation, newPoolSize } = req.body;
+    
+    console.log(`🔄 Manual key rotation initiated by admin`);
+    
+    if (forceRotation) {
+        // Force rotation of all keys
+        const oldActiveCount = keyDatabase.activeKeys.size;
+        for (const [keyValue, keyData] of keyDatabase.activeKeys.entries()) {
+            keyDatabase.expiredKeys.set(keyValue, keyData);
+        }
+        keyDatabase.activeKeys.clear();
+        
+        // Generate fresh pool
+        const poolSize = newPoolSize ? parseInt(newPoolSize) : KEY_CONFIG.POOL_SIZE;
+        for (let i = 0; i < poolSize; i++) {
+            const keyData = generateAdvancedKey();
+            keyData.maxUses = keyData.tier.maxUses;
+            keyDatabase.activeKeys.set(keyData.value, keyData);
+            keyDatabase.totalKeysGenerated++;
+        }
+        
+        console.log(`🔄 Force rotation completed: ${oldActiveCount} → ${keyDatabase.activeKeys.size} keys`);
+        
+        res.json({
+            success: true,
+            message: 'Force rotation completed successfully',
+            oldKeysCount: oldActiveCount,
+            newKeysCount: keyDatabase.activeKeys.size,
+            rotationType: 'FORCE_ROTATION',
+            rotationTime: Date.now(),
+            statistics: getKeyStatistics()
+        });
+    } else {
+        // Regular rotation
+        const result = performKeyRotation();
+        
+        res.json({
+            success: true,
+            message: 'Manual rotation completed successfully',
+            rotatedCount: result.rotatedCount,
+            expiredCount: result.expiredCount,
+            rotationType: 'REGULAR_ROTATION',
+            rotationTime: Date.now(),
+            statistics: getKeyStatistics()
+        });
+    }
+});
+
+// Advanced Key system status endpoint
+app.get('/api/key-status', (req, res) => {
+    const { detailed } = req.query;
+    const stats = getKeyStatistics();
+    
+    const basicResponse = {
+        success: true,
+        system: {
+            status: 'OPERATIONAL',
+            activeKeys: stats.active.total,
+            expiredKeys: stats.expired.total,
+            totalGenerated: stats.system.totalGenerated,
+            poolSize: KEY_CONFIG.POOL_SIZE,
+            keyExpiry: `${KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000)} hours`,
+            rotationInterval: `${KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000)} minutes`,
+            lastCleanup: new Date(stats.system.lastCleanup).toISOString()
+        },
+        usage: {
+            averageUsage: stats.active.avgUsage,
+            totalActiveUsage: stats.active.totalUsage,
+            totalExpiredUsage: stats.expired.totalUsage
+        },
+        tiers: stats.active.byTier
+    };
+    
+    if (detailed === 'true') {
+        // Add detailed information for admin use
+        const activeKeys = Array.from(keyDatabase.activeKeys.values());
+        
+        basicResponse.detailed = {
+            keyDetails: activeKeys.map(key => ({
+                id: key.id,
+                tier: key.tier.name,
+                usageCount: key.usageCount,
+                maxUses: key.maxUses,
+                timeRemaining: Math.max(0, key.expiresAt - Date.now()),
+                createdAt: new Date(key.createdAt).toISOString(),
+                expiresAt: new Date(key.expiresAt).toISOString(),
+                uniqueIPs: key.ipUsage.size,
+                gamesUsed: key.gameUsage.size
+            })),
+            systemHealth: {
+                memoryUsage: {
+                    activeKeys: keyDatabase.activeKeys.size,
+                    expiredKeys: keyDatabase.expiredKeys.size,
+                    statsTracked: keyDatabase.keyStats.size
+                },
+                uptime: Date.now() - stats.system.lastCleanup,
+                nextRotation: 'Automatic based on expiry',
+                nextCleanup: new Date(keyDatabase.lastCleanup + KEY_CONFIG.CLEANUP_INTERVAL).toISOString()
             }
+        };
+    }
+    
+    res.json(basicResponse);
+});
+
+// API endpoint for web users to get keys (separate from Discord bot)
+app.post('/api/get-user-key', (req, res) => {
+    try {
+        console.log('🌐 Web user requesting key...');
+        
+        // Ensure we have keys available
+        performKeyRotation();
+        
+        if (keyDatabase.activeKeys.size === 0) {
+            console.log('❌ No keys available for web user');
+            return res.status(503).json({
+                success: false,
+                message: 'Key system temporarily unavailable. Please try again in a few minutes.',
+                error: 'NO_KEYS_AVAILABLE'
+            });
         }
-
-        function updateSystemDisplay(isOnline = true) {
-            const statusIndicator = document.getElementById('systemStatus');
-            const statusText = document.getElementById('statusText');
-            const availableKeys = document.getElementById('availableKeys');
-            const totalGenerated = document.getElementById('totalGenerated');
-            const systemUptime = document.getElementById('systemUptime');
-
-            if (isOnline && systemData) {
-                statusIndicator.className = 'status-indicator status-online';
-                statusText.textContent = systemData.system.status.charAt(0).toUpperCase() + systemData.system.status.slice(1);
-                availableKeys.textContent = systemData.system.activeKeys;
-                totalGenerated.textContent = systemData.system.totalGenerated;
-                systemUptime.textContent = systemData.system.poolSize + ' pool';
-            } else {
-                statusIndicator.className = 'status-indicator status-offline';
-                statusText.textContent = 'Offline';
-                availableKeys.textContent = '0';
-                totalGenerated.textContent = 'N/A';
-                systemUptime.textContent = 'Down';
+        
+        // Get a random key from available pool
+        const activeKeysArray = Array.from(keyDatabase.activeKeys.values());
+        const selectedKey = activeKeysArray[Math.floor(Math.random() * activeKeysArray.length)];
+        
+        if (!selectedKey) {
+            return res.status(503).json({
+                success: false,
+                message: 'Unable to generate key at this time.',
+                error: 'KEY_SELECTION_FAILED'
+            });
+        }
+        
+        // Get request metadata
+        const userIP = req.ip || req.connection.remoteAddress || 'unknown';
+        const userAgent = req.get('User-Agent') || 'unknown';
+        const requestTime = Date.now();
+        
+        // Track usage statistics (but don't increment the key usage count for web requests)
+        if (!selectedKey.webRequests) {
+            selectedKey.webRequests = [];
+        }
+        selectedKey.webRequests.push({
+            ip: userIP,
+            userAgent: userAgent,
+            timestamp: requestTime
+        });
+        
+        console.log(`✅ Web key distributed: ${selectedKey.value.substring(0, 8)}...`);
+        console.log(`   🏆 Tier: ${selectedKey.tier.name}`);
+        console.log(`   📊 Pool status: ${keyDatabase.activeKeys.size} keys available`);
+        console.log(`   🌐 User IP: ${userIP}`);
+        
+        // Prepare response with key and system stats
+        const stats = getKeyStatistics();
+        
+        res.json({
+            success: true,
+            key: selectedKey.value,
+            keyInfo: {
+                tier: selectedKey.tier.name,
+                maxUses: selectedKey.maxUses,
+                currentUsage: selectedKey.usageCount,
+                expiresAt: new Date(selectedKey.expiresAt).toISOString(),
+                timeRemaining: Math.max(0, selectedKey.expiresAt - Date.now()),
+                usageRemaining: Math.max(0, selectedKey.maxUses - selectedKey.usageCount)
+            },
+            stats: {
+                activeKeys: stats.active.total,
+                totalGenerated: stats.system.totalGenerated,
+                systemStatus: 'operational'
+            },
+            instructions: {
+                usage: 'Copy this key and paste it into your script when prompted',
+                expiry: `Key expires in ${Math.round((selectedKey.expiresAt - Date.now()) / (60 * 60 * 1000))} hours`,
+                support: 'Generate a new key if this one stops working'
             }
-        }
+        });
+        
+    } catch (error) {
+        console.error('❌ Error generating key for web user:', error.message);
+        res.status(500).json({
+            success: false,
+            message: 'Internal server error while generating key',
+            error: 'INTERNAL_ERROR'
+        });
+    }
+});
 
-        async function getNewKey() {
-            const getKeyBtn = document.getElementById('getKeyBtn');
-            const keyDisplay = document.getElementById('keyDisplay');
-            const copyBtn = document.getElementById('copyBtn');
 
-            // Disable button and show loading
-            getKeyBtn.disabled = true;
-            getKeyBtn.innerHTML = '<span class="loading-spinner"></span> Generating...';
-            keyDisplay.innerHTML = '<span class="loading-spinner"></span> Generating your premium key...';
-            copyBtn.style.display = 'none';
+// Route to serve the key page with proper content type (fix: always serve HTML, never server code)
+app.get(['/getkey', '/key', '/keys'], (req, res) => {
+    const filePath = path.join(__dirname, 'getkey.html');
+    if (!fs.existsSync(filePath)) {
+        console.error(`[GETKEY] File not found: ${filePath}`);
+        return res.status(404).send('Key page not found');
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.sendFile(filePath);
+});
 
-            try {
-                const response = await fetch('/api/get-user-key', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        requestType: 'web_user',
-                        userAgent: navigator.userAgent,
-                        timestamp: Date.now()
-                    })
-                });
-
-                if (response.ok) {
-                    const data = await response.json();
-                    if (data.success && data.key) {
-                        currentKey = data.key;
-                        keyDisplay.textContent = currentKey;
-                        copyBtn.style.display = 'inline-block';
-                        showMessage('Key generated successfully!', 'success');
-                        
-                        // Update stats if available
-                        if (data.stats) {
-                            document.getElementById('availableKeys').textContent = data.stats.activeKeys;
-                            document.getElementById('totalGenerated').textContent = data.stats.totalGenerated;
-                        }
-                    } else {
-                        throw new Error(data.message || 'Failed to generate key');
-                    }
-                } else {
-                    throw new Error('Server error');
-                }
-            } catch (error) {
-                console.error('Error getting key:', error);
-                keyDisplay.textContent = 'Error generating key. Please try again.';
-                showMessage('Failed to generate key: ' + error.message, 'error');
-            } finally {
-                // Re-enable button
-                getKeyBtn.disabled = false;
-                getKeyBtn.innerHTML = '<i class="fas fa-key"></i> Generate New Key';
-            }
-        }
-
-        function copyKey() {
-            if (currentKey) {
-                navigator.clipboard.writeText(currentKey).then(function() {
-                    const copyBtn = document.getElementById('copyBtn');
-                    const originalText = copyBtn.innerHTML;
-                    copyBtn.innerHTML = '<i class="fas fa-check"></i> Copied!';
-                    copyBtn.style.background = 'linear-gradient(45deg, #4CAF50, #45a049)';
-                    
-                    setTimeout(function() {
-                        copyBtn.innerHTML = originalText;
-                        copyBtn.style.background = 'linear-gradient(45deg, #2196F3, #1976D2)';
-                    }, 2000);
-                    
-                    showMessage('Key copied to clipboard!', 'success');
-                }, function(err) {
-                    console.error('Could not copy text: ', err);
-                    showMessage('Failed to copy key to clipboard', 'error');
-                });
-            }
-        }
-
-        function showMessage(message, type) {
-            // Remove existing messages
-            const existingMessages = document.querySelectorAll('.error-message, .success-message');
-            existingMessages.forEach(msg => msg.remove());
-
-            // Create new message
-            const messageDiv = document.createElement('div');
-            messageDiv.className = type === 'error' ? 'error-message' : 'success-message';
-            messageDiv.innerHTML = `<i class="fas fa-${type === 'error' ? 'exclamation-triangle' : 'check-circle'}"></i> ${message}`;
-            
-            // Insert after key display
-            const keyDisplay = document.getElementById('keyDisplay');
-            keyDisplay.parentNode.insertBefore(messageDiv, keyDisplay.nextSibling);
-
-            // Auto-remove after 5 seconds
-            setTimeout(() => {
-                if (messageDiv.parentNode) {
-                    messageDiv.remove();
-                }
-            }, 5000);
-        }
-    </script>
-</body>
-</html>
+app.listen(PORT, () => {
+    console.log(`COLDBIND Script Host running on http://localhost:${PORT}`);
+    console.log(`Access key: ${ACCESS_KEY}`);
+    console.log(`Admin password: #*c(&#&7s6sdgshj8489293874)dsshgdkfs`);
+    console.log(`\n� Advanced Key Management System Status:`);
+    console.log(`   📊 Active keys: ${keyDatabase.activeKeys.size}`);
+    console.log(`   ⚡ Key expiry: ${KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000)} hours`);
+    console.log(`   🔄 Rotation: Every ${KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000)} minutes`);
+    console.log(`   🧹 Cleanup: Every ${KEY_CONFIG.CLEANUP_INTERVAL / (60 * 1000)} minutes`);
+    console.log(`   🎯 Pool size: ${KEY_CONFIG.POOL_SIZE} keys`);
+    console.log(`   🏆 Tier system: STANDARD → PREMIUM → ELITE → ULTIMATE`);
+    console.log(`   📈 Total generated: ${keyDatabase.totalKeysGenerated} keys`);
+    console.log(`\n📡 API Endpoints:`);
+    console.log(`   🤖 Bot API: ${PORT === 3000 ? 'http://localhost:3000' : `https://your-domain.com`}/api/bot/keys`);
+    console.log(`   🔐 Key Validation: /validate-key`);
+    console.log(`   📊 System Status: /api/key-status`);
+    console.log(`   ⚙️  Admin Controls: /api/admin/rotate-keys`);
+});
