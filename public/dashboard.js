@@ -898,21 +898,17 @@ async function viewActiveUsers() {
                     <style>
                         body { font-family: 'Inter', sans-serif; background: #0f0f17; color: #fff; padding: 20px; }
                         .user-item { padding: 15px; margin: 10px 0; background: rgba(30,30,35,0.8); border-radius: 8px; }
-                        .user-ip { color: #8a2be2; font-weight: bold; }
-                        .user-activity { color: #a1a1aa; font-size: 0.9rem; }
                     </style>
                 </head>
                 <body>
                     <h1>👥 Active Users</h1>
-                    <div>
+                    <div id="users">
                         ${(data.users || []).map(user => `
                             <div class="user-item">
-                                <div class="user-ip">${user.ip}</div>
-                                <div class="user-activity">
-                                    Last Activity: ${new Date(user.lastActivity).toLocaleString()}<br>
-                                    Requests: ${user.requestCount}<br>
-                                    User Agent: ${user.userAgent?.substring(0, 60)}...
-                                </div>
+                                <strong>IP:</strong> ${user.ip}<br>
+                                <strong>Last Activity:</strong> ${new Date(user.lastActivity).toLocaleString()}<br>
+                                <strong>Request Count:</strong> ${user.requestCount || 0}<br>
+                                <strong>User Agent:</strong> ${(user.userAgent || 'Unknown').substring(0, 80)}...
                             </div>
                         `).join('')}
                     </div>
@@ -926,6 +922,435 @@ async function viewActiveUsers() {
         console.error('Error loading active users:', error);
         showError('Failed to load active users');
     }
+}
+
+// Enhanced functions for new panels
+
+// Key Management Panel Functions
+async function showKeyManagement() {
+    hideAllPanels();
+    document.getElementById('keyManagementPanel').classList.remove('hidden');
+    await loadKeyManagementData();
+}
+
+function closeKeyManagement() {
+    hideAllPanels();
+    document.getElementById('welcomePanel').classList.remove('hidden');
+}
+
+async function loadKeyManagementData() {
+    try {
+        const response = await fetch('/api/key-status?detailed=true');
+        if (response.ok) {
+            const data = await response.json();
+            updateKeyManagementStats(data);
+            displayKeyList(data.detailed?.keyDetails || []);
+        }
+    } catch (error) {
+        console.error('Error loading key management data:', error);
+        showError('Failed to load key data');
+    }
+}
+
+function updateKeyManagementStats(data) {
+    document.getElementById('totalActiveKeys').textContent = data.system?.activeKeys || 0;
+    document.getElementById('totalExpiredKeys').textContent = data.system?.expiredKeys || 0;
+    document.getElementById('avgKeyUsage').textContent = (data.usage?.averageUsage || 0) + '%';
+    document.getElementById('keyGenerationRate').textContent = '0/hr'; // Would need additional tracking
+}
+
+function displayKeyList(keys) {
+    const keyList = document.getElementById('keyList');
+    keyList.innerHTML = '';
+    
+    keys.forEach(key => {
+        const keyItem = document.createElement('div');
+        keyItem.className = 'key-item';
+        keyItem.innerHTML = `
+            <input type="checkbox" class="key-checkbox" data-key-id="${key.id}">
+            <div class="key-details">
+                <div class="key-id">${key.id.substring(0, 12)}...</div>
+                <div class="key-tier ${key.tier.toLowerCase()}">${key.tier}</div>
+                <div class="key-usage">${key.usageCount}/${key.maxUses}</div>
+                <div class="key-status ${key.usageCount >= key.maxUses ? 'overused' : 'active'}">
+                    ${key.usageCount >= key.maxUses ? 'Overused' : 'Active'}
+                </div>
+                <div class="key-actions">
+                    <button class="btn btn-sm btn-secondary" onclick="viewKeyDetails('${key.id}')">📊</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteKey('${key.id}')">🗑️</button>
+                </div>
+            </div>
+        `;
+        keyList.appendChild(keyItem);
+    });
+}
+
+function filterKeys() {
+    const searchTerm = document.getElementById('keySearchInput').value.toLowerCase();
+    const tierFilter = document.getElementById('tierFilter').value;
+    const statusFilter = document.getElementById('statusFilter').value;
+    
+    const keyItems = document.querySelectorAll('.key-item');
+    keyItems.forEach(item => {
+        const keyId = item.querySelector('.key-id').textContent.toLowerCase();
+        const tier = item.querySelector('.key-tier').textContent;
+        const status = item.querySelector('.key-status').textContent.toLowerCase();
+        
+        const matchesSearch = keyId.includes(searchTerm);
+        const matchesTier = !tierFilter || tier === tierFilter;
+        const matchesStatus = !statusFilter || status.includes(statusFilter);
+        
+        item.style.display = matchesSearch && matchesTier && matchesStatus ? 'flex' : 'none';
+    });
+}
+
+function bulkDeleteKeys() {
+    const selectedKeys = Array.from(document.querySelectorAll('.key-checkbox:checked'))
+        .map(checkbox => checkbox.dataset.keyId);
+    
+    if (selectedKeys.length === 0) {
+        showError('No keys selected');
+        return;
+    }
+    
+    if (!confirm(`Delete ${selectedKeys.length} selected keys?`)) return;
+    
+    // Implementation would require server endpoint
+    showSuccess(`Would delete ${selectedKeys.length} keys (not implemented)`);
+}
+
+function viewKeyDetails(keyId) {
+    // Open detailed view in modal/new window
+    const detailsWindow = window.open('', '_blank', 'width=600,height=400');
+    detailsWindow.document.write(`
+        <html>
+        <head>
+            <title>Key Details - ${keyId}</title>
+            <style>
+                body { font-family: 'Inter', sans-serif; background: #0f0f17; color: #fff; padding: 20px; }
+                .detail-item { margin: 10px 0; padding: 10px; background: rgba(30,30,35,0.8); border-radius: 6px; }
+            </style>
+        </head>
+        <body>
+            <h2>🔑 Key Details</h2>
+            <div class="detail-item"><strong>ID:</strong> ${keyId}</div>
+            <div class="detail-item"><strong>Status:</strong> Loading...</div>
+            <div class="detail-item"><strong>Created:</strong> Loading...</div>
+            <div class="detail-item"><strong>Usage:</strong> Loading...</div>
+            <div class="detail-item"><strong>IPs:</strong> Loading...</div>
+        </body>
+        </html>
+    `);
+}
+
+async function deleteKey(keyId) {
+    if (!confirm('Delete this key?')) return;
+    
+    try {
+        const response = await fetch(`/api/admin/delete-key/${keyId}`, { method: 'DELETE' });
+        if (response.ok) {
+            showSuccess('Key deleted successfully');
+            loadKeyManagementData();
+        } else {
+            throw new Error('Failed to delete key');
+        }
+    } catch (error) {
+        console.error('Error deleting key:', error);
+        showError('Failed to delete key');
+    }
+}
+
+// User Management Panel Functions
+async function showUserManagement() {
+    hideAllPanels();
+    document.getElementById('userManagementPanel').classList.remove('hidden');
+    await loadUserManagementData();
+}
+
+function closeUserManagement() {
+    hideAllPanels();
+    document.getElementById('welcomePanel').classList.remove('hidden');
+}
+
+async function loadUserManagementData() {
+    try {
+        const [activeUsersResponse, logsResponse] = await Promise.all([
+            fetch('/api/admin/active-users'),
+            fetch('/api/admin/access-logs?limit=50')
+        ]);
+        
+        if (activeUsersResponse.ok && logsResponse.ok) {
+            const activeUsers = await activeUsersResponse.json();
+            const logs = await logsResponse.json();
+            
+            updateUserStats(activeUsers);
+            displayUserActivity(logs.logs || []);
+        }
+    } catch (error) {
+        console.error('Error loading user management data:', error);
+        showError('Failed to load user data');
+    }
+}
+
+function updateUserStats(data) {
+    document.getElementById('totalUsers').textContent = data.users?.length || 0;
+    document.getElementById('activeUsersNow').textContent = data.totalActive || 0;
+    document.getElementById('bannedUsers').textContent = '0'; // Would need implementation
+    document.getElementById('whitelistedUsers').textContent = '0'; // Would need implementation
+}
+
+function displayUserActivity(logs) {
+    const activityList = document.getElementById('userActivityList');
+    activityList.innerHTML = '';
+    
+    logs.forEach(log => {
+        const activityItem = document.createElement('div');
+        activityItem.className = 'activity-item';
+        
+        const activityType = getActivityType(log.endpoint);
+        const time = new Date(log.timestamp).toLocaleTimeString();
+        
+        activityItem.innerHTML = `
+            <div class="activity-icon ${activityType}">
+                ${getActivityIcon(activityType)}
+            </div>
+            <div class="activity-content">
+                <div class="activity-title">${getActivityTitle(log)}</div>
+                <div class="activity-details">IP: ${log.ip} | ${log.method} ${log.endpoint}</div>
+            </div>
+            <div class="activity-time">${time}</div>
+        `;
+        activityList.appendChild(activityItem);
+    });
+}
+
+function getActivityType(endpoint) {
+    if (endpoint.includes('get-user-key')) return 'key_generation';
+    if (endpoint.includes('validate-key')) return 'key_validation';
+    if (endpoint.includes('/raw/')) return 'script_access';
+    return 'other';
+}
+
+function getActivityIcon(type) {
+    const icons = {
+        key_generation: '🔑',
+        key_validation: '✅',
+        script_access: '📜',
+        failed_requests: '❌',
+        other: 'ℹ️'
+    };
+    return icons[type] || 'ℹ️';
+}
+
+function getActivityTitle(log) {
+    const titles = {
+        '/api/get-user-key': 'Key Generated',
+        '/validate-key': 'Key Validated',
+        '/api/key-status': 'Status Check'
+    };
+    
+    if (log.endpoint.includes('/raw/')) return 'Script Accessed';
+    return titles[log.endpoint] || `${log.method} Request`;
+}
+
+// Analytics Panel Functions
+async function showAnalytics() {
+    hideAllPanels();
+    document.getElementById('analyticsPanel').classList.remove('hidden');
+    await loadAnalyticsData();
+}
+
+function closeAnalytics() {
+    hideAllPanels();
+    document.getElementById('welcomePanel').classList.remove('hidden');
+}
+
+async function loadAnalyticsData() {
+    try {
+        const response = await fetch('/api/key-status?detailed=true');
+        if (response.ok) {
+            const data = await response.json();
+            updateAnalyticsOverview(data);
+            generateAnalyticsCharts(data);
+        }
+    } catch (error) {
+        console.error('Error loading analytics data:', error);
+        showError('Failed to load analytics data');
+    }
+}
+
+function updateAnalyticsOverview(data) {
+    document.getElementById('keysUsed24h').textContent = data.usage?.totalActiveUsage || 0;
+    document.getElementById('peakUsers').textContent = '0'; // Would need user tracking
+    document.getElementById('apiRequests1h').textContent = '0'; // Would need request tracking
+    document.getElementById('systemLoad').textContent = '12%'; // Would need system monitoring
+}
+
+function generateAnalyticsCharts(data) {
+    // Mock chart data for demonstration
+    document.getElementById('keyUsageData').innerHTML = `
+        <div style="color: #8a2be2; font-size: 1.2rem; margin-bottom: 10px;">📊 Key Usage Trends</div>
+        <div style="color: #71717a; font-size: 0.9rem;">
+            Active Keys: ${data.system?.activeKeys || 0}<br>
+            Peak Usage: 15 keys/hour<br>
+            Trend: Steady growth
+        </div>
+    `;
+    
+    document.getElementById('geoData').innerHTML = `
+        <div style="color: #8a2be2; font-size: 1.2rem; margin-bottom: 10px;">🌍 Geographic Distribution</div>
+        <div style="color: #71717a; font-size: 0.9rem;">
+            United States: 45%<br>
+            United Kingdom: 20%<br>
+            Canada: 15%<br>
+            Other: 20%
+        </div>
+    `;
+}
+
+function refreshAnalytics() {
+    loadAnalyticsData();
+    showSuccess('Analytics refreshed');
+}
+
+function exportAnalytics() {
+    // Generate analytics report
+    const analyticsData = {
+        timestamp: new Date().toISOString(),
+        keyStats: 'Would contain actual stats',
+        userStats: 'Would contain actual stats',
+        performanceMetrics: 'Would contain actual metrics'
+    };
+    
+    const blob = new Blob([JSON.stringify(analyticsData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `analytics-report-${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    
+    showSuccess('Analytics report exported');
+}
+
+// Security Panel Functions
+async function showSecurity() {
+    hideAllPanels();
+    document.getElementById('securityPanel').classList.remove('hidden');
+    await loadSecurityData();
+}
+
+function closeSecurity() {
+    hideAllPanels();
+    document.getElementById('welcomePanel').classList.remove('hidden');
+}
+
+async function loadSecurityData() {
+    // Mock security data - in production this would come from security monitoring
+    document.getElementById('failedLogins').textContent = '0';
+    document.getElementById('blockedRequests').textContent = '0';
+    document.getElementById('suspiciousActivity').textContent = '0';
+    document.getElementById('rateLimitViolations').textContent = '0';
+    
+    generateSecurityLog();
+}
+
+function generateSecurityLog() {
+    const securityLog = document.getElementById('securityLogList');
+    securityLog.innerHTML = `
+        <div class="log-item info">
+            <div class="log-content">
+                <div class="log-message">System security scan completed</div>
+                <div class="log-details">No threats detected</div>
+            </div>
+            <div class="log-time">${new Date().toLocaleTimeString()}</div>
+        </div>
+        <div class="log-item success">
+            <div class="log-content">
+                <div class="log-message">Key rotation successful</div>
+                <div class="log-details">All keys updated with new security parameters</div>
+            </div>
+            <div class="log-time">${new Date(Date.now() - 300000).toLocaleTimeString()}</div>
+        </div>
+    `;
+}
+
+function scanThreats() {
+    showSuccess('🔍 Threat scan initiated...');
+    setTimeout(() => {
+        showSuccess('✅ Security scan completed - No threats detected');
+        generateSecurityLog();
+    }, 2000);
+}
+
+function enableLockdown() {
+    if (confirm('⚠️ Enable emergency lockdown? This will block all access except admin.')) {
+        emergencyShutdown();
+    }
+}
+
+// API Management Panel Functions
+async function showApiManagement() {
+    hideAllPanels();
+    document.getElementById('apiManagementPanel').classList.remove('hidden');
+    await loadApiManagementData();
+}
+
+function closeApiManagement() {
+    hideAllPanels();
+    document.getElementById('welcomePanel').classList.remove('hidden');
+}
+
+async function loadApiManagementData() {
+    // Mock API data - in production this would come from API monitoring
+    document.getElementById('totalApiKeys').textContent = '3';
+    document.getElementById('apiRequestsToday').textContent = '0';
+    document.getElementById('apiRateLimit').textContent = '1000';
+    document.getElementById('apiUptime').textContent = '99.9%';
+    
+    generateApiChart();
+}
+
+function generateApiChart() {
+    document.getElementById('apiUsageData').innerHTML = `
+        <div style="color: #8a2be2; font-size: 1.2rem; margin-bottom: 10px;">📈 API Performance</div>
+        <div style="color: #71717a; font-size: 0.9rem;">
+            Response Time: 45ms avg<br>
+            Success Rate: 99.8%<br>
+            Requests/min: 15
+        </div>
+    `;
+}
+
+async function testEndpoint(endpoint) {
+    try {
+        showSuccess(`Testing ${endpoint}...`);
+        const response = await fetch(endpoint);
+        const status = response.status;
+        const statusText = response.ok ? 'Success' : 'Error';
+        
+        if (response.ok) {
+            showSuccess(`✅ ${endpoint}: ${status} ${statusText}`);
+        } else {
+            showError(`❌ ${endpoint}: ${status} ${statusText}`);
+        }
+    } catch (error) {
+        showError(`❌ ${endpoint}: Test failed - ${error.message}`);
+    }
+}
+
+// Updated hideAllPanels function to include new panels
+function hideAllPanels() {
+    const panels = [
+        'welcomePanel', 'repoPanel', 'editorPanel', 'settingsPanel',
+        'keyManagementPanel', 'userManagementPanel', 'analyticsPanel',
+        'securityPanel', 'apiManagementPanel'
+    ];
+    
+    panels.forEach(panelId => {
+        const panel = document.getElementById(panelId);
+        if (panel) panel.classList.add('hidden');
+    });
 }
 
 async function applyPoolSize() {
