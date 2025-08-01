@@ -3,14 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>COLDBIND Script Host - Dashboard</title>
+    <title>DUNE Script Platform - Dashboard</title>
     <link rel="stylesheet" href="styles.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
     <nav class="navbar">
         <div class="nav-content">
             <div class="logo">
-                <h2>❄️ COLDBIND Script Host</h2>
+                <h2>DUNE Script Platform</h2>
             </div>
             <div class="nav-actions">
                 <button class="btn btn-secondary" onclick="logout()">Logout</button>
@@ -32,19 +34,19 @@
             <div class="nav-section">
                 <h4>System Management</h4>
                 <div class="nav-menu">
-                    <button class="nav-btn" onclick="showSettings()">⚙️ System Settings</button>
-                    <button class="nav-btn" onclick="showKeyManagement()">🔑 Key Management</button>
-                    <button class="nav-btn" onclick="showUserManagement()">👥 User Management</button>
-                    <button class="nav-btn" onclick="showAnalytics()">📊 Analytics</button>
-                    <button class="nav-btn" onclick="showSecurity()">🔒 Security</button>
-                    <button class="nav-btn" onclick="showApiManagement()">🌐 API Management</button>
+                    <button class="nav-btn" onclick="showSettings()"><i class="fas fa-cog"></i> System Settings</button>
+                    <button class="nav-btn" onclick="showKeyManagement()"><i class="fas fa-key"></i> Key Management</button>
+                    <button class="nav-btn" onclick="showUserManagement()"><i class="fas fa-users"></i> User Management</button>
+                    <button class="nav-btn" onclick="showAnalytics()"><i class="fas fa-chart-bar"></i> Analytics</button>
+                    <button class="nav-btn" onclick="showSecurity()"><i class="fas fa-shield-alt"></i> Security</button>
+                    <button class="nav-btn" onclick="showApiManagement()"><i class="fas fa-globe"></i> API Management</button>
                 </div>
             </div>
         </div>
 
         <div class="main-content">
             <div class="glass-panel" id="welcomePanel">
-                <h2>Welcome to COLDBIND Script Host</h2>
+                <h2>Welcome to DUNE Script Platform</h2>
                 <p>Select a repository from the sidebar or create a new one to get started.</p>
                 
                 <div class="feature-grid">
