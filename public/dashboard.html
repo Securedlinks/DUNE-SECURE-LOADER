@@ -96,6 +96,7 @@
                 </div>
                 
                 <div class="settings-content">
+                    <!-- Key Management Section -->
                     <div class="setting-group">
                         <h3>🔑 Key Management</h3>
                         <div class="setting-item">
@@ -114,6 +115,127 @@
                         <div class="setting-status" id="keyUpdateStatus">
                             <span class="status-indicator"></span>
                             <span class="status-text">Key generation is currently enabled</span>
+                        </div>
+                        
+                        <div class="settings-actions-row">
+                            <button class="btn btn-primary" onclick="forceRotateKeys()">🔄 Force Rotate All Keys</button>
+                            <button class="btn btn-secondary" onclick="showKeyStats()">📊 View Key Statistics</button>
+                            <button class="btn btn-secondary" onclick="clearExpiredKeys()">🗑️ Clear Expired Keys</button>
+                        </div>
+                    </div>
+
+                    <!-- System Monitoring Section -->
+                    <div class="setting-group">
+                        <h3>📊 System Monitoring</h3>
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-value" id="activeKeysCount">-</div>
+                                <div class="stat-label">Active Keys</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" id="totalGeneratedCount">-</div>
+                                <div class="stat-label">Total Generated</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" id="expiredKeysCount">-</div>
+                                <div class="stat-label">Expired Keys</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" id="avgUsageCount">-</div>
+                                <div class="stat-label">Avg Usage</div>
+                            </div>
+                        </div>
+                        
+                        <div class="setting-item">
+                            <div class="setting-info">
+                                <label>Auto-Refresh Stats</label>
+                                <p class="setting-description">Automatically refresh system statistics every 30 seconds</p>
+                            </div>
+                            <div class="toggle-switch">
+                                <input type="checkbox" id="autoRefreshToggle" onchange="toggleAutoRefresh()" checked>
+                                <label for="autoRefreshToggle" class="toggle-label">
+                                    <span class="toggle-inner"></span>
+                                    <span class="toggle-switch-handle"></span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Security & Access Control -->
+                    <div class="setting-group">
+                        <h3>🔒 Security & Access Control</h3>
+                        <div class="setting-item">
+                            <div class="setting-info">
+                                <label for="maintenanceModeToggle">Maintenance Mode</label>
+                                <p class="setting-description">Block all script access and show maintenance message</p>
+                            </div>
+                            <div class="toggle-switch">
+                                <input type="checkbox" id="maintenanceModeToggle" onchange="toggleMaintenanceMode()">
+                                <label for="maintenanceModeToggle" class="toggle-label">
+                                    <span class="toggle-inner"></span>
+                                    <span class="toggle-switch-handle"></span>
+                                </label>
+                            </div>
+                        </div>
+                        
+                        <div class="setting-item">
+                            <div class="setting-info">
+                                <label for="logRequestsToggle">Log All Requests</label>
+                                <p class="setting-description">Enable detailed logging of all API requests and script access</p>
+                            </div>
+                            <div class="toggle-switch">
+                                <input type="checkbox" id="logRequestsToggle" onchange="toggleRequestLogging()">
+                                <label for="logRequestsToggle" class="toggle-label">
+                                    <span class="toggle-inner"></span>
+                                    <span class="toggle-switch-handle"></span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="settings-actions-row">
+                            <button class="btn btn-secondary" onclick="viewAccessLogs()">📋 View Access Logs</button>
+                            <button class="btn btn-secondary" onclick="viewActiveUsers()">👥 Active Users</button>
+                        </div>
+                    </div>
+
+                    <!-- Performance & Configuration -->
+                    <div class="setting-group">
+                        <h3>⚡ Performance & Configuration</h3>
+                        <div class="setting-item">
+                            <div class="setting-info">
+                                <label for="poolSizeInput">Key Pool Size</label>
+                                <p class="setting-description">Number of active keys to maintain (1-100)</p>
+                            </div>
+                            <div class="input-controls">
+                                <input type="number" id="poolSizeInput" min="1" max="100" value="25" onchange="updatePoolSize()">
+                                <button class="btn btn-small" onclick="applyPoolSize()">Apply</button>
+                            </div>
+                        </div>
+                        
+                        <div class="setting-item">
+                            <div class="setting-info">
+                                <label for="keyExpiryInput">Key Expiry Time (hours)</label>
+                                <p class="setting-description">How long keys remain valid (1-24 hours)</p>
+                            </div>
+                            <div class="input-controls">
+                                <input type="number" id="keyExpiryInput" min="1" max="24" value="8" onchange="updateKeyExpiry()">
+                                <button class="btn btn-small" onclick="applyKeyExpiry()">Apply</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Emergency Controls -->
+                    <div class="setting-group emergency-group">
+                        <h3>🚨 Emergency Controls</h3>
+                        <div class="emergency-warning">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <span>Use these controls only in emergency situations</span>
+                        </div>
+                        
+                        <div class="settings-actions-row">
+                            <button class="btn btn-danger" onclick="emergencyShutdown()">🛑 Emergency Shutdown</button>
+                            <button class="btn btn-danger" onclick="clearAllKeys()">💥 Clear All Keys</button>
+                            <button class="btn btn-warning" onclick="resetSystem()">🔄 Reset System</button>
                         </div>
                     </div>
                 </div>
