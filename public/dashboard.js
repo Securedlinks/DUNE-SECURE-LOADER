@@ -493,6 +493,8 @@ document.head.appendChild(style);
 
 // Settings Management
 let currentSettings = null;
+let autoRefreshInterval = null;
+let isAutoRefreshEnabled = true;
 
 async function showSettings() {
     try {
@@ -504,6 +506,12 @@ async function showSettings() {
             const data = await response.json();
             currentSettings = data.settings;
             updateSettingsUI();
+            loadSystemStats();
+            
+            // Start auto-refresh if enabled
+            if (isAutoRefreshEnabled) {
+                startAutoRefresh();
+            }
         } else {
             throw new Error('Failed to load settings');
         }
@@ -517,6 +525,7 @@ async function showSettings() {
 
 function closeSettings() {
     hideAllPanels();
+    stopAutoRefresh();
     document.getElementById('welcomePanel').classList.remove('hidden');
 }
 
@@ -535,6 +544,63 @@ function updateSettingsUI() {
     } else {
         statusIndicator.classList.remove('disabled');
         statusText.textContent = 'Key generation is currently enabled';
+    }
+    
+    // Update other toggles based on extended settings
+    document.getElementById('maintenanceModeToggle').checked = currentSettings.maintenanceMode || false;
+    document.getElementById('logRequestsToggle').checked = currentSettings.logRequests || false;
+    document.getElementById('poolSizeInput').value = currentSettings.poolSize || 25;
+    document.getElementById('keyExpiryInput').value = (currentSettings.keyExpiry || 8 * 60 * 60 * 1000) / (60 * 60 * 1000);
+}
+
+async function loadSystemStats() {
+    try {
+        const response = await fetch('/api/key-status?detailed=true');
+        if (response.ok) {
+            const data = await response.json();
+            updateStatsDisplay(data);
+        }
+    } catch (error) {
+        console.error('Error loading system stats:', error);
+    }
+}
+
+function updateStatsDisplay(data) {
+    document.getElementById('activeKeysCount').textContent = data.system.activeKeys || '0';
+    document.getElementById('totalGeneratedCount').textContent = data.system.totalGenerated || '0';
+    document.getElementById('expiredKeysCount').textContent = data.system.expiredKeys || '0';
+    document.getElementById('avgUsageCount').textContent = data.usage.averageUsage || '0';
+}
+
+function startAutoRefresh() {
+    if (autoRefreshInterval) return;
+    
+    autoRefreshInterval = setInterval(() => {
+        if (document.getElementById('settingsPanel').classList.contains('hidden')) {
+            stopAutoRefresh();
+            return;
+        }
+        loadSystemStats();
+    }, 30000); // Refresh every 30 seconds
+}
+
+function stopAutoRefresh() {
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+        autoRefreshInterval = null;
+    }
+}
+
+function toggleAutoRefresh() {
+    const toggle = document.getElementById('autoRefreshToggle');
+    isAutoRefreshEnabled = toggle.checked;
+    
+    if (isAutoRefreshEnabled) {
+        startAutoRefresh();
+        showSuccess('Auto-refresh enabled');
+    } else {
+        stopAutoRefresh();
+        showSuccess('Auto-refresh disabled');
     }
 }
 
@@ -572,5 +638,440 @@ async function toggleKeyUpdate() {
         if (currentSettings) {
             document.getElementById('keyUpdateToggle').checked = currentSettings.keyUpdateMode;
         }
+    }
+}
+
+async function toggleMaintenanceMode() {
+    try {
+        const toggle = document.getElementById('maintenanceModeToggle');
+        const newMode = toggle.checked;
+        
+        const response = await fetch('/api/system/settings', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                maintenanceMode: newMode
+            })
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            currentSettings = data.settings;
+            showSuccess(`Maintenance mode ${newMode ? 'enabled' : 'disabled'}`);
+        } else {
+            throw new Error('Failed to update maintenance mode');
+        }
+    } catch (error) {
+        console.error('Error updating maintenance mode:', error);
+        showError('Failed to update maintenance mode');
+        document.getElementById('maintenanceModeToggle').checked = currentSettings?.maintenanceMode || false;
+    }
+}
+
+async function toggleRequestLogging() {
+    try {
+        const toggle = document.getElementById('logRequestsToggle');
+        const newMode = toggle.checked;
+        
+        const response = await fetch('/api/system/settings', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                logRequests: newMode
+            })
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            currentSettings = data.settings;
+            showSuccess(`Request logging ${newMode ? 'enabled' : 'disabled'}`);
+        } else {
+            throw new Error('Failed to update request logging');
+        }
+    } catch (error) {
+        console.error('Error updating request logging:', error);
+        showError('Failed to update request logging');
+        document.getElementById('logRequestsToggle').checked = currentSettings?.logRequests || false;
+    }
+}
+
+async function forceRotateKeys() {
+    if (!confirm('Are you sure you want to force rotate ALL active keys? This will invalidate all current keys and generate new ones.')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/admin/rotate-keys', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                forceRotation: true
+            })
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            showSuccess(`Force rotation completed: ${data.newKeysCount} new keys generated`);
+            loadSystemStats();
+        } else {
+            throw new Error('Failed to force rotate keys');
+        }
+    } catch (error) {
+        console.error('Error force rotating keys:', error);
+        showError('Failed to force rotate keys');
+    }
+}
+
+async function showKeyStats() {
+    try {
+        const response = await fetch('/api/key-status?detailed=true');
+        if (response.ok) {
+            const data = await response.json();
+            
+            const statsWindow = window.open('', '_blank', 'width=800,height=600');
+            statsWindow.document.write(`
+                <html>
+                <head>
+                    <title>Key Statistics - DUNE Hub</title>
+                    <style>
+                        body { font-family: 'Inter', sans-serif; background: #0f0f17; color: #fff; padding: 20px; }
+                        .stat-section { margin-bottom: 30px; background: rgba(30,30,35,0.8); padding: 20px; border-radius: 12px; }
+                        .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
+                        .stat-item { padding: 15px; background: rgba(138,43,226,0.1); border-radius: 8px; }
+                        .stat-value { font-size: 1.5rem; font-weight: bold; color: #8a2be2; }
+                        .key-details { max-height: 400px; overflow-y: auto; }
+                        .key-item { padding: 10px; margin: 5px 0; background: rgba(20,20,25,0.8); border-radius: 6px; }
+                    </style>
+                </head>
+                <body>
+                    <h1>🔑 Key Statistics Dashboard</h1>
+                    
+                    <div class="stat-section">
+                        <h2>System Overview</h2>
+                        <div class="stat-grid">
+                            <div class="stat-item">
+                                <div class="stat-value">${data.system.activeKeys}</div>
+                                <div>Active Keys</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value">${data.system.expiredKeys}</div>
+                                <div>Expired Keys</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value">${data.system.totalGenerated}</div>
+                                <div>Total Generated</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value">${data.usage.averageUsage}</div>
+                                <div>Average Usage</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="stat-section">
+                        <h2>Tier Distribution</h2>
+                        <div class="stat-grid">
+                            ${Object.entries(data.tiers || {}).map(([tier, count]) => `
+                                <div class="stat-item">
+                                    <div class="stat-value">${count}</div>
+                                    <div>${tier} Tier</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                    
+                    ${data.detailed ? `
+                    <div class="stat-section">
+                        <h2>Key Details</h2>
+                        <div class="key-details">
+                            ${data.detailed.keyDetails.map(key => `
+                                <div class="key-item">
+                                    <strong>ID:</strong> ${key.id} | 
+                                    <strong>Tier:</strong> ${key.tier} | 
+                                    <strong>Usage:</strong> ${key.usageCount}/${key.maxUses} | 
+                                    <strong>Time Left:</strong> ${Math.round(key.timeRemaining / (60 * 1000))}m |
+                                    <strong>IPs:</strong> ${key.uniqueIPs}
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                    ` : ''}
+                </body>
+                </html>
+            `);
+        } else {
+            throw new Error('Failed to load key statistics');
+        }
+    } catch (error) {
+        console.error('Error loading key stats:', error);
+        showError('Failed to load key statistics');
+    }
+}
+
+async function clearExpiredKeys() {
+    if (!confirm('Are you sure you want to clear all expired keys from memory?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/admin/cleanup-keys', {
+            method: 'POST'
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            showSuccess(`Cleaned ${data.cleanedCount || 0} expired keys`);
+            loadSystemStats();
+        } else {
+            throw new Error('Failed to clear expired keys');
+        }
+    } catch (error) {
+        console.error('Error clearing expired keys:', error);
+        showError('Failed to clear expired keys');
+    }
+}
+
+async function viewAccessLogs() {
+    try {
+        const response = await fetch('/api/admin/access-logs');
+        if (response.ok) {
+            const data = await response.json();
+            
+            const logsWindow = window.open('', '_blank', 'width=1000,height=700');
+            logsWindow.document.write(`
+                <html>
+                <head>
+                    <title>Access Logs - DUNE Hub</title>
+                    <style>
+                        body { font-family: 'Courier New', monospace; background: #0f0f17; color: #fff; padding: 20px; }
+                        .log-entry { padding: 8px; margin: 2px 0; background: rgba(30,30,35,0.8); border-radius: 4px; font-size: 0.9rem; }
+                        .timestamp { color: #8a2be2; }
+                        .ip { color: #22c55e; }
+                        .endpoint { color: #f59e0b; }
+                        .status-200 { color: #22c55e; }
+                        .status-400 { color: #f59e0b; }
+                        .status-500 { color: #ef4444; }
+                    </style>
+                </head>
+                <body>
+                    <h1>📋 Access Logs</h1>
+                    <div id="logs">
+                        ${(data.logs || []).map(log => `
+                            <div class="log-entry">
+                                <span class="timestamp">[${new Date(log.timestamp).toLocaleString()}]</span>
+                                <span class="ip">${log.ip}</span>
+                                <span class="endpoint">${log.method} ${log.endpoint}</span>
+                                <span class="status-${log.status.toString().substring(0,1)}00">${log.status}</span>
+                                ${log.userAgent ? `- ${log.userAgent.substring(0, 50)}...` : ''}
+                            </div>
+                        `).join('')}
+                    </div>
+                </body>
+                </html>
+            `);
+        } else {
+            throw new Error('Failed to load access logs');
+        }
+    } catch (error) {
+        console.error('Error loading access logs:', error);
+        showError('Failed to load access logs');
+    }
+}
+
+async function viewActiveUsers() {
+    try {
+        const response = await fetch('/api/admin/active-users');
+        if (response.ok) {
+            const data = await response.json();
+            
+            const usersWindow = window.open('', '_blank', 'width=600,height=500');
+            usersWindow.document.write(`
+                <html>
+                <head>
+                    <title>Active Users - DUNE Hub</title>
+                    <style>
+                        body { font-family: 'Inter', sans-serif; background: #0f0f17; color: #fff; padding: 20px; }
+                        .user-item { padding: 15px; margin: 10px 0; background: rgba(30,30,35,0.8); border-radius: 8px; }
+                        .user-ip { color: #8a2be2; font-weight: bold; }
+                        .user-activity { color: #a1a1aa; font-size: 0.9rem; }
+                    </style>
+                </head>
+                <body>
+                    <h1>👥 Active Users</h1>
+                    <div>
+                        ${(data.users || []).map(user => `
+                            <div class="user-item">
+                                <div class="user-ip">${user.ip}</div>
+                                <div class="user-activity">
+                                    Last Activity: ${new Date(user.lastActivity).toLocaleString()}<br>
+                                    Requests: ${user.requestCount}<br>
+                                    User Agent: ${user.userAgent?.substring(0, 60)}...
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </body>
+                </html>
+            `);
+        } else {
+            throw new Error('Failed to load active users');
+        }
+    } catch (error) {
+        console.error('Error loading active users:', error);
+        showError('Failed to load active users');
+    }
+}
+
+async function applyPoolSize() {
+    const poolSize = parseInt(document.getElementById('poolSizeInput').value);
+    if (poolSize < 1 || poolSize > 100) {
+        showError('Pool size must be between 1 and 100');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/system/settings', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                poolSize: poolSize
+            })
+        });
+        
+        if (response.ok) {
+            showSuccess(`Pool size updated to ${poolSize}`);
+            loadSystemStats();
+        } else {
+            throw new Error('Failed to update pool size');
+        }
+    } catch (error) {
+        console.error('Error updating pool size:', error);
+        showError('Failed to update pool size');
+    }
+}
+
+async function applyKeyExpiry() {
+    const expiryHours = parseInt(document.getElementById('keyExpiryInput').value);
+    if (expiryHours < 1 || expiryHours > 24) {
+        showError('Key expiry must be between 1 and 24 hours');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/system/settings', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                keyExpiry: expiryHours * 60 * 60 * 1000 // Convert to milliseconds
+            })
+        });
+        
+        if (response.ok) {
+            showSuccess(`Key expiry updated to ${expiryHours} hours`);
+        } else {
+            throw new Error('Failed to update key expiry');
+        }
+    } catch (error) {
+        console.error('Error updating key expiry:', error);
+        showError('Failed to update key expiry');
+    }
+}
+
+async function emergencyShutdown() {
+    if (!confirm('⚠️ EMERGENCY SHUTDOWN ⚠️\n\nThis will immediately stop all key generation and script access. Are you absolutely sure?')) {
+        return;
+    }
+    
+    if (!confirm('This action cannot be undone easily. Type "SHUTDOWN" in the next prompt to confirm.')) {
+        return;
+    }
+    
+    const confirmation = prompt('Type "SHUTDOWN" to confirm emergency shutdown:');
+    if (confirmation !== 'SHUTDOWN') {
+        showError('Emergency shutdown cancelled - incorrect confirmation');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/admin/emergency-shutdown', {
+            method: 'POST'
+        });
+        
+        if (response.ok) {
+            showSuccess('Emergency shutdown activated');
+            // Redirect to a shutdown page or disable interface
+            setTimeout(() => {
+                window.location.href = '/login';
+            }, 2000);
+        } else {
+            throw new Error('Failed to activate emergency shutdown');
+        }
+    } catch (error) {
+        console.error('Error activating emergency shutdown:', error);
+        showError('Failed to activate emergency shutdown');
+    }
+}
+
+async function clearAllKeys() {
+    if (!confirm('⚠️ DANGER ⚠️\n\nThis will DELETE ALL KEYS (active and expired). This action is irreversible!')) {
+        return;
+    }
+    
+    const confirmation = prompt('Type "DELETE ALL KEYS" to confirm:');
+    if (confirmation !== 'DELETE ALL KEYS') {
+        showError('Operation cancelled - incorrect confirmation');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/admin/clear-all-keys', {
+            method: 'POST'
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            showSuccess(`All keys cleared. ${data.deletedCount} keys were removed.`);
+            loadSystemStats();
+        } else {
+            throw new Error('Failed to clear all keys');
+        }
+    } catch (error) {
+        console.error('Error clearing all keys:', error);
+        showError('Failed to clear all keys');
+    }
+}
+
+async function resetSystem() {
+    if (!confirm('⚠️ SYSTEM RESET ⚠️\n\nThis will reset all settings to default and regenerate the key pool. Continue?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/admin/reset-system', {
+            method: 'POST'
+        });
+        
+        if (response.ok) {
+            showSuccess('System reset completed successfully');
+            // Reload settings
+            setTimeout(() => {
+                window.location.reload();
+            }, 2000);
+        } else {
+            throw new Error('Failed to reset system');
+        }
+    } catch (error) {
+        console.error('Error resetting system:', error);
+        showError('Failed to reset system');
     }
 }
