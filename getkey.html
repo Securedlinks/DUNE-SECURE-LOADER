@@ -448,7 +448,7 @@
                 <div class="glass-card key-generator">
                     <div class="card-title">
                         <i class="fas fa-bolt"></i>
-                        Key Generator
+                        Advanced Key Generator
                     </div>
 
                     <div class="status-bar">
@@ -471,7 +471,7 @@
 
                     <button class="btn" id="generateBtn" onclick="generateKey()">
                         <i class="fas fa-key"></i>
-                        Generate Key
+                        Generate Access Key
                     </button>
 
                     <div class="key-display" id="keyDisplay">
@@ -480,14 +480,14 @@
 
                     <button class="btn btn-secondary" id="copyBtn" onclick="copyKey()" style="display: none;">
                         <i class="fas fa-copy"></i>
-                        Copy Key
+                        Copy Key to Clipboard
                     </button>
                 </div>
 
                 <div class="glass-card">
                     <div class="card-title">
                         <i class="fas fa-code"></i>
-                        Implementation
+                        Script Implementation
                     </div>
                     <div class="code-block">
 <span class="code-comment">-- DUNE Hub Script</span>
@@ -534,10 +534,18 @@
             const totalGenerated = document.getElementById('totalGenerated');
 
             if (isOnline && systemData) {
-                statusIndicator.className = 'status-indicator status-online';
-                statusText.textContent = 'Online';
-                availableKeys.textContent = systemData.system?.activeKeys || '∞';
-                totalGenerated.textContent = systemData.system?.totalGenerated || '0';
+                // Check if the system is in update mode
+                if (systemData.system?.keyUpdateMode) {
+                    statusIndicator.className = 'status-indicator status-offline';
+                    statusText.textContent = 'Updating';
+                    availableKeys.textContent = '0';
+                    totalGenerated.textContent = systemData.system?.totalGenerated || '0';
+                } else {
+                    statusIndicator.className = 'status-indicator status-online';
+                    statusText.textContent = 'Online';
+                    availableKeys.textContent = systemData.system?.activeKeys || '∞';
+                    totalGenerated.textContent = systemData.system?.totalGenerated || '0';
+                }
             } else {
                 statusIndicator.className = 'status-indicator status-offline';
                 statusText.textContent = 'Offline';
@@ -587,7 +595,14 @@
                         throw new Error(data.message || 'Failed to generate key');
                     }
                 } else {
-                    throw new Error('Server error');
+                    const errorData = await response.json();
+                    if (errorData.error === 'KEYS_UPDATING') {
+                        // Special handling for keys update mode
+                        keyDisplay.innerHTML = '<span style="color: #f59e0b; font-weight: 600;">🔄 Keys Off Updating</span>';
+                        showMessage('Key generation is temporarily disabled while the system is being updated. Please try again later.', 'error');
+                    } else {
+                        throw new Error(errorData.message || 'Server error');
+                    }
                 }
             } catch (error) {
                 console.error('Error generating key:', error);
@@ -596,7 +611,7 @@
             } finally {
                 // Reset button
                 generateBtn.disabled = false;
-                generateBtn.innerHTML = '<i class="fas fa-key"></i> Generate Key';
+                generateBtn.innerHTML = '<i class="fas fa-key"></i> Generate Access Key';
             }
         }
 
