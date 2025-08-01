@@ -26,6 +26,12 @@ let keyDatabase = {
     keyUsageLimit: 50 // Each key can be used 50 times max
 };
 
+// Global settings
+let systemSettings = {
+    keyUpdateMode: false, // When true, users can't generate keys
+    lastSettingsUpdate: Date.now()
+};
+
 // Key generation configuration
 const KEY_CONFIG = {
     POOL_SIZE: 25, // Number of active keys at once
@@ -679,6 +685,13 @@ app.get('/validate-key', (req, res) => {
     res.setHeader('Content-Type', 'text/plain');
     res.setHeader('Access-Control-Allow-Origin', '*');
     
+    // Check if the system is in update mode
+    if (systemSettings.keyUpdateMode) {
+        console.log(`[KEY-VALIDATION] System in update mode - denying validation`);
+        return res.send('UPDATING');
+    }
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    
     // Check if key is provided
     if (!key) {
         console.log(`[KEY-VALIDATION] No key provided`);
@@ -773,6 +786,17 @@ app.get('/api/bot/keys', (req, res) => {
             success: false, 
             message: 'Unauthorized - Invalid bot token',
             error: 'AUTH_FAILED'
+        });
+    }
+    
+    // Check if key generation is disabled (updating mode)
+    if (systemSettings.keyUpdateMode) {
+        console.log(`[BOT-API] Key generation disabled - system in update mode`);
+        return res.status(503).json({
+            success: false,
+            message: 'Keys Off Updating',
+            error: 'KEYS_UPDATING',
+            details: 'Key generation is temporarily disabled while the system is being updated. Please try again later.'
         });
     }
     
@@ -886,14 +910,15 @@ app.get('/api/key-status', (req, res) => {
     const basicResponse = {
         success: true,
         system: {
-            status: 'OPERATIONAL',
+            status: systemSettings.keyUpdateMode ? 'UPDATING' : 'OPERATIONAL',
             activeKeys: stats.active.total,
             expiredKeys: stats.expired.total,
             totalGenerated: stats.system.totalGenerated,
             poolSize: KEY_CONFIG.POOL_SIZE,
             keyExpiry: `${KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000)} hours`,
             rotationInterval: `${KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000)} minutes`,
-            lastCleanup: new Date(stats.system.lastCleanup).toISOString()
+            lastCleanup: new Date(stats.system.lastCleanup).toISOString(),
+            keyUpdateMode: systemSettings.keyUpdateMode
         },
         usage: {
             averageUsage: stats.active.avgUsage,
@@ -939,6 +964,17 @@ app.get('/api/key-status', (req, res) => {
 app.post('/api/get-user-key', (req, res) => {
     try {
         console.log('🌐 Web user requesting key...');
+        
+        // Check if key generation is disabled (updating mode)
+        if (systemSettings.keyUpdateMode) {
+            console.log('⚠️ Key generation disabled - system in update mode');
+            return res.status(503).json({
+                success: false,
+                message: 'Keys Off Updating',
+                error: 'KEYS_UPDATING',
+                details: 'Key generation is temporarily disabled while the system is being updated. Please try again later.'
+            });
+        }
         
         // Ensure we have keys available
         performKeyRotation();
@@ -1016,6 +1052,59 @@ app.post('/api/get-user-key', (req, res) => {
             success: false,
             message: 'Internal server error while generating key',
             error: 'INTERNAL_ERROR'
+        });
+    }
+});
+
+// System Settings API endpoints
+app.get('/api/system/settings', requireAuth, (req, res) => {
+    try {
+        res.json({
+            success: true,
+            settings: systemSettings,
+            timestamp: Date.now()
+        });
+    } catch (error) {
+        console.error('❌ Error getting system settings:', error.message);
+        res.status(500).json({
+            success: false,
+            message: 'Failed to get system settings',
+            error: 'SETTINGS_ERROR'
+        });
+    }
+});
+
+app.post('/api/system/settings', requireAuth, (req, res) => {
+    try {
+        const { keyUpdateMode } = req.body;
+        
+        if (typeof keyUpdateMode === 'boolean') {
+            const oldMode = systemSettings.keyUpdateMode;
+            systemSettings.keyUpdateMode = keyUpdateMode;
+            systemSettings.lastSettingsUpdate = Date.now();
+            
+            console.log(`⚙️ Admin changed key update mode: ${oldMode} → ${keyUpdateMode}`);
+            console.log(`   📍 User IP: ${req.ip}`);
+            console.log(`   🕒 Timestamp: ${new Date().toISOString()}`);
+            
+            res.json({
+                success: true,
+                message: `Key generation ${keyUpdateMode ? 'disabled' : 'enabled'} successfully`,
+                settings: systemSettings
+            });
+        } else {
+            res.status(400).json({
+                success: false,
+                message: 'Invalid keyUpdateMode value. Must be boolean.',
+                error: 'INVALID_SETTING'
+            });
+        }
+    } catch (error) {
+        console.error('❌ Error updating system settings:', error.message);
+        res.status(500).json({
+            success: false,
+            message: 'Failed to update system settings',
+            error: 'SETTINGS_UPDATE_ERROR'
         });
     }
 });
