@@ -30,9 +30,14 @@
             </div>
             
             <div class="nav-section">
-                <h4>System Settings</h4>
-                <div class="settings-actions">
-                    <button class="btn btn-secondary" onclick="showSettings()">⚙️ Settings</button>
+                <h4>System Management</h4>
+                <div class="nav-menu">
+                    <button class="nav-btn" onclick="showSettings()">⚙️ System Settings</button>
+                    <button class="nav-btn" onclick="showKeyManagement()">🔑 Key Management</button>
+                    <button class="nav-btn" onclick="showUserManagement()">👥 User Management</button>
+                    <button class="nav-btn" onclick="showAnalytics()">📊 Analytics</button>
+                    <button class="nav-btn" onclick="showSecurity()">🔒 Security</button>
+                    <button class="nav-btn" onclick="showApiManagement()">🌐 API Management</button>
                 </div>
             </div>
         </div>
@@ -237,6 +242,402 @@
                             <button class="btn btn-danger" onclick="clearAllKeys()">💥 Clear All Keys</button>
                             <button class="btn btn-warning" onclick="resetSystem()">🔄 Reset System</button>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Key Management Panel -->
+    <div class="glass-panel hidden" id="keyManagementPanel">
+        <div class="panel-header">
+            <h2>🔑 Advanced Key Management</h2>
+            <div class="panel-actions">
+                <button class="btn btn-primary" onclick="generateBulkKeys()">➕ Bulk Generate</button>
+                <button class="btn btn-secondary" onclick="exportKeys()">📤 Export Keys</button>
+                <button class="btn btn-secondary" onclick="closeKeyManagement()">✕ Close</button>
+            </div>
+        </div>
+        
+        <div class="key-management-content">
+            <div class="key-search-bar">
+                <input type="text" id="keySearchInput" placeholder="Search keys by ID, tier, or usage..." oninput="filterKeys()">
+                <select id="tierFilter" onchange="filterKeys()">
+                    <option value="">All Tiers</option>
+                    <option value="STANDARD">Standard</option>
+                    <option value="PREMIUM">Premium</option>
+                    <option value="ELITE">Elite</option>
+                    <option value="ULTIMATE">Ultimate</option>
+                </select>
+                <select id="statusFilter" onchange="filterKeys()">
+                    <option value="">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="expired">Expired</option>
+                    <option value="overused">Overused</option>
+                </select>
+            </div>
+            
+            <div class="key-stats-overview">
+                <div class="stat-card">
+                    <div class="stat-value" id="totalActiveKeys">0</div>
+                    <div class="stat-label">Active Keys</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="totalExpiredKeys">0</div>
+                    <div class="stat-label">Expired Keys</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="avgKeyUsage">0%</div>
+                    <div class="stat-label">Avg Usage</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="keyGenerationRate">0/hr</div>
+                    <div class="stat-label">Generation Rate</div>
+                </div>
+            </div>
+            
+            <div class="key-actions-bar">
+                <button class="btn btn-sm btn-primary" onclick="selectAllKeys()">Select All</button>
+                <button class="btn btn-sm btn-secondary" onclick="deselectAllKeys()">Deselect All</button>
+                <button class="btn btn-sm btn-warning" onclick="extendSelectedKeys()">⏰ Extend Expiry</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteSelectedKeys()">🗑️ Delete Selected</button>
+            </div>
+            
+            <div class="key-list-container">
+                <div id="keyList" class="key-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Management Panel -->
+    <div class="glass-panel hidden" id="userManagementPanel">
+        <div class="panel-header">
+            <h2>👥 User & IP Management</h2>
+            <div class="panel-actions">
+                <button class="btn btn-primary" onclick="showIPWhitelist()">📝 IP Whitelist</button>
+                <button class="btn btn-danger" onclick="showIPBlacklist()">🚫 IP Blacklist</button>
+                <button class="btn btn-secondary" onclick="closeUserManagement()">✕ Close</button>
+            </div>
+        </div>
+        
+        <div class="user-management-content">
+            <div class="user-stats">
+                <div class="stat-grid">
+                    <div class="stat-item">
+                        <span class="stat-number" id="totalUsers">0</span>
+                        <span class="stat-text">Total Users</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number" id="activeUsersNow">0</span>
+                        <span class="stat-text">Online Now</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number" id="bannedUsers">0</span>
+                        <span class="stat-text">Banned IPs</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number" id="whitelistedUsers">0</span>
+                        <span class="stat-text">Whitelisted</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="user-controls">
+                <div class="input-group">
+                    <input type="text" id="ipAddressInput" placeholder="Enter IP address...">
+                    <button class="btn btn-primary" onclick="addToWhitelist()">Add to Whitelist</button>
+                    <button class="btn btn-danger" onclick="addToBlacklist()">Ban IP</button>
+                </div>
+            </div>
+            
+            <div class="user-activity-feed">
+                <h3>Recent Activity (Last 100 actions)</h3>
+                <div class="activity-controls">
+                    <select id="activityFilter">
+                        <option value="">All Activity</option>
+                        <option value="key_generation">Key Generation</option>
+                        <option value="key_validation">Key Validation</option>
+                        <option value="script_access">Script Access</option>
+                        <option value="failed_requests">Failed Requests</option>
+                    </select>
+                    <button class="btn btn-sm btn-secondary" onclick="clearActivityLog()">Clear Log</button>
+                </div>
+                <div id="userActivityList" class="activity-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Analytics Panel -->
+    <div class="glass-panel hidden" id="analyticsPanel">
+        <div class="panel-header">
+            <h2>📊 System Analytics</h2>
+            <div class="panel-actions">
+                <button class="btn btn-primary" onclick="refreshAnalytics()">🔄 Refresh</button>
+                <button class="btn btn-secondary" onclick="exportAnalytics()">📊 Export Data</button>
+                <button class="btn btn-secondary" onclick="closeAnalytics()">✕ Close</button>
+            </div>
+        </div>
+        
+        <div class="analytics-content">
+            <div class="analytics-overview">
+                <div class="metric-card">
+                    <div class="metric-header">
+                        <h4>🔑 Key Usage</h4>
+                        <span class="metric-period">Last 24h</span>
+                    </div>
+                    <div class="metric-value" id="keysUsed24h">0</div>
+                    <div class="metric-change positive" id="keyUsageChange">+0%</div>
+                </div>
+                
+                <div class="metric-card">
+                    <div class="metric-header">
+                        <h4>👥 Active Users</h4>
+                        <span class="metric-period">Peak today</span>
+                    </div>
+                    <div class="metric-value" id="peakUsers">0</div>
+                    <div class="metric-change positive" id="userGrowth">+0%</div>
+                </div>
+                
+                <div class="metric-card">
+                    <div class="metric-header">
+                        <h4>🌐 API Requests</h4>
+                        <span class="metric-period">Last hour</span>
+                    </div>
+                    <div class="metric-value" id="apiRequests1h">0</div>
+                    <div class="metric-change neutral" id="apiChange">0%</div>
+                </div>
+                
+                <div class="metric-card">
+                    <div class="metric-header">
+                        <h4>⚡ System Load</h4>
+                        <span class="metric-period">Current</span>
+                    </div>
+                    <div class="metric-value" id="systemLoad">0%</div>
+                    <div class="metric-change positive" id="loadStatus">Normal</div>
+                </div>
+            </div>
+            
+            <div class="charts-container">
+                <div class="chart-card">
+                    <h4>📈 Key Usage Trends</h4>
+                    <div id="keyUsageChart" class="chart-placeholder">
+                        <div class="chart-info">Key usage over the last 24 hours</div>
+                        <div class="chart-data" id="keyUsageData">Loading chart data...</div>
+                    </div>
+                </div>
+                
+                <div class="chart-card">
+                    <h4>🌍 Geographic Distribution</h4>
+                    <div id="userGeoChart" class="chart-placeholder">
+                        <div class="chart-info">User requests by country</div>
+                        <div class="chart-data" id="geoData">Loading geographic data...</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="analytics-details">
+                <div class="analytics-section">
+                    <h4>🏆 Top Key Tiers by Usage</h4>
+                    <div id="tierUsageStats" class="tier-stats"></div>
+                </div>
+                
+                <div class="analytics-section">
+                    <h4>📅 Daily Statistics</h4>
+                    <div id="dailyStats" class="daily-stats"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Security Panel -->
+    <div class="glass-panel hidden" id="securityPanel">
+        <div class="panel-header">
+            <h2>🔒 Security Center</h2>
+            <div class="panel-actions">
+                <button class="btn btn-warning" onclick="scanThreats()">🔍 Scan Threats</button>
+                <button class="btn btn-danger" onclick="enableLockdown()">🚨 Emergency Lockdown</button>
+                <button class="btn btn-secondary" onclick="closeSecurity()">✕ Close</button>
+            </div>
+        </div>
+        
+        <div class="security-content">
+            <div class="security-status">
+                <div class="status-indicator-large" id="securityStatus">
+                    <div class="status-icon">🛡️</div>
+                    <div class="status-text">System Secure</div>
+                    <div class="status-details">No threats detected</div>
+                </div>
+            </div>
+            
+            <div class="security-metrics">
+                <div class="security-card">
+                    <h4>🛡️ Failed Login Attempts</h4>
+                    <div class="security-value" id="failedLogins">0</div>
+                    <div class="security-timeframe">Last 24h</div>
+                    <div class="security-action">
+                        <button class="btn btn-sm btn-secondary" onclick="viewFailedLogins()">View Details</button>
+                    </div>
+                </div>
+                
+                <div class="security-card">
+                    <h4>🚫 Blocked Requests</h4>
+                    <div class="security-value" id="blockedRequests">0</div>
+                    <div class="security-timeframe">Last hour</div>
+                    <div class="security-action">
+                        <button class="btn btn-sm btn-secondary" onclick="viewBlockedRequests()">View Details</button>
+                    </div>
+                </div>
+                
+                <div class="security-card">
+                    <h4>⚠️ Suspicious Activity</h4>
+                    <div class="security-value" id="suspiciousActivity">0</div>
+                    <div class="security-timeframe">Active alerts</div>
+                    <div class="security-action">
+                        <button class="btn btn-sm btn-warning" onclick="investigateActivity()">Investigate</button>
+                    </div>
+                </div>
+                
+                <div class="security-card">
+                    <h4>🔐 Rate Limit Violations</h4>
+                    <div class="security-value" id="rateLimitViolations">0</div>
+                    <div class="security-timeframe">Last hour</div>
+                    <div class="security-action">
+                        <button class="btn btn-sm btn-secondary" onclick="viewRateLimits()">View Details</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="security-controls">
+                <h4>🔧 Security Settings</h4>
+                <div class="security-settings">
+                    <div class="setting-item">
+                        <label for="rateLimitToggle">Rate Limiting</label>
+                        <div class="toggle-switch">
+                            <input type="checkbox" id="rateLimitToggle" checked onchange="toggleRateLimit()">
+                            <label for="rateLimitToggle" class="toggle-label">
+                                <span class="toggle-inner"></span>
+                                <span class="toggle-switch-handle"></span>
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <div class="setting-item">
+                        <label for="geoBlockingToggle">Geographic Blocking</label>
+                        <div class="toggle-switch">
+                            <input type="checkbox" id="geoBlockingToggle" onchange="toggleGeoBlocking()">
+                            <label for="geoBlockingToggle" class="toggle-label">
+                                <span class="toggle-inner"></span>
+                                <span class="toggle-switch-handle"></span>
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <div class="setting-item">
+                        <label for="bruteForceProtection">Brute Force Protection</label>
+                        <div class="toggle-switch">
+                            <input type="checkbox" id="bruteForceProtection" checked onchange="toggleBruteForceProtection()">
+                            <label for="bruteForceProtection" class="toggle-label">
+                                <span class="toggle-inner"></span>
+                                <span class="toggle-switch-handle"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="security-logs">
+                <h4>🔍 Security Event Log</h4>
+                <div class="log-controls">
+                    <select id="securityLogFilter">
+                        <option value="">All Events</option>
+                        <option value="login_failure">Login Failures</option>
+                        <option value="rate_limit">Rate Limits</option>
+                        <option value="blocked_ip">Blocked IPs</option>
+                        <option value="suspicious">Suspicious Activity</option>
+                    </select>
+                    <button class="btn btn-sm btn-secondary" onclick="exportSecurityLog()">Export Log</button>
+                </div>
+                <div id="securityLogList" class="log-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- API Management Panel -->
+    <div class="glass-panel hidden" id="apiManagementPanel">
+        <div class="panel-header">
+            <h2>🌐 API Management</h2>
+            <div class="panel-actions">
+                <button class="btn btn-primary" onclick="generateApiKey()">🔑 New API Key</button>
+                <button class="btn btn-secondary" onclick="testApiEndpoints()">🧪 Test Endpoints</button>
+                <button class="btn btn-secondary" onclick="closeApiManagement()">✕ Close</button>
+            </div>
+        </div>
+        
+        <div class="api-management-content">
+            <div class="api-overview">
+                <div class="api-stat">
+                    <span class="api-number" id="totalApiKeys">0</span>
+                    <span class="api-label">Active API Keys</span>
+                </div>
+                <div class="api-stat">
+                    <span class="api-number" id="apiRequestsToday">0</span>
+                    <span class="api-label">Requests Today</span>
+                </div>
+                <div class="api-stat">
+                    <span class="api-number" id="apiRateLimit">1000</span>
+                    <span class="api-label">Rate Limit/hr</span>
+                </div>
+                <div class="api-stat">
+                    <span class="api-number" id="apiUptime">99.9%</span>
+                    <span class="api-label">Uptime</span>
+                </div>
+            </div>
+            
+            <div class="api-keys-section">
+                <h4>🔑 API Keys</h4>
+                <div id="apiKeysList" class="api-keys-list"></div>
+            </div>
+            
+            <div class="api-endpoints">
+                <h4>📡 Available Endpoints</h4>
+                <div class="endpoint-list">
+                    <div class="endpoint-item">
+                        <span class="endpoint-method GET">GET</span>
+                        <span class="endpoint-path">/api/bot/keys</span>
+                        <span class="endpoint-desc">Get keys for bots</span>
+                        <span class="endpoint-rate">1000/hr</span>
+                        <button class="btn btn-sm btn-secondary" onclick="testEndpoint('/api/bot/keys')">Test</button>
+                    </div>
+                    <div class="endpoint-item">
+                        <span class="endpoint-method POST">POST</span>
+                        <span class="endpoint-path">/api/get-user-key</span>
+                        <span class="endpoint-desc">Generate user key</span>
+                        <span class="endpoint-rate">100/hr</span>
+                        <button class="btn btn-sm btn-secondary" onclick="testEndpoint('/api/get-user-key')">Test</button>
+                    </div>
+                    <div class="endpoint-item">
+                        <span class="endpoint-method GET">GET</span>
+                        <span class="endpoint-path">/validate-key</span>
+                        <span class="endpoint-desc">Validate key</span>
+                        <span class="endpoint-rate">5000/hr</span>
+                        <button class="btn btn-sm btn-secondary" onclick="testEndpoint('/validate-key')">Test</button>
+                    </div>
+                    <div class="endpoint-item">
+                        <span class="endpoint-method GET">GET</span>
+                        <span class="endpoint-path">/api/key-status</span>
+                        <span class="endpoint-desc">System status</span>
+                        <span class="endpoint-rate">Unlimited</span>
+                        <button class="btn btn-sm btn-secondary" onclick="testEndpoint('/api/key-status')">Test</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="api-analytics">
+                <h4>📊 API Usage Analytics</h4>
+                <div class="api-chart-container">
+                    <div id="apiUsageChart" class="chart-placeholder">
+                        <div class="chart-info">API requests over time</div>
+                        <div class="chart-data" id="apiUsageData">Loading API usage data...</div>
                     </div>
                 </div>
             </div>
