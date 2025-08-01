@@ -20,11 +20,21 @@
 
     <div class="dashboard-container">
         <div class="sidebar glass-panel">
-            <h3>Repositories</h3>
-            <div class="repo-actions">
-                <button class="btn btn-primary" onclick="showCreateRepo()">+ New Repository</button>
+            <h3>Navigation</h3>
+            <div class="nav-section">
+                <h4>Repositories</h4>
+                <div class="repo-actions">
+                    <button class="btn btn-primary" onclick="showCreateRepo()">+ New Repository</button>
+                </div>
+                <div id="repoList" class="repo-list"></div>
             </div>
-            <div id="repoList" class="repo-list"></div>
+            
+            <div class="nav-section">
+                <h4>System Settings</h4>
+                <div class="settings-actions">
+                    <button class="btn btn-secondary" onclick="showSettings()">⚙️ Settings</button>
+                </div>
+            </div>
         </div>
 
         <div class="main-content">
@@ -75,6 +85,38 @@
                 </div>
                 
                 <textarea id="codeEditor" placeholder="-- Your Lua script goes here..."></textarea>
+            </div>
+
+            <div class="glass-panel hidden" id="settingsPanel">
+                <div class="panel-header">
+                    <h2>System Settings</h2>
+                    <div class="panel-actions">
+                        <button class="btn btn-secondary" onclick="closeSettings()">✕ Close</button>
+                    </div>
+                </div>
+                
+                <div class="settings-content">
+                    <div class="setting-group">
+                        <h3>🔑 Key Management</h3>
+                        <div class="setting-item">
+                            <div class="setting-info">
+                                <label for="keyUpdateToggle">Key Update Mode</label>
+                                <p class="setting-description">When enabled, users cannot generate new keys and will see "Keys Off Updating" message</p>
+                            </div>
+                            <div class="toggle-switch">
+                                <input type="checkbox" id="keyUpdateToggle" onchange="toggleKeyUpdate()">
+                                <label for="keyUpdateToggle" class="toggle-label">
+                                    <span class="toggle-inner"></span>
+                                    <span class="toggle-switch-handle"></span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="setting-status" id="keyUpdateStatus">
+                            <span class="status-indicator"></span>
+                            <span class="status-text">Key generation is currently enabled</span>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
