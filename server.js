@@ -44,20 +44,20 @@ function generateAdvancedKey() {
     const formats = [
         () => {
             const hex = crypto.randomBytes(16).toString('hex').toUpperCase();
-            return `ARC_${hex.substring(0, 8)}_${hex.substring(8, 16)}_PREMIUM`;
+            return `DUNE_${hex.substring(0, 8)}_${hex.substring(8, 16)}`;
         },
         () => {
             const base64 = crypto.randomBytes(12).toString('base64').replace(/[+/=]/g, '').toUpperCase();
-            return `ARCGG_${base64}_ELITE_2025`;
+            return `HUB_${base64}_2025`;
         },
         () => {
             const hash = crypto.createHash('sha256').update(Date.now() + Math.random().toString()).digest('hex').substring(0, 16).toUpperCase();
-            return `AG_MASTER_${hash}_VIP`;
+            return `MULTI_${hash}`;
         },
         () => {
             const timestamp = Date.now().toString(36).toUpperCase();
             const random = crypto.randomBytes(8).toString('hex').toUpperCase();
-            return `OMEGA_${timestamp}_${random}_ACCESS`;
+            return `KEY_${timestamp}_${random}`;
         },
         () => {
             const parts = [
@@ -65,7 +65,7 @@ function generateAdvancedKey() {
                 crypto.randomBytes(4).toString('hex').toUpperCase(),
                 crypto.randomBytes(4).toString('hex').toUpperCase()
             ];
-            return `ALPHA_${parts.join('_')}_ULTIMATE`;
+            return `AUTH_${parts.join('_')}`;
         }
     ];
     
