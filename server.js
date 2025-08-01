@@ -29,8 +29,17 @@ let keyDatabase = {
 // Global settings
 let systemSettings = {
     keyUpdateMode: false, // When true, users can't generate keys
+    maintenanceMode: false, // When true, all script access is blocked
+    logRequests: false, // When true, log all requests
+    poolSize: 25, // Number of keys to maintain
+    keyExpiry: 8 * 60 * 60 * 1000, // Key expiry time in milliseconds
     lastSettingsUpdate: Date.now()
 };
+
+// Enhanced logging system
+let accessLogs = [];
+let activeUsers = new Map(); // IP -> user data
+const MAX_LOGS = 1000; // Keep last 1000 log entries
 
 // Key generation configuration
 const KEY_CONFIG = {
@@ -82,7 +91,7 @@ function generateAdvancedKey() {
         id: keyId,
         value: keyValue,
         createdAt: Date.now(),
-        expiresAt: Date.now() + KEY_CONFIG.EXPIRY_TIME,
+        expiresAt: Date.now() + (systemSettings.keyExpiry || KEY_CONFIG.EXPIRY_TIME),
         usageCount: 0,
         maxUses: KEY_CONFIG.MAX_USES_PER_KEY,
         ipUsage: new Map(), // Track IPs that used this key
@@ -121,7 +130,8 @@ function initializeKeyPool() {
     console.log(`🚀 Initializing Advanced Key Management System...`);
     
     // Generate initial key pool
-    for (let i = 0; i < KEY_CONFIG.POOL_SIZE; i++) {
+    const poolSize = systemSettings.poolSize || KEY_CONFIG.POOL_SIZE;
+    for (let i = 0; i < poolSize; i++) {
         const keyData = generateAdvancedKey();
         keyData.maxUses = keyData.tier.maxUses; // Apply tier-based max uses
         keyDatabase.activeKeys.set(keyData.value, keyData);
@@ -130,7 +140,7 @@ function initializeKeyPool() {
     
     console.log(`✅ Key pool initialized: ${keyDatabase.activeKeys.size} keys generated`);
     console.log(`🎯 Key tiers: STANDARD(60%), PREMIUM(25%), ELITE(10%), ULTIMATE(5%)`);
-    console.log(`⏱️  Key expiry: ${KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000)} hours`);
+    console.log(`⏱️  Key expiry: ${(systemSettings.keyExpiry || KEY_CONFIG.EXPIRY_TIME) / (60 * 60 * 1000)} hours`);
     console.log(`🔄 Rotation interval: ${KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000)} minutes`);
 }
 
@@ -153,7 +163,8 @@ function performKeyRotation() {
     }
     
     // Generate new keys to maintain pool size
-    const keysNeeded = KEY_CONFIG.POOL_SIZE - keyDatabase.activeKeys.size;
+    const targetPoolSize = systemSettings.poolSize || KEY_CONFIG.POOL_SIZE;
+    const keysNeeded = targetPoolSize - keyDatabase.activeKeys.size;
     for (let i = 0; i < keysNeeded; i++) {
         const keyData = generateAdvancedKey();
         keyData.maxUses = keyData.tier.maxUses;
@@ -251,10 +262,49 @@ setInterval(() => {
 
 
 
+// Enhanced logging middleware
+function logRequest(req, res, next) {
+    if (systemSettings.logRequests || req.path.includes('/api/')) {
+        const logEntry = {
+            timestamp: Date.now(),
+            ip: req.ip || req.connection.remoteAddress,
+            method: req.method,
+            endpoint: req.path,
+            userAgent: req.get('User-Agent') || 'Unknown',
+            status: 0 // Will be updated after response
+        };
+        
+        // Track active users
+        const userIP = logEntry.ip;
+        activeUsers.set(userIP, {
+            ip: userIP,
+            lastActivity: Date.now(),
+            requestCount: (activeUsers.get(userIP)?.requestCount || 0) + 1,
+            userAgent: logEntry.userAgent
+        });
+        
+        // Override res.end to capture status code
+        const originalEnd = res.end;
+        res.end = function(chunk, encoding) {
+            logEntry.status = res.statusCode;
+            
+            // Add to logs
+            accessLogs.push(logEntry);
+            if (accessLogs.length > MAX_LOGS) {
+                accessLogs = accessLogs.slice(-MAX_LOGS);
+            }
+            
+            originalEnd.call(this, chunk, encoding);
+        };
+    }
+    next();
+}
+
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static('public'));
+app.use(logRequest); // Add logging middleware
 app.use(session({
     secret: 'coldbind-script-host-secret-2024',
     resave: false,
@@ -473,6 +523,14 @@ app.get('/raw/:repo/:filename', (req, res) => {
     console.log(`[RAW] User-Agent: ${userAgent}`);
     console.log(`[RAW] Key provided: ${key ? 'Yes' : 'No'}`);
     
+    // Check for maintenance mode
+    if (systemSettings.maintenanceMode) {
+        console.log(`[RAW] Access blocked - system in maintenance mode`);
+        res.setHeader('Content-Type', 'text/plain');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        return res.status(503).send('-- System under maintenance\n-- Please try again later');
+    }
+    
     // Always show access denied to browsers/humans for security
     // But allow Roblox/script execution to work normally (including mobile executors)
     const userAgentLower = userAgent.toLowerCase();
@@ -685,12 +743,17 @@ app.get('/validate-key', (req, res) => {
     res.setHeader('Content-Type', 'text/plain');
     res.setHeader('Access-Control-Allow-Origin', '*');
     
+    // Check for maintenance mode
+    if (systemSettings.maintenanceMode) {
+        console.log(`[KEY-VALIDATION] Access blocked - system in maintenance mode`);
+        return res.send('MAINTENANCE');
+    }
+    
     // Check if the system is in update mode
     if (systemSettings.keyUpdateMode) {
         console.log(`[KEY-VALIDATION] System in update mode - denying validation`);
         return res.send('UPDATING');
     }
-    res.setHeader('Access-Control-Allow-Origin', '*');
     
     // Check if key is provided
     if (!key) {
@@ -1076,27 +1139,69 @@ app.get('/api/system/settings', requireAuth, (req, res) => {
 
 app.post('/api/system/settings', requireAuth, (req, res) => {
     try {
-        const { keyUpdateMode } = req.body;
+        const { keyUpdateMode, maintenanceMode, logRequests, poolSize, keyExpiry } = req.body;
         
-        if (typeof keyUpdateMode === 'boolean') {
+        let updated = false;
+        let changes = [];
+        
+        if (typeof keyUpdateMode === 'boolean' && keyUpdateMode !== systemSettings.keyUpdateMode) {
             const oldMode = systemSettings.keyUpdateMode;
             systemSettings.keyUpdateMode = keyUpdateMode;
+            changes.push(`Key update mode: ${oldMode} → ${keyUpdateMode}`);
+            updated = true;
+        }
+        
+        if (typeof maintenanceMode === 'boolean' && maintenanceMode !== systemSettings.maintenanceMode) {
+            const oldMode = systemSettings.maintenanceMode;
+            systemSettings.maintenanceMode = maintenanceMode;
+            changes.push(`Maintenance mode: ${oldMode} → ${maintenanceMode}`);
+            updated = true;
+        }
+        
+        if (typeof logRequests === 'boolean' && logRequests !== systemSettings.logRequests) {
+            const oldMode = systemSettings.logRequests;
+            systemSettings.logRequests = logRequests;
+            changes.push(`Request logging: ${oldMode} → ${logRequests}`);
+            updated = true;
+        }
+        
+        if (typeof poolSize === 'number' && poolSize >= 1 && poolSize <= 100 && poolSize !== systemSettings.poolSize) {
+            const oldSize = systemSettings.poolSize;
+            systemSettings.poolSize = poolSize;
+            changes.push(`Pool size: ${oldSize} → ${poolSize}`);
+            updated = true;
+            
+            // Adjust key pool size
+            adjustKeyPool(poolSize);
+        }
+        
+        if (typeof keyExpiry === 'number' && keyExpiry >= 60000 && keyExpiry <= 24 * 60 * 60 * 1000 && keyExpiry !== systemSettings.keyExpiry) {
+            const oldExpiry = systemSettings.keyExpiry / (60 * 60 * 1000);
+            const newExpiry = keyExpiry / (60 * 60 * 1000);
+            systemSettings.keyExpiry = keyExpiry;
+            changes.push(`Key expiry: ${oldExpiry}h → ${newExpiry}h`);
+            updated = true;
+        }
+        
+        if (updated) {
             systemSettings.lastSettingsUpdate = Date.now();
             
-            console.log(`⚙️ Admin changed key update mode: ${oldMode} → ${keyUpdateMode}`);
+            console.log(`⚙️ Admin updated system settings:`);
             console.log(`   📍 User IP: ${req.ip}`);
             console.log(`   🕒 Timestamp: ${new Date().toISOString()}`);
+            console.log(`   📋 Changes: ${changes.join(', ')}`);
             
             res.json({
                 success: true,
-                message: `Key generation ${keyUpdateMode ? 'disabled' : 'enabled'} successfully`,
-                settings: systemSettings
+                message: `Settings updated successfully: ${changes.join(', ')}`,
+                settings: systemSettings,
+                changes: changes
             });
         } else {
-            res.status(400).json({
-                success: false,
-                message: 'Invalid keyUpdateMode value. Must be boolean.',
-                error: 'INVALID_SETTING'
+            res.json({
+                success: true,
+                message: 'No changes detected',
+                settings: systemSettings
             });
         }
     } catch (error) {
@@ -1105,6 +1210,202 @@ app.post('/api/system/settings', requireAuth, (req, res) => {
             success: false,
             message: 'Failed to update system settings',
             error: 'SETTINGS_UPDATE_ERROR'
+        });
+    }
+});
+
+// Helper function to adjust key pool size
+function adjustKeyPool(newSize) {
+    const currentSize = keyDatabase.activeKeys.size;
+    
+    if (newSize > currentSize) {
+        // Generate more keys
+        const keysToAdd = newSize - currentSize;
+        for (let i = 0; i < keysToAdd; i++) {
+            const keyData = generateAdvancedKey();
+            keyData.maxUses = keyData.tier.maxUses;
+            keyData.expiresAt = Date.now() + systemSettings.keyExpiry;
+            keyDatabase.activeKeys.set(keyData.value, keyData);
+            keyDatabase.totalKeysGenerated++;
+        }
+        console.log(`📈 Pool expanded: Added ${keysToAdd} keys (${currentSize} → ${newSize})`);
+    } else if (newSize < currentSize) {
+        // Remove excess keys (keep the newest ones)
+        const keysToRemove = currentSize - newSize;
+        const activeKeysArray = Array.from(keyDatabase.activeKeys.entries())
+            .sort((a, b) => a[1].createdAt - b[1].createdAt); // Sort by creation time (oldest first)
+        
+        for (let i = 0; i < keysToRemove; i++) {
+            const [keyValue, keyData] = activeKeysArray[i];
+            keyDatabase.activeKeys.delete(keyValue);
+            keyDatabase.expiredKeys.set(keyValue, keyData);
+        }
+        console.log(`📉 Pool reduced: Removed ${keysToRemove} keys (${currentSize} → ${newSize})`);
+    }
+}
+
+// Enhanced admin endpoints
+app.post('/api/admin/cleanup-keys', requireAuth, (req, res) => {
+    try {
+        performKeyCleanup();
+        const cleanedCount = req.body.force ? keyDatabase.expiredKeys.size : 0;
+        
+        if (req.body.force) {
+            keyDatabase.expiredKeys.clear();
+            console.log(`🧹 Force cleanup: All expired keys cleared`);
+        }
+        
+        res.json({
+            success: true,
+            message: 'Cleanup completed',
+            cleanedCount: cleanedCount
+        });
+    } catch (error) {
+        console.error('❌ Error during cleanup:', error.message);
+        res.status(500).json({
+            success: false,
+            message: 'Cleanup failed'
+        });
+    }
+});
+
+app.get('/api/admin/access-logs', requireAuth, (req, res) => {
+    try {
+        const limit = parseInt(req.query.limit) || 100;
+        const logs = accessLogs.slice(-limit).reverse(); // Get last N logs, newest first
+        
+        res.json({
+            success: true,
+            logs: logs,
+            totalLogs: accessLogs.length
+        });
+    } catch (error) {
+        console.error('❌ Error fetching access logs:', error.message);
+        res.status(500).json({
+            success: false,
+            message: 'Failed to fetch access logs'
+        });
+    }
+});
+
+app.get('/api/admin/active-users', requireAuth, (req, res) => {
+    try {
+        const now = Date.now();
+        const activeThreshold = 10 * 60 * 1000; // 10 minutes
+        
+        // Filter active users (active within last 10 minutes)
+        const activeUsersArray = Array.from(activeUsers.values())
+            .filter(user => (now - user.lastActivity) < activeThreshold)
+            .sort((a, b) => b.lastActivity - a.lastActivity);
+        
+        res.json({
+            success: true,
+            users: activeUsersArray,
+            totalActive: activeUsersArray.length
+        });
+    } catch (error) {
+        console.error('❌ Error fetching active users:', error.message);
+        res.status(500).json({
+            success: false,
+            message: 'Failed to fetch active users'
+        });
+    }
+});
+
+app.post('/api/admin/emergency-shutdown', requireAuth, (req, res) => {
+    try {
+        // Activate emergency mode
+        systemSettings.keyUpdateMode = true;
+        systemSettings.maintenanceMode = true;
+        systemSettings.emergencyMode = true;
+        
+        console.log(`🚨 EMERGENCY SHUTDOWN ACTIVATED by admin from ${req.ip}`);
+        console.log(`🚨 All services disabled until manual restart`);
+        
+        res.json({
+            success: true,
+            message: 'Emergency shutdown activated'
+        });
+    } catch (error) {
+        console.error('❌ Error during emergency shutdown:', error.message);
+        res.status(500).json({
+            success: false,
+            message: 'Emergency shutdown failed'
+        });
+    }
+});
+
+app.post('/api/admin/clear-all-keys', requireAuth, (req, res) => {
+    try {
+        const activeCount = keyDatabase.activeKeys.size;
+        const expiredCount = keyDatabase.expiredKeys.size;
+        const totalDeleted = activeCount + expiredCount;
+        
+        // Clear all keys
+        keyDatabase.activeKeys.clear();
+        keyDatabase.expiredKeys.clear();
+        keyDatabase.keyStats.clear();
+        
+        console.log(`💥 ALL KEYS CLEARED by admin from ${req.ip}`);
+        console.log(`💥 Deleted: ${activeCount} active + ${expiredCount} expired = ${totalDeleted} total`);
+        
+        res.json({
+            success: true,
+            message: 'All keys cleared successfully',
+            deletedCount: totalDeleted,
+            breakdown: {
+                active: activeCount,
+                expired: expiredCount
+            }
+        });
+    } catch (error) {
+        console.error('❌ Error clearing all keys:', error.message);
+        res.status(500).json({
+            success: false,
+            message: 'Failed to clear all keys'
+        });
+    }
+});
+
+app.post('/api/admin/reset-system', requireAuth, (req, res) => {
+    try {
+        // Reset settings to defaults
+        systemSettings = {
+            keyUpdateMode: false,
+            maintenanceMode: false,
+            logRequests: false,
+            poolSize: 25,
+            keyExpiry: 8 * 60 * 60 * 1000,
+            lastSettingsUpdate: Date.now()
+        };
+        
+        // Clear and regenerate key pool
+        keyDatabase.activeKeys.clear();
+        keyDatabase.expiredKeys.clear();
+        keyDatabase.keyStats.clear();
+        keyDatabase.totalKeysGenerated = 0;
+        
+        // Initialize fresh key pool
+        initializeKeyPool();
+        
+        // Clear logs and active users
+        accessLogs.length = 0;
+        activeUsers.clear();
+        
+        console.log(`🔄 SYSTEM RESET by admin from ${req.ip}`);
+        console.log(`🔄 All settings restored to defaults, fresh key pool generated`);
+        
+        res.json({
+            success: true,
+            message: 'System reset completed successfully',
+            newSettings: systemSettings,
+            newKeyCount: keyDatabase.activeKeys.size
+        });
+    } catch (error) {
+        console.error('❌ Error during system reset:', error.message);
+        res.status(500).json({
+            success: false,
+            message: 'System reset failed'
         });
     }
 });
