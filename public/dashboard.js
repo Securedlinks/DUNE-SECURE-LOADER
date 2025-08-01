@@ -388,6 +388,7 @@ function hideAllPanels() {
     document.getElementById('welcomePanel').classList.add('hidden');
     document.getElementById('repoPanel').classList.add('hidden');
     document.getElementById('editorPanel').classList.add('hidden');
+    document.getElementById('settingsPanel').classList.add('hidden');
 }
 
 function formatFileSize(bytes) {
@@ -489,3 +490,87 @@ style.textContent = `
     }
 `;
 document.head.appendChild(style);
+
+// Settings Management
+let currentSettings = null;
+
+async function showSettings() {
+    try {
+        hideAllPanels();
+        
+        // Load current settings
+        const response = await fetch('/api/system/settings');
+        if (response.ok) {
+            const data = await response.json();
+            currentSettings = data.settings;
+            updateSettingsUI();
+        } else {
+            throw new Error('Failed to load settings');
+        }
+        
+        document.getElementById('settingsPanel').classList.remove('hidden');
+    } catch (error) {
+        console.error('Error loading settings:', error);
+        showError('Failed to load system settings');
+    }
+}
+
+function closeSettings() {
+    hideAllPanels();
+    document.getElementById('welcomePanel').classList.remove('hidden');
+}
+
+function updateSettingsUI() {
+    if (!currentSettings) return;
+    
+    const keyUpdateToggle = document.getElementById('keyUpdateToggle');
+    const statusIndicator = document.querySelector('.status-indicator');
+    const statusText = document.querySelector('.status-text');
+    
+    keyUpdateToggle.checked = currentSettings.keyUpdateMode;
+    
+    if (currentSettings.keyUpdateMode) {
+        statusIndicator.classList.add('disabled');
+        statusText.textContent = 'Key generation is currently DISABLED (Keys Off Updating)';
+    } else {
+        statusIndicator.classList.remove('disabled');
+        statusText.textContent = 'Key generation is currently enabled';
+    }
+}
+
+async function toggleKeyUpdate() {
+    try {
+        const keyUpdateToggle = document.getElementById('keyUpdateToggle');
+        const newMode = keyUpdateToggle.checked;
+        
+        const response = await fetch('/api/system/settings', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                keyUpdateMode: newMode
+            })
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            currentSettings = data.settings;
+            updateSettingsUI();
+            showSuccess(data.message);
+            
+            console.log(`Settings updated: Key update mode = ${newMode}`);
+        } else {
+            const errorData = await response.json();
+            throw new Error(errorData.message || 'Failed to update settings');
+        }
+    } catch (error) {
+        console.error('Error updating settings:', error);
+        showError('Failed to update key setting: ' + error.message);
+        
+        // Revert toggle state on error
+        if (currentSettings) {
+            document.getElementById('keyUpdateToggle').checked = currentSettings.keyUpdateMode;
+        }
+    }
+}
