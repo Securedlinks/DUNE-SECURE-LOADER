@@ -157,6 +157,9 @@ local TeleportTab = Window:InitTab('Teleport')
 -- Create the SUB tab
 local SUBTab = Window:InitTab('SUB')
 
+-- Create the MISC tab
+local MISCTab = Window:InitTab('MISC')
+
 -- Auto Equip Pan System
 local autoEquipPanRunning = false
 local autoEquipPanConnection = nil
@@ -168,6 +171,51 @@ local autoShakeConnection = nil
 -- Auto Fill Pan System
 local autoFillPanRunning = false
 local autoFillPanConnection = nil
+
+-- Inventory Value System
+local inventoryValueRunning = false
+local inventoryValueConnection = nil
+local inventoryValueGui = nil
+local totalInventoryValue = 0
+
+-- AutoFarm System Variables
+local autoFarmMode = "Tween" -- Default mode
+local autoFarmOriginalWalkSpeed = nil -- For restoring walkspeed after Walk mode
+local autoFarmRunning = false
+local autoFarmConnection = nil
+local sandPosition = nil
+local waterPosition = nil
+local sellAfterShaking = false
+
+-- Helper function to check if player is at the correct position for the action
+local function isAtCorrectPosition(actionType)
+	if not sandPosition or not waterPosition then
+		return true -- Allow if positions not set
+	end
+	
+	local player = game.Players.LocalPlayer
+	local character = player.Character
+	
+	if not character or not character:FindFirstChild("HumanoidRootPart") then
+		return false
+	end
+	
+	local humanoidRootPart = character.HumanoidRootPart
+	local currentPosition = humanoidRootPart.Position
+	local targetPosition = nil
+	local maxDistance = 15 -- Allow some tolerance for position checking
+	
+	if actionType == "dig" then
+		targetPosition = sandPosition
+	elseif actionType == "shake" then
+		targetPosition = waterPosition
+	else
+		return true -- Unknown action type, allow it
+	end
+	
+	local distance = (currentPosition - targetPosition).Magnitude
+	return distance <= maxDistance
+end
 
 
 
@@ -1094,15 +1142,6 @@ GeneralTab:Button({
 	end
 })
 
--- AutoFarm System Variables
-local autoFarmMode = "Tween" -- Default mode
-local autoFarmOriginalWalkSpeed = nil -- For restoring walkspeed after Walk mode
-local autoFarmRunning = false
-local autoFarmConnection = nil
-local sandPosition = nil
-local waterPosition = nil
-local sellAfterShaking = false
-
 -- Helper function to detect if player is in water
 local function isPlayerInWater()
 	local player = game.Players.LocalPlayer
@@ -1152,36 +1191,6 @@ local function getPanFillStatus()
 	local capacity = player.Stats:GetAttribute("Capacity") or 100
 	
 	return currentFill, capacity, true
-end
-
--- Helper function to check if player is at the correct position for the action
-local function isAtCorrectPosition(actionType)
-	if not sandPosition or not waterPosition then
-		return true -- Allow if positions not set
-	end
-	
-	local player = game.Players.LocalPlayer
-	local character = player.Character
-	
-	if not character or not character:FindFirstChild("HumanoidRootPart") then
-		return false
-	end
-	
-	local humanoidRootPart = character.HumanoidRootPart
-	local currentPosition = humanoidRootPart.Position
-	local targetPosition = nil
-	local maxDistance = 15 -- Allow some tolerance for position checking
-	
-	if actionType == "dig" then
-		targetPosition = sandPosition
-	elseif actionType == "shake" then
-		targetPosition = waterPosition
-	else
-		return true -- Unknown action type, allow it
-	end
-	
-	local distance = (currentPosition - targetPosition).Magnitude
-	return distance <= maxDistance
 end
 
 -- Function to go to nearest merchant and sell items (for AutoFarm)
@@ -2182,6 +2191,323 @@ GeneralTab:Toggle({
 			syde:Notify({
 				Title = 'DUNE HUB',
 				Content = 'AutoFarm deactivated. Auto-disabled helper features.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+-- MISC Tab - Inventory Value System
+MISCTab:Section('Inventory Tools')
+
+-- Function to calculate item value based on actual game calculation system
+local function calculateItemValue(item)
+	local itemValue = 0
+	
+	-- The game calculates item value as: BasePrice * Weight
+	-- BasePrice is stored in item.Stats:GetAttribute("BasePrice")
+	-- Weight is stored in item.ItemData:GetAttribute("Weight")
+	
+	local weight = 0
+	local basePrice = 0
+	
+	-- Get weight from ItemData
+	if item:FindFirstChild("ItemData") then
+		weight = item.ItemData:GetAttribute("Weight") or 0
+	end
+	
+	-- Get base price per kg from Stats
+	if item:FindFirstChild("Stats") then
+		basePrice = item.Stats:GetAttribute("BasePrice") or 0
+	end
+	
+	-- Calculate actual value using game's formula: BasePrice * Weight
+	itemValue = basePrice * weight
+	
+	-- If no Stats found, try fallback calculation for backwards compatibility
+	if itemValue == 0 and weight > 0 then
+		-- Fallback calculation based on item type and rarity
+		local rarity = 1
+		if item:FindFirstChild("ItemData") then
+			rarity = item.ItemData:GetAttribute("Rarity") or 1
+		end
+		
+		-- Estimate base prices based on material type
+		if item.Name:lower():find("gold") then
+			basePrice = 100 * rarity
+		elseif item.Name:lower():find("silver") then
+			basePrice = 70 * rarity
+		elseif item.Name:lower():find("diamond") then
+			basePrice = 250 * rarity
+		elseif item.Name:lower():find("emerald") then
+			basePrice = 200 * rarity
+		elseif item.Name:lower():find("ruby") then
+			basePrice = 180 * rarity
+		elseif item.Name:lower():find("sapphire") then
+			basePrice = 160 * rarity
+		elseif item.Name:lower():find("copper") then
+			basePrice = 30 * rarity
+		elseif item.Name:lower():find("iron") then
+			basePrice = 50 * rarity
+		else
+			basePrice = 20 * rarity -- Generic materials
+		end
+		
+		itemValue = basePrice * weight
+	end
+	
+	return math.floor(itemValue)
+end
+
+-- Function to get all inventory items and calculate total value
+local function calculateTotalInventoryValue()
+	local totalValue = 0
+	local itemCount = 0
+	local player = game.Players.LocalPlayer
+	
+	if not player or not player.Character then
+		return 0, 0
+	end
+	
+	-- Get items from backpack
+	if player.Backpack then
+		for _, item in pairs(player.Backpack:GetChildren()) do
+			if item:IsA("Tool") and not item.Name:find("Pan") then -- Exclude pans from value calculation
+				local itemValue = calculateItemValue(item)
+				totalValue = totalValue + itemValue
+				itemCount = itemCount + 1
+			end
+		end
+	end
+	
+	-- Get equipped item (exclude pan)
+	local equippedTool = player.Character:FindFirstChildOfClass("Tool")
+	if equippedTool and not equippedTool.Name:find("Pan") then
+		local itemValue = calculateItemValue(equippedTool)
+		totalValue = totalValue + itemValue
+		itemCount = itemCount + 1
+	end
+	
+	return totalValue, itemCount
+end
+
+-- Function to create inventory value GUI
+local function createInventoryValueGui()
+	if inventoryValueGui then
+		inventoryValueGui:Destroy()
+	end
+	
+	local player = game.Players.LocalPlayer
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "DuneHubInventoryValue"
+	screenGui.ResetOnSpawn = false
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	
+	-- Try to parent to PlayerGui first, then CoreGui as fallback
+	pcall(function()
+		screenGui.Parent = player:WaitForChild("PlayerGui")
+	end)
+	
+	if not screenGui.Parent then
+		pcall(function()
+			screenGui.Parent = game:GetService("CoreGui")
+		end)
+	end
+	
+	-- Create main frame
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Name = "InventoryValueFrame"
+	mainFrame.Size = UDim2.new(0, 320, 0, 140)
+	mainFrame.Position = UDim2.new(1, -340, 0, 200) -- Top-right corner
+	mainFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+	mainFrame.BackgroundTransparency = 0.1
+	mainFrame.BorderSizePixel = 0
+	mainFrame.Parent = screenGui
+	
+	-- Add corner rounding
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 12)
+	corner.Parent = mainFrame
+	
+	-- Add border/glow effect
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(251, 144, 255)
+	stroke.Thickness = 2
+	stroke.Transparency = 0.3
+	stroke.Parent = mainFrame
+	
+	-- Title label
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Name = "TitleLabel"
+	titleLabel.Size = UDim2.new(1, 0, 0, 30)
+	titleLabel.Position = UDim2.new(0, 0, 0, 0)
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.Text = "💰 INVENTORY VALUE"
+	titleLabel.TextColor3 = Color3.fromRGB(251, 144, 255)
+	titleLabel.TextScaled = true
+	titleLabel.Font = Enum.Font.GothamBold
+	titleLabel.Parent = mainFrame
+	
+	-- Value label
+	local valueLabel = Instance.new("TextLabel")
+	valueLabel.Name = "ValueLabel"
+	valueLabel.Size = UDim2.new(1, -20, 0, 25)
+	valueLabel.Position = UDim2.new(0, 10, 0, 35)
+	valueLabel.BackgroundTransparency = 1
+	valueLabel.Text = "Total: $0"
+	valueLabel.TextColor3 = Color3.fromRGB(255, 255, 100)
+	valueLabel.TextScaled = true
+	valueLabel.Font = Enum.Font.Gotham
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Left
+	valueLabel.Parent = mainFrame
+	
+	-- Items count label
+	local itemsLabel = Instance.new("TextLabel")
+	itemsLabel.Name = "ItemsLabel"
+	itemsLabel.Size = UDim2.new(1, -20, 0, 20)
+	itemsLabel.Position = UDim2.new(0, 10, 0, 65)
+	itemsLabel.BackgroundTransparency = 1
+	itemsLabel.Text = "Items: 0"
+	itemsLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+	itemsLabel.TextScaled = true
+	itemsLabel.Font = Enum.Font.Gotham
+	itemsLabel.TextXAlignment = Enum.TextXAlignment.Left
+	itemsLabel.Parent = mainFrame
+	
+	-- Status label for calculation method
+	local statusLabel = Instance.new("TextLabel")
+	statusLabel.Name = "StatusLabel"
+	statusLabel.Size = UDim2.new(1, -20, 0, 18)
+	statusLabel.Position = UDim2.new(0, 10, 0, 90)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Text = "ON THE LOW"
+	statusLabel.TextColor3 = Color3.fromRGB(150, 150, 150)
+	statusLabel.TextScaled = true
+	statusLabel.Font = Enum.Font.Gotham
+	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+	statusLabel.Parent = mainFrame
+	
+	-- Last updated label
+	local lastUpdatedLabel = Instance.new("TextLabel")
+	lastUpdatedLabel.Name = "LastUpdatedLabel"
+	lastUpdatedLabel.Size = UDim2.new(1, -20, 0, 15)
+	lastUpdatedLabel.Position = UDim2.new(0, 10, 0, 115)
+	lastUpdatedLabel.BackgroundTransparency = 1
+	lastUpdatedLabel.Text = "Last updated: Never"
+	lastUpdatedLabel.TextColor3 = Color3.fromRGB(120, 120, 120)
+	lastUpdatedLabel.TextScaled = true
+	lastUpdatedLabel.Font = Enum.Font.Gotham
+	lastUpdatedLabel.TextXAlignment = Enum.TextXAlignment.Left
+	lastUpdatedLabel.Parent = mainFrame
+	
+	-- Make frame draggable
+	local dragging = false
+	local dragStart = nil
+	local startPos = nil
+	
+	mainFrame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = mainFrame.Position
+		end
+	end)
+	
+	mainFrame.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+	
+	mainFrame.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+	
+	inventoryValueGui = screenGui
+	return screenGui
+end
+
+-- Function to update inventory value display
+local function updateInventoryValueDisplay()
+	if not inventoryValueGui then
+		return
+	end
+	
+	local totalValue, itemCount = calculateTotalInventoryValue()
+	totalInventoryValue = totalValue
+	
+	local mainFrame = inventoryValueGui:FindFirstChild("InventoryValueFrame")
+	if not mainFrame then
+		return
+	end
+	
+	local valueLabel = mainFrame:FindFirstChild("ValueLabel")
+	local itemsLabel = mainFrame:FindFirstChild("ItemsLabel")
+	local lastUpdatedLabel = mainFrame:FindFirstChild("LastUpdatedLabel")
+	
+	if valueLabel then
+		-- Format the value with commas for readability
+		local formattedValue = string.format("Total: $%s", tostring(totalValue):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+		valueLabel.Text = formattedValue
+	end
+	
+	if itemsLabel then
+		itemsLabel.Text = "Items: " .. itemCount
+	end
+	
+	if lastUpdatedLabel then
+		lastUpdatedLabel.Text = "Last updated: " .. os.date("%H:%M:%S")
+	end
+end
+
+MISCTab:Toggle({
+	Title = 'Inventory Value',
+	Description = 'Shows real-time inventory value calculation using game formula: BasePrice × Weight',
+	Value = false,
+	CallBack = function(state)
+		inventoryValueRunning = state
+		print("Inventory Value: " .. tostring(state))
+		
+		if state then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Inventory Value tracker activated! Using game formula.',
+				Duration = 2
+			})
+			
+			-- Create the GUI
+			createInventoryValueGui()
+			
+			-- Initial calculation
+			updateInventoryValueDisplay()
+			
+			-- Start the auto-update loop
+			inventoryValueConnection = task.spawn(function()
+				while inventoryValueRunning do
+					updateInventoryValueDisplay()
+					task.wait(2) -- Update every 2 seconds for real-time tracking
+				end
+			end)
+		else
+			-- Stop the inventory value tracker
+			inventoryValueRunning = false
+			if inventoryValueConnection then
+				task.cancel(inventoryValueConnection)
+				inventoryValueConnection = nil
+			end
+			
+			-- Destroy the GUI
+			if inventoryValueGui then
+				inventoryValueGui:Destroy()
+				inventoryValueGui = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Inventory Value tracker deactivated.',
 				Duration = 2
 			})
 		end
