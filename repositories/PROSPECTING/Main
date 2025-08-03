@@ -1096,6 +1096,7 @@ GeneralTab:Button({
 
 -- AutoFarm System Variables
 local autoFarmMode = "Tween" -- Default mode
+local autoFarmOriginalWalkSpeed = nil -- For restoring walkspeed after Walk mode
 local autoFarmRunning = false
 local autoFarmConnection = nil
 local sandPosition = nil
@@ -1520,6 +1521,17 @@ GeneralTab:Toggle({
 		print("AutoFarm: " .. tostring(state))
 		
 		if state then
+			-- Store original walkspeed if using Walk mode
+			if autoFarmMode == "Walk" then
+				local player = game.Players.LocalPlayer
+				local character = player.Character
+				if character then
+					local humanoid = character:FindFirstChild("Humanoid")
+					if humanoid then
+						autoFarmOriginalWalkSpeed = humanoid.WalkSpeed
+					end
+				end
+			end
 			-- Check if positions are set before starting
 			if not sandPosition or not waterPosition then
 				autoFarmRunning = false
@@ -2134,7 +2146,20 @@ GeneralTab:Toggle({
 				task.cancel(autoFarmConnection)
 				autoFarmConnection = nil
 			end
-			
+
+			-- Restore walkspeed if it was changed by Walk mode
+			if autoFarmOriginalWalkSpeed then
+				local player = game.Players.LocalPlayer
+				local character = player.Character
+				if character then
+					local humanoid = character:FindFirstChild("Humanoid")
+					if humanoid then
+						humanoid.WalkSpeed = autoFarmOriginalWalkSpeed
+					end
+				end
+				autoFarmOriginalWalkSpeed = nil
+			end
+
 			-- Disable auto-enabled helper features
 			autoEquipPanRunning = false
 			if autoEquipPanConnection then
