@@ -1,7 +1,7 @@
 -- DUNE Hub
 -- Made by DUNE Team
--- Version 3.0 - Advanced Key System with Website Integration
--- Auto-commit test: Updated on 2025-07-22T12:00:00.000Z
+-- Version 4.0 - Prospecting Game Only
+-- Updated: 2025-08-02 - Focused on Prospecting/Mining Games
 
 -- Services
 local Players = game:GetService("Players")
@@ -93,11 +93,8 @@ end
 -- Game Detection
 local gameId = game.PlaceId
 local gameIds = {
-    dig = 126244816328678,
-    growAGarden = 126884695634066,
-    nights99 = 79546208627805, -- 99 Nights main
-    nightsTeleport = 7326934954, -- 99 Nights teleport
-    rivals = 17625359962 -- Rivals game
+    prospecting = 129827112113663, -- Main prospecting game ID
+    -- Add more prospecting game IDs here if needed
 }
 
 -- Function to validate key with server
@@ -129,25 +126,57 @@ local function executeScript(validatedKey)
         gameName = string.upper(info.Name)
     end
 
-    if gameId == gameIds.dig then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/DigScript/DigLoader.lua?key=" .. serverKey
-        scriptName = "Dig Script"
-    elseif gameId == gameIds.growAGarden then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/GrowAGarden/GrowLoader.lua?key=" .. serverKey
-        scriptName = "Grow A Garden"
-    elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport or gameName == "SURVIVE 99 NIGHTS" then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/99Nights/99Loader.lua?key=" .. serverKey
-        scriptName = "99 Nights (Game Update)"
-    elseif gameId == 117398147513099 or gameId == 17625359962 or gameId == gameIds.rivals then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/Rivals/RivalLoader.lua"
-        scriptName = "Rivals"
-    else
-        -- Universal Aimbot for unsupported games
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/UniAimbot/UniLoader.lua?key=" .. serverKey
-        scriptName = "Universal Aimbot"
+    -- Check if this is a prospecting/mining game
+    local isProspectingGame = false
+    
+    -- First check if it's the specific prospecting game ID
+    if gameId == gameIds.prospecting then
+        isProspectingGame = true
+        print("DUNE Hub: Detected specific prospecting game by ID: " .. tostring(gameId))
     end
     
-    print("DUNE Hub: Loading " .. scriptName .. " for game ID: " .. tostring(gameId))
+    -- Check game name for prospecting-related keywords
+    if not isProspectingGame and (gameName:find("PROSPECT") or gameName:find("MINING") or gameName:find("DIG") or 
+       gameName:find("GOLD") or gameName:find("PAN") or gameName:find("MINER")) then
+        isProspectingGame = true
+        print("DUNE Hub: Detected prospecting game by name: " .. gameName)
+    end
+    
+    -- Check workspace for prospecting game objects
+    if not isProspectingGame then
+        if workspace:FindFirstChild("NPCs") and (
+           workspace.NPCs:FindFirstChild("Beach") or 
+           workspace.NPCs:FindFirstChild("Cavern") or 
+           workspace.NPCs:FindFirstChild("Delta") or 
+           workspace.NPCs:FindFirstChild("RiverTown") or 
+           workspace.NPCs:FindFirstChild("StarterTown") or 
+           workspace.NPCs:FindFirstChild("Volcano")) then
+            isProspectingGame = true
+            print("DUNE Hub: Detected prospecting game by workspace objects")
+        end
+    end
+    
+    -- Check player for prospecting-related stats
+    if not isProspectingGame and player:FindFirstChild("Stats") then
+        local stats = player.Stats
+        if stats:FindFirstChild("Capacity") or stats:FindFirstChild("DigSpeed") then
+            isProspectingGame = true
+            print("DUNE Hub: Detected prospecting game by player stats")
+        end
+    end
+
+    if isProspectingGame then
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/PROSPECTING/ProspectingLoader.lua?key=" .. serverKey
+        scriptName = "DUNE Prospecting Hub"
+        print("DUNE Hub: Detected prospecting/mining game - Loading specialized script")
+    else
+        -- Show error for unsupported games
+        createNotification("❌ Unsupported Game", "This hub only supports prospecting/mining games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
+        error("DUNE Hub: This game is not supported. Only prospecting/mining games are supported.")
+        return
+    end
+    
+    print("DUNE Hub: Loading " .. scriptName .. " for game: " .. (gameName ~= "" and gameName or "Unknown") .. " (ID: " .. tostring(gameId) .. ")")
     print("DUNE Hub: Script URL: " .. scriptUrl)
     
     spawn(function()
@@ -175,7 +204,7 @@ local function main()
         createNotification("⚠️ No Key Provided", "Please use the format:\nscript_key=\"YOUR_KEY_HERE\";\n(loadstring...)()", true)
         error("DUNE Hub: No key provided! Please use the format:\n" ..
               'script_key="YOUR_KEY_HERE";\n' ..
-              '(loadstring or load)(game:HttpGet("https://dune-secure-loader.onrender.com/raw/dune.hub/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
+              '(loadstring or load)(game:HttpGet("https://dune-secure-loader.onrender.com/raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
         return
     end
     
@@ -193,17 +222,8 @@ local function main()
     if validateKeyWithServer(userKey) then
         print("DUNE Hub: Key validated successfully!")
         
-        -- Check if game is supported before showing success notification
-        if gameId == gameIds.dig then
-            createNotification("✅ Key Valid", "Loading Dig Script...", false)
-        elseif gameId == gameIds.growAGarden then
-            createNotification("✅ Key Valid", "Loading Grow A Garden...", false)
-        elseif gameId == gameIds.nights99 or gameId == gameIds.nightsTeleport then
-            createNotification("✅ Key Valid", "Loading 99 Nights...", false)
-        else
-            -- Universal Aimbot for other games
-            createNotification("✅ Key Valid", "Loading Universal Aimbot...", false)
-        end
+        -- Show success notification for prospecting games
+        createNotification("✅ Key Valid", "Loading DUNE Prospecting Hub...", false)
         
         executeScript(userKey)
     else
