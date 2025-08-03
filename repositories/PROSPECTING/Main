@@ -1,272 +1,161 @@
 local util = loadstring(game:HttpGet("https://raw.githubusercontent.com/Awakenchan/BypassUtil/main/BypassUtils"))()
-local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/yarrosvault/syde/refs/heads/main/source", true))()
 
--- DUNE MULTI HUB
--- ⚠️ NOTE: Teleport Detection Active - You won't get banned. Working on a bypass! ⚠️
+syde:Load({
+	Logo = '110614683850396',
+	Name = 'DUNE HUB',
+	Status = 'Stable',
+	Accent = Color3.fromRGB(251, 144, 255),
+	HitBox = Color3.fromRGB(251, 144, 255),
+	AutoLoad = false,
+	Socials = {
+		{
+			Name = 'Discord';
+			Style = 'Discord';
+			Size = "Large";
+			CopyToClip = true
+		}
+	},
+	ConfigurationSaving = {
+		Enabled = true,
+		FolderName = 'DuneHub',
+		FileName = "config"
+	},
+	AutoJoinDiscord = {
+		Enabled = true,
+		Invite = "S3MVwRZPUv",
+		RememberJoins = true
+	}
+})
 
-function gradient(text, startColor, endColor)
-    local result = ""
-    local length = #text
+local Window = syde:Init({
+	Title = 'DUNE HUB';
+	SubText = 'Main Features'
+})
 
-    for i = 1, length do
-        local t = (i - 1) / math.max(length - 1, 1)
-        local r = math.floor((startColor.R + (endColor.R - startColor.R) * t) * 255)
-        local g = math.floor((startColor.G + (endColor.G - startColor.G) * t) * 255)
-        local b = math.floor((startColor.B + (endColor.B - startColor.B) * t) * 255)
+-- Mobile/PC Detection and Minimize Button System
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local CoreGui = game:GetService("CoreGui")
 
-        local char = text:sub(i, i)
-        result = result .. "<font color=\"rgb(" .. r ..", " .. g .. ", " .. b .. ")\">" .. char .. "</font>"
-    end
+-- Detect if player is on mobile or PC
+local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local isPC = UserInputService.KeyboardEnabled
 
-    return result
+-- Create minimize button for mobile only
+local minimizeButton = nil
+local isLibraryMinimized = false
+
+if isMobile then -- Show only on mobile devices
+	-- Create ScreenGui for the minimize button
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "DuneHubMinimizeButton"
+	screenGui.ResetOnSpawn = false
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	
+	-- Try to parent to PlayerGui first, then CoreGui as fallback
+	pcall(function()
+		screenGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	end)
+	
+	if not screenGui.Parent then
+		pcall(function()
+			screenGui.Parent = CoreGui
+		end)
+	end
+	
+	-- Create the minimize button
+	minimizeButton = Instance.new("ImageButton")
+	minimizeButton.Name = "MinimizeButton"
+	minimizeButton.Size = UDim2.new(0, 60, 0, 60) -- 60x60 pixels
+	minimizeButton.Position = UDim2.new(0, 10, 0, 100) -- Top-left corner with some margin
+	minimizeButton.BackgroundColor3 = Color3.fromRGB(251, 144, 255) -- Same as hub accent
+	minimizeButton.BackgroundTransparency = 0.1
+	minimizeButton.BorderSizePixel = 0
+	minimizeButton.Image = "rbxassetid://110614683850396" -- Your specified icon
+	minimizeButton.ImageColor3 = Color3.fromRGB(255, 255, 255) -- White icon
+	minimizeButton.ScaleType = Enum.ScaleType.Fit
+	minimizeButton.ZIndex = 1000 -- High ZIndex to stay on top
+	minimizeButton.Parent = screenGui
+	
+	-- Add corner rounding
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 12)
+	corner.Parent = minimizeButton
+	
+	-- Add subtle shadow/glow effect
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(251, 144, 255)
+	stroke.Thickness = 2
+	stroke.Transparency = 0.5
+	stroke.Parent = minimizeButton
+	
+	-- Make button draggable for mobile convenience
+	local dragging = false
+	local dragStart = nil
+	local startPos = nil
+	
+	minimizeButton.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = minimizeButton.Position
+		end
+	end)
+	
+	minimizeButton.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			minimizeButton.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+	
+	minimizeButton.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+	
+	-- Right Shift simulation functionality
+	local function simulateRightShift()
+		pcall(function()
+			-- Simulate Right Shift key press
+			if keypress and keyrelease then
+				-- Synapse X style key simulation
+				keypress(0xA1) -- 0xA1 is VK_RSHIFT
+				task.wait(0.1)
+				keyrelease(0xA1)
+			else
+				-- Fallback using VirtualInputManager for other executors
+				local VirtualInputManager = game:GetService("VirtualInputManager")
+				VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.RightShift, false, game)
+				task.wait(0.1)
+				VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.RightShift, false, game)
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Right Shift key simulated!',
+				Duration = 1
+			})
+		end)
+	end
+	
+	-- Connect button click to right shift simulation
+	minimizeButton.MouseButton1Click:Connect(simulateRightShift)
+	
+	print("🔘 Right Shift button created for Mobile device")
 end
 
-local Confirmed = false
+-- Create the General tab
+local GeneralTab = Window:InitTab('General')
 
-WindUI:Popup({
-    Title = "Welcome!",
-    Icon = "rbxassetid://110614683850396",
-    IconThemed = true,
-    Content = "Welcome to " .. gradient("DUNE MULTI HUB", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
-    Buttons = {
-        {
-            Title = "Cancel",
-            Callback = function() end,
-            Variant = "Secondary",
-        },
-        {
-            Title = "Continue",
-            Icon = "arrow-right",
-            Callback = function() Confirmed = true end,
-            Variant = "Primary",
-        }
-    }
-})
+-- Create the Teleport tab
+local TeleportTab = Window:InitTab('Teleport')
 
-repeat wait() until Confirmed
-
-local Window = WindUI:CreateWindow({
-    Title = "DUNE MULTI HUB",
-    Icon = "rbxassetid://110614683850396",
-    IconThemed = true,
-    Author = "DUNE Hub",
-    Folder = "DUNE",
-    Size = UDim2.fromOffset(580, 460),
-    Transparent = true,
-    Theme = "Dark",
-    User = {
-        Enabled = true,
-        Callback = function() print("clicked") end,
-        Anonymous = true
-    },
-    SideBarWidth = 200,
-    ScrollBarEnabled = true,
-})
-
--- Create the Main tab
-local Tabs = {}
-
-Tabs.MainSection = Window:Section({
-    Title = "Main",
-    Opened = true,
-})
-
-Tabs.MainTab = Tabs.MainSection:Tab({ 
-    Title = "Main", 
-    Icon = "home", 
-    Desc = "Main hub features and controls." 
-})
-
-Tabs.TeleportTab = Tabs.MainSection:Tab({ 
-    Title = "Teleport", 
-    Icon = "zap", 
-    Desc = "Teleportation features and location shortcuts." 
-})
-
--- Warning notice for teleport detection
-Tabs.TeleportTab:Button({
-    Title = "⚠️ NOTICE: Teleport Detection Active",
-    Desc = "Teleport is detected, won't get banned. Am working on a bypass now",
-    Callback = function()
-        WindUI:Notify({
-            Title = "DUNE MULTI HUB",
-            Content = "This is just a warning notice. Teleportation may cause rubber-banding but you won't be banned!",
-            Duration = 3,
-        })
-    end
-})
-
--- Teleport function
-local function teleportToNPC(npcName, areaName)
-    local player = game.Players.LocalPlayer
-    local character = player.Character
-    
-    if character and character:FindFirstChild("HumanoidRootPart") then
-        local areaFolder = workspace.NPCs[areaName]
-        if areaFolder then
-            local foundNPC = nil
-            
-            -- First try exact match
-            if areaFolder:FindFirstChild(npcName) then
-                foundNPC = areaFolder[npcName]
-            else
-                -- Try case-insensitive search and partial matching
-                for _, npc in pairs(areaFolder:GetChildren()) do
-                    local npcNameLower = npc.Name:lower()
-                    local searchNameLower = npcName:lower()
-                    
-                    -- Check if names match (case-insensitive) or if one contains the other
-                    if npcNameLower == searchNameLower or 
-                       npcNameLower:find(searchNameLower) or 
-                       searchNameLower:find(npcNameLower) then
-                        foundNPC = npc
-                        break
-                    end
-                end
-            end
-            
-            if foundNPC then
-                local teleportTarget = nil
-                
-                -- Try to find HumanoidRootPart first (standard)
-                if foundNPC:FindFirstChild("HumanoidRootPart") then
-                    teleportTarget = foundNPC.HumanoidRootPart
-                -- If no HumanoidRootPart, look for MeshPart
-                elseif foundNPC:FindFirstChildOfClass("MeshPart") then
-                    teleportTarget = foundNPC:FindFirstChildOfClass("MeshPart")
-                -- If no MeshPart, look for any Part
-                elseif foundNPC:FindFirstChildOfClass("Part") then
-                    teleportTarget = foundNPC:FindFirstChildOfClass("Part")
-                -- Last resort: try to find any BasePart
-                elseif foundNPC:FindFirstChildOfClass("BasePart") then
-                    teleportTarget = foundNPC:FindFirstChildOfClass("BasePart")
-                end
-                
-                if teleportTarget then
-                    character.HumanoidRootPart.CFrame = teleportTarget.CFrame * CFrame.new(0, 0, -5)
-                    WindUI:Notify({
-                        Title = "DUNE MULTI HUB",
-                        Content = "Teleported to " .. foundNPC.Name .. " in " .. areaName .. "!",
-                        Duration = 2,
-                    })
-                elseif foundNPC:IsA("Model") and foundNPC.PrimaryPart then
-                    -- If it's a model with a PrimaryPart, use that
-                    character.HumanoidRootPart.CFrame = foundNPC.PrimaryPart.CFrame * CFrame.new(0, 0, -5)
-                    WindUI:Notify({
-                        Title = "DUNE MULTI HUB",
-                        Content = "Teleported to " .. foundNPC.Name .. " (Model) in " .. areaName .. "!",
-                        Duration = 2,
-                    })
-                elseif foundNPC:IsA("Model") then
-                    -- If it's a model without parts, use the model's position from WorldPivot or calculate center
-                    local modelCFrame
-                    if foundNPC.WorldPivot then
-                        modelCFrame = foundNPC.WorldPivot
-                    else
-                        -- Fallback: calculate center of model's bounding box
-                        local cf, size = foundNPC:GetBoundingBox()
-                        modelCFrame = cf
-                    end
-                    
-                    character.HumanoidRootPart.CFrame = modelCFrame * CFrame.new(0, 0, -5)
-                    WindUI:Notify({
-                        Title = "DUNE MULTI HUB",
-                        Content = "Teleported to " .. foundNPC.Name .. " (Model Center) in " .. areaName .. "!",
-                        Duration = 2,
-                    })
-                else
-                    WindUI:Notify({
-                        Title = "DUNE MULTI HUB",
-                        Content = "Could not find teleport target for " .. foundNPC.Name .. " in " .. areaName .. "!",
-                        Duration = 3,
-                    })
-                end
-            else
-                WindUI:Notify({
-                    Title = "DUNE MULTI HUB",
-                    Content = "Could not find " .. npcName .. " in " .. areaName .. "!",
-                    Duration = 3,
-                })
-            end
-        else
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Could not find area " .. areaName .. "!",
-                Duration = 3,
-            })
-        end
-    end
-end
-
--- Beach NPCs
-Tabs.TeleportTab:Dropdown({
-    Title = "Beach NPCs",
-    Desc = "Teleport to NPCs in the Beach area",
-    Values = {"BeachGoer", "Lightkeeper", "Pirate", "Surfer"},
-    Value = "BeachGoer",
-    Callback = function(selected)
-        teleportToNPC(selected, "Beach")
-    end
-})
-
--- Cavern NPCs  
-Tabs.TeleportTab:Dropdown({
-    Title = "Cavern NPCs",
-    Desc = "Teleport to NPCs in the Cavern area",
-    Values = {"???", "Head Researcher", "Merchant", "Miner", "Scientist", "Shopkeeper"},
-    Value = "Merchant",
-    Callback = function(selected)
-        teleportToNPC(selected, "Cavern")
-    end
-})
-
--- Delta NPCs
-Tabs.TeleportTab:Dropdown({
-    Title = "Delta NPCs", 
-    Desc = "Teleport to NPCs in the Delta area",
-    Values = {"Geologist", "Old Prospector", "Rock Climber", "Shady Merchant"},
-    Value = "Geologist",
-    Callback = function(selected)
-        teleportToNPC(selected, "Delta")
-    end
-})
-
--- RiverTown NPCs
-Tabs.TeleportTab:Dropdown({
-    Title = "RiverTown NPCs",
-    Desc = "Teleport to NPCs in the RiverTown area", 
-    Values = {"Alchemist", "Archaeologist", "Archaeologist2", "Blacksmith", "Botanist", "Enchanting Table", "Engineer", "Ferryman", "Fisherman", "Ko", "Merchant", "Resident", "Security Guard", "Shard Merchant", "Shopkeeper", "Tired Prospector", "Vagrant"},
-    Value = "Merchant",
-    Callback = function(selected)
-        teleportToNPC(selected, "RiverTown")
-    end
-})
-
--- StarterTown NPCs
-Tabs.TeleportTab:Dropdown({
-    Title = "StarterTown NPCs",
-    Desc = "Teleport to NPCs in the StarterTown area",
-    Values = {"Blacksmith", "Cat", "John", "Mechanic", "Merchant", "Shopkeeper", "Statue", "Trader"},
-    Value = "Merchant",
-    Callback = function(selected)
-        teleportToNPC(selected, "StarterTown")
-    end
-})
-
--- Volcano NPCs
-Tabs.TeleportTab:Dropdown({
-    Title = "Volcano NPCs",
-    Desc = "Teleport to NPCs in the Volcano area",
-    Values = {"Alchemist", "Disgruntled Local", "Ferryman", "Flame Priest", "Lightkeeper", "Merchant", "Merchant2", "Merchant3", "Paleontologist", "Ranger", "Surfer", "Tourist"},
-    Value = "Merchant",
-    Callback = function(selected)
-        teleportToNPC(selected, "Volcano")
-    end
-})
-
--- Auto Fill Pan System
-local autoFillPanRunning = false
-local autoFillPanConnection = nil
+-- Create the SUB tab
+local SUBTab = Window:InitTab('SUB')
 
 -- Auto Equip Pan System
 local autoEquipPanRunning = false
@@ -276,1072 +165,2945 @@ local autoEquipPanConnection = nil
 local autoShakeRunning = false
 local autoShakeConnection = nil
 
--- Auto Farm System
+-- Auto Fill Pan System
+local autoFillPanRunning = false
+local autoFillPanConnection = nil
+
+
+
+GeneralTab:Section('Pan Automation')
+
+GeneralTab:Toggle({
+	Title = 'Auto Equip Pan',
+	Description = 'Automatically equips a pan from your backpack when none is equipped',
+	Value = false,
+	CallBack = function(state)
+		autoEquipPanRunning = state
+		print("Auto Equip Pan: " .. tostring(state))
+		
+		if state then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Equip Pan activated!',
+				Duration = 2
+			})
+			
+			-- Start the auto equip loop
+			autoEquipPanConnection = task.spawn(function()
+				while autoEquipPanRunning do
+					local player = game.Players.LocalPlayer
+					local character = player.Character
+					local backpack = player.Backpack
+					
+					-- Check if player has character and backpack
+					if character and backpack then
+						-- Check if no pan is currently equipped
+						local equippedTool = character:FindFirstChildWhichIsA("Tool")
+						local hasPanEquipped = equippedTool and equippedTool.Name:find("Pan")
+						
+						if not hasPanEquipped then
+							-- Look for a pan in the backpack
+							local panInBackpack = nil
+							for _, tool in pairs(backpack:GetChildren()) do
+								if tool:IsA("Tool") and tool.Name:find("Pan") then
+									panInBackpack = tool
+									break
+								end
+							end
+							
+							-- Equip the pan if found
+							if panInBackpack then
+								local humanoid = character:FindFirstChild("Humanoid")
+								if humanoid then
+									humanoid:EquipTool(panInBackpack)
+									syde:Notify({
+										Title = 'DUNE HUB',
+										Content = 'Equipped ' .. panInBackpack.Name .. '!',
+										Duration = 1
+									})
+								end
+							end
+						end
+					end
+					
+					task.wait(1) -- Check every second
+					if not autoEquipPanRunning then break end
+				end
+			end)
+		else
+			-- Stop the auto equip
+			autoEquipPanRunning = false
+			if autoEquipPanConnection then
+				task.cancel(autoEquipPanConnection)
+				autoEquipPanConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Equip Pan deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+GeneralTab:Toggle({
+	Title = 'Auto Shake',
+	Description = 'Automatically shakes your pan when it\'s full and you\'re in water',
+	Value = false,
+	CallBack = function(state)
+		autoShakeRunning = state
+		print("Auto Shake: " .. tostring(state))
+		
+		if state then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Shake activated!',
+				Duration = 2
+			})
+			
+			-- Start the auto shake loop
+			autoShakeConnection = task.spawn(function()
+				while autoShakeRunning do
+					local player = game.Players.LocalPlayer
+					local character = player.Character
+					
+					-- PRIORITY CHECK: If player is already panning, immediately continue shaking
+					if character and character:FindFirstChildWhichIsA("Tool") then
+						local tool = character:FindFirstChildWhichIsA("Tool")
+						if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") and character:GetAttribute("Panning") then
+							local shakeRemote = tool.Scripts:FindFirstChild("Shake")
+							if shakeRemote then
+								-- Player is already panning, immediately start firing the remote
+								while character:GetAttribute("Panning") and autoShakeRunning do
+									if not autoShakeRunning then break end
+									shakeRemote:FireServer()
+									task.wait(0.1)
+									if not autoShakeRunning then break end
+								end
+								-- Continue with normal loop after panning finishes
+							end
+						end
+					end
+					
+					if character and character:FindFirstChild("HumanoidRootPart") and character:FindFirstChildWhichIsA("Tool") then
+						local tool = character:FindFirstChildWhichIsA("Tool")
+						local humanoidRootPart = character.HumanoidRootPart
+						
+						-- Check if it's a pan and we have required components
+						if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") then
+							local scripts = tool.Scripts
+							
+							-- Check if pan is full
+							local currentFill = tool:GetAttribute("Fill") or 0
+							local capacity = player.Stats:GetAttribute("Capacity") or 100
+							
+							if currentFill >= capacity then
+								-- Pan is full, check if we're in water
+								local raycastParams = RaycastParams.new()
+								raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+								raycastParams.FilterDescendantsInstances = {character}
+								
+								-- Cast ray downward from player position to detect water
+								local rayOrigin = humanoidRootPart.Position
+								local rayDirection = Vector3.new(0, -10, 0) -- Cast 10 studs down
+								local raycastResult = workspace:Raycast(rayOrigin, rayDirection, raycastParams)
+								
+								local isInWater = false
+								if raycastResult then
+									-- Check if the material is water or if we hit a water object
+									if raycastResult.Material == Enum.Material.Water then
+										isInWater = true
+									elseif raycastResult.Instance and raycastResult.Instance:IsDescendantOf(workspace:FindFirstChild("Water") or workspace) then
+										isInWater = true
+									end
+								end
+								
+								if isInWater then
+									-- We're in water with a full pan, check if we have the Shake remote
+									if scripts:FindFirstChild("Shake") then
+										local shakeRemote = scripts.Shake
+										
+										-- Check if player is already panning (prioritize continuing existing panning)
+										local isAlreadyPanning = character:GetAttribute("Panning")
+										if isAlreadyPanning then
+											-- Player is already panning, immediately start firing the remote
+											while character:GetAttribute("Panning") and autoShakeRunning do
+												if not autoShakeRunning then break end -- Double check
+												shakeRemote:FireServer()
+												task.wait(0.1) -- Fire every 0.1 seconds while panning
+												if not autoShakeRunning then break end -- Check again after wait
+											end
+											
+											-- Wait a bit before checking again
+											task.wait(2) -- Simple wait instead of breaking loop
+										else
+											-- Player is not panning yet, start the process WITHOUT cutscene
+											-- Use the Pan remote to start panning without animation/cutscene
+											if scripts:FindFirstChild("Pan") then
+												local panRemote = scripts.Pan
+												pcall(function()
+													if panRemote and panRemote:IsA("RemoteFunction") then
+														panRemote:InvokeServer() -- Start panning without cutscene
+													end
+												end)
+											end
+											
+											-- Wait a moment for the panning to start
+											task.wait(0.5)
+											
+											-- Now keep firing the shake remote until panning is complete
+											while character:GetAttribute("Panning") and autoShakeRunning do
+												if not autoShakeRunning then break end -- Double check
+												shakeRemote:FireServer()
+												task.wait(0.1) -- Fire every 0.1 seconds while panning
+												if not autoShakeRunning then break end -- Check again after wait
+											end
+											
+											-- Wait a bit before checking again to avoid spamming
+											task.wait(2) -- Simple wait instead of breaking loop
+										end
+									else
+										task.wait(1) -- Wait if shake remote not found
+									end
+								else
+									task.wait(1) -- Wait if not in water
+								end
+							else
+								task.wait(1) -- Wait if pan not full
+							end
+						else
+							task.wait(1) -- Wait if no pan equipped
+						end
+					else
+						task.wait(1) -- Wait if no tool equipped
+					end
+				end
+			end)
+		else
+			-- Stop the auto shake immediately
+			autoShakeRunning = false
+			if autoShakeConnection then
+				task.cancel(autoShakeConnection)
+				autoShakeConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Shake deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+GeneralTab:Toggle({
+	Title = 'Auto Fill Pan',
+	Description = 'Automatically fills your pan when equipped',
+	Value = false,
+	CallBack = function(state)
+		autoFillPanRunning = state
+		print("Auto Fill Pan: " .. tostring(state))
+		
+		if state then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Fill Pan activated!',
+				Duration = 2
+			})
+			
+			-- Start the auto fill loop using spawn instead of Heartbeat
+			autoFillPanConnection = task.spawn(function()
+				while autoFillPanRunning do
+					local player = game.Players.LocalPlayer
+					local character = player.Character
+					
+					if character and character:FindFirstChildWhichIsA("Tool") then
+						local tool = character:FindFirstChildWhichIsA("Tool")
+						local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+						
+						-- Check if it's a pan and we have required components
+						if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") and humanoidRootPart then
+							local scripts = tool.Scripts
+							
+							-- Check if we have the required remotes
+							if scripts:FindFirstChild("ToggleShovelActive") and scripts:FindFirstChild("Collect") then
+								local toggleShovelActive = scripts.ToggleShovelActive
+								local collect = scripts.Collect
+								
+								-- Check if pan is not full
+								local currentFill = tool:GetAttribute("Fill") or 0
+								local capacity = player.Stats:GetAttribute("Capacity") or 100
+								
+								-- CRITICAL CHECK: Only dig if player is at sand position and not tweening
+								local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+								if not humanoidRootPart then
+									task.wait(1)
+									if not autoFillPanRunning then break end
+									continue
+								end
+								
+								-- Check if player is at the correct sand position (only when AutoFarm is running)
+								if autoFarmRunning and not isAtCorrectPosition("dig") then
+									-- Player is not at sand position, wait
+									task.wait(1)
+									if not autoFillPanRunning then break end
+									continue
+								end
+								
+								-- Check if player is moving fast (indicates tweening) - STRICT CHECK
+								local velocity = humanoidRootPart.AssemblyLinearVelocity
+								if velocity and velocity.Magnitude > 5 then -- Lowered threshold to catch more movement
+									-- Player is moving/tweening, don't dig
+									task.wait(0.5)
+									if not autoFillPanRunning then break end
+									continue
+								end
+								
+
+								
+								-- Additional check: Ensure player is stationary for at least a moment
+								task.wait(0.1) -- Small delay to ensure player has stopped moving
+								local newVelocity = humanoidRootPart.AssemblyLinearVelocity
+								if newVelocity and newVelocity.Magnitude > 3 then
+									-- Player is still moving, don't dig
+									task.wait(0.5)
+									if not autoFillPanRunning then break end
+									continue
+								end
+								
+								if currentFill < capacity then
+									-- Perfect timing approach - HOLD and RELEASE method
+									pcall(function()
+										local VirtualInputManager = game:GetService("VirtualInputManager")
+										
+										-- Start digging immediately without delays
+										local viewportSize = workspace.CurrentCamera.ViewportSize
+										local centerX = viewportSize.X / 2
+										local centerY = viewportSize.Y / 2
+										VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 1)
+										
+										-- Wait for dig bar and monitor for perfect timing
+										local toolUI = player.PlayerGui:FindFirstChild("ToolUI")
+										if toolUI then
+											local digBar = toolUI:FindFirstChild("DigBar")
+											if digBar and digBar:FindFirstChild("Line") then
+												local line = digBar.Line
+												
+												-- Wait for dig bar to appear (faster checking)
+												local attempts = 0
+												while not digBar.Visible and attempts < 30 do
+													task.wait(0.005) -- Much faster checking - 5ms intervals
+													attempts = attempts + 1
+												end
+												
+												if digBar.Visible then
+													-- INSTANT PERFECT TIMING: Directly manipulate the bar position
+													local line = digBar.Line
+													local digSpeed = player.Stats:GetAttribute("DigSpeed") or 1
+													local perfectThreshold = math.max(0.05, 0.05 * digSpeed)
+													if _G.mobile then
+														perfectThreshold = math.max(0.1, 0.1 * digSpeed)
+													end
+													
+													-- Calculate perfect position and set it directly
+													local perfectPosition = perfectThreshold - 0.001 -- Slightly inside perfect zone
+													
+													-- Directly set the line position to perfect area
+													pcall(function()
+														line.Position = UDim2.new(line.Position.X.Scale, line.Position.X.Offset, perfectPosition, line.Position.Y.Offset)
+													end)
+													
+													-- Small delay to ensure position is set
+													task.wait(0.01)
+													
+													-- Now release at perfect timing
+													local viewportSize = workspace.CurrentCamera.ViewportSize
+													local centerX = viewportSize.X / 2
+													local centerY = viewportSize.Y / 2
+													
+													-- Release mouse button
+													VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+													task.wait(0.005)
+													VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+													
+													-- Try to directly call the Collect remote
+													task.spawn(function()
+														local quality = 1 -- Best quality for perfect timing
+														if collect and collect:IsA("RemoteFunction") then
+															collect:InvokeServer(quality)
+														end
+													end)
+												else
+													-- Release if dig bar never appeared
+													local viewportSize = workspace.CurrentCamera.ViewportSize
+													local centerX = viewportSize.X / 2
+													local centerY = viewportSize.Y / 2
+													VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+												end
+											else
+												-- Fallback: Fixed timing hold and release
+												task.wait(0.3)
+												local viewportSize = workspace.CurrentCamera.ViewportSize
+												local centerX = viewportSize.X / 2
+												local centerY = viewportSize.Y / 2
+												VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+											end
+										else
+											-- Release if no toolUI found
+											local viewportSize = workspace.CurrentCamera.ViewportSize
+											local centerX = viewportSize.X / 2
+											local centerY = viewportSize.Y / 2
+											VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+										end
+										-- Reset the digging state when we're done
+										task.delay(0.1, function()
+											if tool and tool.Parent == character and tool:FindFirstChild("Scripts") then
+												tool.Scripts.ToggleShovelActive:FireServer(false)
+											end
+										end)
+									end)
+									
+									-- Wait for cycle to complete (instant perfect timing)
+									task.wait(0.1)
+									if not autoFillPanRunning then break end
+								else
+									syde:Notify({
+										Title = 'DUNE HUB',
+										Content = 'Pan is full! Go wash it in water.',
+										Duration = 3
+									})
+									task.wait(5) -- Wait longer when pan is full
+									if not autoFillPanRunning then break end
+								end
+							else
+								task.wait(1) -- Wait if remotes not found
+								if not autoFillPanRunning then break end
+							end
+						else
+							task.wait(1) -- Wait if no pan equipped
+							if not autoFillPanRunning then break end
+						end
+					else
+						task.wait(1) -- Wait if no tool equipped
+						if not autoFillPanRunning then break end
+					end
+				end
+			end)
+		else
+			-- Stop the auto fill
+			autoFillPanRunning = false
+			if autoFillPanConnection then
+				task.cancel(autoFillPanConnection)
+				autoFillPanConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Fill Pan deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+
+
+GeneralTab:Section('Sell System')
+
+-- Sell System
+local sellAllRunning = false
+local sellAllConnection = nil
+local sellDelay = 1 -- Default 1 second delay
+
+
+
+GeneralTab:Toggle({
+	Title = 'Sell All',
+	Description = 'Automatically teleports to nearest merchant and sells all items with smooth teleportation',
+	Value = false,
+	CallBack = function(state)
+		sellAllRunning = state
+		print("Sell All: " .. tostring(state))
+		
+		if state then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Sell All activated! Will smoothly teleport to merchants every ' .. sellDelay .. 's!',
+				Duration = 2
+			})
+			
+			-- Start the enhanced sell all loop with SMOOTH teleportation
+			sellAllConnection = task.spawn(function()
+				while sellAllRunning do
+				-- Wait for the user-specified delay (from slider) before starting sell cycle
+				local waitTime = sellDelay
+				
+				-- Wait for the full delay time
+				task.wait(waitTime)
+				if not sellAllRunning then break end					-- Check if player is currently digging or panning/shaking - wait until finished
+					local player = game.Players.LocalPlayer
+					local character = player.Character
+					if character then
+						-- Wait if player is panning (shaking)
+						while character:GetAttribute("Panning") and sellAllRunning do
+							syde:Notify({
+								Title = 'DUNE HUB',
+								Content = 'Waiting for panning/shaking to finish...',
+								Duration = 2
+							})
+							task.wait(2)
+						end
+						
+						-- Wait if player is digging
+						local tool = character:FindFirstChildWhichIsA("Tool")
+						if tool and tool.Name:find("Pan") and tool:FindFirstChild("Scripts") then
+							local toggleShovelActive = tool.Scripts:FindFirstChild("ToggleShovelActive")
+							if toggleShovelActive then
+								-- Check if digging is active by monitoring tool state
+								while tool.Parent == character and tool:GetAttribute("Digging") and sellAllRunning do
+									syde:Notify({
+										Title = 'DUNE HUB',
+										Content = 'Waiting for digging to finish...',
+										Duration = 2
+									})
+									task.wait(2)
+								end
+							end
+						end
+					end
+					
+					if not sellAllRunning then break end
+					
+					pcall(function()
+						
+						local player = game.Players.LocalPlayer
+						local character = player.Character
+						if not character or not character:FindFirstChild("HumanoidRootPart") then
+							return
+						end
+						
+						local humanoidRootPart = character.HumanoidRootPart
+						local nearestMerchant = nil
+						local shortestDistance = math.huge
+						
+						-- Search for merchant NPCs in workspace NPCs - only NPCs named exactly "Merchant"
+						local npcAreas = {
+							workspace:FindFirstChild("NPCs"),
+						}
+						
+						for _, npcArea in pairs(npcAreas) do
+							if npcArea then
+								for _, townArea in pairs(npcArea:GetChildren()) do
+									if townArea:IsA("Folder") or townArea:IsA("Model") then
+										for _, npc in pairs(townArea:GetChildren()) do
+											if npc:IsA("Model") and npc:FindFirstChild("Humanoid") then
+												-- Only target NPCs named exactly "Merchant" (case insensitive)
+												if npc.Name:lower() == "merchant" then
+													local position = nil
+													if npc:FindFirstChild("HumanoidRootPart") then
+														position = npc.HumanoidRootPart.Position
+													elseif npc:FindFirstChild("Torso") then
+														position = npc.Torso.Position
+													elseif npc:FindFirstChild("UpperTorso") then
+														position = npc.UpperTorso.Position
+													end
+													
+													if position then
+														local distance = (humanoidRootPart.Position - position).Magnitude
+														if distance < shortestDistance then
+															shortestDistance = distance
+															nearestMerchant = {
+																name = npc.Name,
+																position = position,
+																object = npc
+															}
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+						
+						if nearestMerchant then
+							-- SMOOTH teleport to the merchant (same as button - step by step movement)
+							local targetPosition = nearestMerchant.position + Vector3.new(0, 3, 0)
+							local startPosition = humanoidRootPart.Position
+							
+							syde:Notify({
+								Title = 'DUNE HUB',
+								Content = 'Smoothly teleporting to merchant...',
+								Duration = 1
+							})
+							
+						-- Smooth teleportation with multiple steps (EXACT same as button)
+						for i = 1, 10 do
+							local progress = i / 10
+							local currentPosition = startPosition:lerp(targetPosition, progress)
+							humanoidRootPart.CFrame = CFrame.new(currentPosition)
+							task.wait(0.15) -- Slower, more visible movement
+						end							-- Wait a moment for teleportation to settle
+							task.wait(0.3)
+							
+							-- Set temporary SellAnywhere attribute to enable selling
+							local hadSellAnywhere = player:GetAttribute("SellAnywhere")
+							if not hadSellAnywhere then
+								player:SetAttribute("SellAnywhere", true)
+							end
+							
+							local sellSuccess = false
+							
+							-- Try to find and trigger the merchant's DialogPrompt using dialogue system
+							local merchantDialogPrompt = nearestMerchant.object:FindFirstChild("DialogPrompt")
+							if merchantDialogPrompt and merchantDialogPrompt:IsA("ProximityPrompt") then
+								-- Fast dialogue trigger
+								pcall(function()
+									-- Use simple E key press to trigger dialogue near merchant
+									local VirtualInputManager = game:GetService("VirtualInputManager")
+									-- Press E key to interact
+									VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+									task.wait(0.05)
+									VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+									
+									-- Direct trigger method as backup
+									merchantDialogPrompt.Triggered:Fire(player)
+								end)
+								
+								-- Brief wait for dialogue to process
+								task.wait(0.5)
+							end
+							
+							-- Method 1: Try using the sell remote directly through dialogue system
+							pcall(function()
+								local ReplicatedStorage = game:GetService("ReplicatedStorage")
+								if ReplicatedStorage and ReplicatedStorage:FindFirstChild("Remotes") then
+									local remotes = ReplicatedStorage.Remotes
+									if remotes:FindFirstChild("Shop") and remotes.Shop:FindFirstChild("SellAll") then
+										local SellAll = remotes.Shop.SellAll
+										if SellAll and SellAll:IsA("RemoteFunction") then
+											local sellResult = SellAll:InvokeServer()
+											if sellResult and sellResult > 0 then
+												sellSuccess = true
+												syde:Notify({
+													Title = 'DUNE HUB',
+													Content = 'Sold items for $' .. sellResult .. '!',
+													Duration = 1
+												})
+												
+												-- Play sell sound
+												pcall(function()
+													if sellResult > 1000000 then
+														game.SoundService.SoundEffects.Shop.BigSell:Play()
+													elseif sellResult > 100000 then
+														game.SoundService.SoundEffects.Shop.MediumSell:Play()
+													else
+														game.SoundService.SoundEffects.Shop.SmallSell:Play()
+													end
+												end)
+											end
+										end
+									end
+								end
+							end)
+							
+							-- Method 2: Fallback to GUI clicking if remote failed
+							if not sellSuccess then
+								pcall(function()
+									local backpackGui = player.PlayerGui:FindFirstChild("BackpackGui")
+									if backpackGui then
+										local sellButton = backpackGui:FindFirstChild("Backpack")
+										if sellButton then
+											sellButton = sellButton:FindFirstChild("Inventory")
+											if sellButton then
+												sellButton = sellButton:FindFirstChild("TopButtons")
+												if sellButton then
+													sellButton = sellButton:FindFirstChild("SellAll")
+													if sellButton and sellButton:IsA("GuiButton") then
+														-- Rapid fire button clicks
+														for i=1,5 do
+															sellButton.MouseButton1Click:Fire()
+															task.wait(0.1)
+														end
+														sellSuccess = true
+														syde:Notify({
+															Title = 'DUNE HUB',
+															Content = 'Sold items via GUI!',
+															Duration = 1
+														})
+													end
+												end
+											end
+										end
+									end
+								end)
+							end
+							
+							-- Method 3: Try MainUI sell buttons if both previous methods failed
+							if not sellSuccess then
+								pcall(function()
+									local mainUI = player.PlayerGui:FindFirstChild("MainUI")
+									if mainUI then
+										for _, descendant in pairs(mainUI:GetDescendants()) do
+											if descendant.Name:lower():find("sell") and descendant:IsA("GuiButton") then
+												for i=1,5 do
+													descendant.MouseButton1Click:Fire()
+													task.wait(0.1)
+												end
+												sellSuccess = true
+												syde:Notify({
+													Title = 'DUNE HUB',
+													Content = 'Sold items via MainUI!',
+													Duration = 1
+												})
+												break
+											end
+										end
+									end
+								end)
+							end
+							
+							-- Remove temporary SellAnywhere attribute if we added it
+							if not hadSellAnywhere then
+								task.wait(0.2)
+								player:SetAttribute("SellAnywhere", nil)
+							end
+							
+							if not sellSuccess then
+								syde:Notify({
+									Title = 'DUNE HUB',
+									Content = 'Failed to sell items - no items to sell or error occurred',
+									Duration = 1
+								})
+							end
+						else
+							syde:Notify({
+								Title = 'DUNE HUB',
+								Content = 'No merchant found nearby!',
+								Duration = 1
+							})
+						end
+						
+
+						
+						-- IMPORTANT: Continue to next iteration to restart the full sell delay cycle
+						-- This prevents immediate re-selling after returning to farming location
+					end)
+					
+					-- Loop will automatically continue after this point and wait for sellDelay again
+				end
+			end)
+		else
+			-- Stop the sell all
+			sellAllRunning = false
+			if sellAllConnection then
+				task.cancel(sellAllConnection)
+				sellAllConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Sell All deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+
+
+GeneralTab:CreateSlider({
+	Title = 'Sell Settings',
+	Description = 'Configure sell delay timing',
+	Sliders = {
+		{
+			Title = 'Sell Delay',
+			Range = {0.1, 300},
+			Increment = 0.1,
+			StarterValue = 1,
+			CallBack = function(value)
+				sellDelay = value
+			end,
+		}
+	}
+})
+
+GeneralTab:Button({
+	Title = 'Teleport And Sell at Nearest Merchant Npc',
+	Description = 'Automatically finds nearest merchant, teleports, starts dialogue, and sells all items',
+	CallBack = function()
+		pcall(function()
+			local player = game.Players.LocalPlayer
+			local character = player.Character
+			if not character or not character:FindFirstChild("HumanoidRootPart") then
+				return
+			end
+			
+			local humanoidRootPart = character.HumanoidRootPart
+			local nearestMerchant = nil
+			local shortestDistance = math.huge
+			
+			-- Search for merchant NPCs in workspace NPCs - only NPCs named exactly "Merchant"
+			local npcAreas = {
+				workspace:FindFirstChild("NPCs"),
+			}
+			
+			for _, npcArea in pairs(npcAreas) do
+				if npcArea then
+					for _, townArea in pairs(npcArea:GetChildren()) do
+						if townArea:IsA("Folder") or townArea:IsA("Model") then
+							for _, npc in pairs(townArea:GetChildren()) do
+								if npc:IsA("Model") and npc:FindFirstChild("Humanoid") then
+									-- Only target NPCs named exactly "Merchant" (case insensitive)
+									if npc.Name:lower() == "merchant" then
+										local position = nil
+										if npc:FindFirstChild("HumanoidRootPart") then
+											position = npc.HumanoidRootPart.Position
+										elseif npc:FindFirstChild("Torso") then
+											position = npc.Torso.Position
+										elseif npc:FindFirstChild("UpperTorso") then
+											position = npc.UpperTorso.Position
+										end
+										
+										if position then
+											local distance = (humanoidRootPart.Position - position).Magnitude
+											if distance < shortestDistance then
+												shortestDistance = distance
+												nearestMerchant = {
+													name = npc.Name,
+													position = position,
+													object = npc
+												}
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			
+			if nearestMerchant then
+				-- Fast teleport to the merchant (instant - same as toggle)
+				local targetPosition = nearestMerchant.position + Vector3.new(0, 3, 0)
+				humanoidRootPart.CFrame = CFrame.new(targetPosition)
+				
+				-- Brief wait for teleportation to register
+				task.wait(0.1)
+				
+				-- Set temporary SellAnywhere attribute to enable selling
+				local hadSellAnywhere = player:GetAttribute("SellAnywhere")
+				if not hadSellAnywhere then
+					player:SetAttribute("SellAnywhere", true)
+				end
+				
+				local sellSuccess = false
+				
+				-- Try to find and trigger the merchant's DialogPrompt automatically
+				local merchantDialogPrompt = nearestMerchant.object:FindFirstChild("DialogPrompt")
+				if merchantDialogPrompt and merchantDialogPrompt:IsA("ProximityPrompt") then
+					-- Use simple E key press to trigger dialogue near merchant
+					pcall(function()
+						local VirtualInputManager = game:GetService("VirtualInputManager")
+						-- Press E key to interact
+						VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+						task.wait(0.05)
+						VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+						
+						-- Direct trigger method as backup
+						merchantDialogPrompt.Triggered:Fire(player)
+					end)
+					
+					-- Wait for dialogue to process
+					task.wait(0.5)
+				end
+				
+				-- Method 1: Try using the sell remote directly (fastest method)
+				pcall(function()
+					local ReplicatedStorage = game:GetService("ReplicatedStorage")
+					if ReplicatedStorage and ReplicatedStorage:FindFirstChild("Remotes") then
+						local remotes = ReplicatedStorage.Remotes
+						if remotes:FindFirstChild("Shop") and remotes.Shop:FindFirstChild("SellAll") then
+							local SellAll = remotes.Shop.SellAll
+							if SellAll and SellAll:IsA("RemoteFunction") then
+								local sellResult = SellAll:InvokeServer()
+								if sellResult and sellResult > 0 then
+									sellSuccess = true
+								end
+							end
+						end
+					end
+				end)
+				
+				-- Method 2: Try BackpackGui sell button if remote failed (faster clicking)
+				if not sellSuccess then
+					pcall(function()
+						local backpackGui = player.PlayerGui:FindFirstChild("BackpackGui")
+						if backpackGui then
+							local sellButton = backpackGui:FindFirstChild("Backpack")
+							if sellButton then
+								sellButton = sellButton:FindFirstChild("Inventory")
+								if sellButton then
+									sellButton = sellButton:FindFirstChild("TopButtons")
+									if sellButton then
+										sellButton = sellButton:FindFirstChild("SellAll")
+										if sellButton and sellButton:IsA("GuiButton") then
+											-- Rapid fire button clicks
+											for i=1,5 do
+												sellButton.MouseButton1Click:Fire()
+												task.wait(0.1)
+											end
+											sellSuccess = true
+										end
+									end
+								end
+							end
+						end
+					end)
+				end
+				
+				-- Method 3: Try MainUI sell buttons if both previous methods failed (faster clicking)
+				if not sellSuccess then
+					pcall(function()
+						local mainUI = player.PlayerGui:FindFirstChild("MainUI")
+						if mainUI then
+							for _, descendant in pairs(mainUI:GetDescendants()) do
+								if descendant.Name:lower():find("sell") and descendant:IsA("GuiButton") then
+									for i=1,5 do
+										descendant.MouseButton1Click:Fire()
+										task.wait(0.1)
+									end
+									sellSuccess = true
+									break
+								end
+							end
+						end
+					end)
+				end
+				
+				-- Remove temporary SellAnywhere attribute if we added it
+				if not hadSellAnywhere then
+					task.wait(0.2)
+					player:SetAttribute("SellAnywhere", nil)
+				end
+			end
+		end)
+	end
+})
+
+-- AutoFarm System Variables
+local autoFarmMode = "Tween" -- Default mode
 local autoFarmRunning = false
 local autoFarmConnection = nil
 local sandPosition = nil
 local waterPosition = nil
-local farmingSetupComplete = false
+local sellAfterShaking = false
 
-Tabs.MainTab:Toggle({
-    Title = "Auto Equip Pan",
-    Desc = "Automatically equips a pan from your backpack when none is equipped",
-    Value = false,
-    Callback = function(state) 
-        -- Prevent manual toggle when Auto Farm is running
-        if autoFarmRunning and state then
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Cannot enable Auto Equip Pan while Auto Farm is running!",
-                Duration = 3,
-            })
-            return
-        end
-        
-        autoEquipPanRunning = state
-        print("Auto Equip Pan: " .. tostring(state))
-        
-        if state then
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Auto Equip Pan activated!",
-                Duration = 2,
-            })
-            
-            -- Start the auto equip loop
-            autoEquipPanConnection = task.spawn(function()
-                while autoEquipPanRunning do
-                    local player = game.Players.LocalPlayer
-                    local character = player.Character
-                    local backpack = player.Backpack
-                    
-                    -- Check if player has character and backpack
-                    if character and backpack then
-                        -- Check if no pan is currently equipped
-                        local equippedTool = character:FindFirstChildWhichIsA("Tool")
-                        local hasPanEquipped = equippedTool and equippedTool.Name:find("Pan")
-                        
-                        if not hasPanEquipped then
-                            -- Look for a pan in the backpack
-                            local panInBackpack = nil
-                            for _, tool in pairs(backpack:GetChildren()) do
-                                if tool:IsA("Tool") and tool.Name:find("Pan") then
-                                    panInBackpack = tool
-                                    break
-                                end
-                            end
-                            
-                            -- Equip the pan if found
-                            if panInBackpack then
-                                local humanoid = character:FindFirstChild("Humanoid")
-                                if humanoid then
-                                    humanoid:EquipTool(panInBackpack)
-                                    WindUI:Notify({
-                                        Title = "DUNE MULTI HUB",
-                                        Content = "Equipped " .. panInBackpack.Name .. "!",
-                                        Duration = 1,
-                                    })
-                                end
-                            end
-                        end
-                    end
-                    
-                    task.wait(1) -- Check every second
-                    if not autoEquipPanRunning then break end
-                end
-            end)
-        else
-            -- Stop the auto equip
-            autoEquipPanRunning = false
-            if autoEquipPanConnection then
-                task.cancel(autoEquipPanConnection)
-                autoEquipPanConnection = nil
-            end
-            
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Auto Equip Pan deactivated.",
-                Duration = 2,
-            })
-        end
-    end
+-- Helper function to detect if player is in water
+local function isPlayerInWater()
+	local player = game.Players.LocalPlayer
+	local character = player.Character
+	
+	if not character or not character:FindFirstChild("HumanoidRootPart") then
+		return false
+	end
+	
+	local humanoidRootPart = character.HumanoidRootPart
+	local raycastParams = RaycastParams.new()
+	raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+	raycastParams.FilterDescendantsInstances = {character}
+	
+	-- Cast ray downward from player position to detect water
+	local rayOrigin = humanoidRootPart.Position
+	local rayDirection = Vector3.new(0, -10, 0) -- Cast 10 studs down
+	local raycastResult = workspace:Raycast(rayOrigin, rayDirection, raycastParams)
+	
+	if raycastResult then
+		-- Check if the material is water or if we hit a water object
+		if raycastResult.Material == Enum.Material.Water then
+			return true
+		elseif raycastResult.Instance and raycastResult.Instance:IsDescendantOf(workspace:FindFirstChild("Water") or workspace) then
+			return true
+		end
+	end
+	
+	return false
+end
+
+-- Helper function to get current pan fill status
+local function getPanFillStatus()
+	local player = game.Players.LocalPlayer
+	local character = player.Character
+	
+	if not character then
+		return 0, 100, false
+	end
+	
+	local equippedTool = character:FindFirstChildWhichIsA("Tool")
+	if not equippedTool or not equippedTool.Name:find("Pan") then
+		return 0, 100, false
+	end
+	
+	local currentFill = equippedTool:GetAttribute("Fill") or 0
+	local capacity = player.Stats:GetAttribute("Capacity") or 100
+	
+	return currentFill, capacity, true
+end
+
+-- Helper function to check if player is at the correct position for the action
+local function isAtCorrectPosition(actionType)
+	if not sandPosition or not waterPosition then
+		return true -- Allow if positions not set
+	end
+	
+	local player = game.Players.LocalPlayer
+	local character = player.Character
+	
+	if not character or not character:FindFirstChild("HumanoidRootPart") then
+		return false
+	end
+	
+	local humanoidRootPart = character.HumanoidRootPart
+	local currentPosition = humanoidRootPart.Position
+	local targetPosition = nil
+	local maxDistance = 15 -- Allow some tolerance for position checking
+	
+	if actionType == "dig" then
+		targetPosition = sandPosition
+	elseif actionType == "shake" then
+		targetPosition = waterPosition
+	else
+		return true -- Unknown action type, allow it
+	end
+	
+	local distance = (currentPosition - targetPosition).Magnitude
+	return distance <= maxDistance
+end
+
+-- Function to go to nearest merchant and sell items (for AutoFarm)
+local function goToMerchantAndSell(movementMode)
+	return pcall(function()
+		local player = game.Players.LocalPlayer
+		local character = player.Character
+		if not character or not character:FindFirstChild("HumanoidRootPart") then
+			return false
+		end
+		
+		local humanoidRootPart = character.HumanoidRootPart
+		local nearestMerchant = nil
+		local shortestDistance = math.huge
+		
+		-- Search for merchant NPCs in workspace NPCs - only NPCs named exactly "Merchant"
+		local npcAreas = {
+			workspace:FindFirstChild("NPCs"),
+		}
+		
+		for _, npcArea in pairs(npcAreas) do
+			if npcArea then
+				for _, townArea in pairs(npcArea:GetChildren()) do
+					if townArea:IsA("Folder") or townArea:IsA("Model") then
+						for _, npc in pairs(townArea:GetChildren()) do
+							if npc:IsA("Model") and npc:FindFirstChild("Humanoid") then
+								-- Only target NPCs named exactly "Merchant" (case insensitive)
+								if npc.Name:lower() == "merchant" then
+									local position = nil
+									if npc:FindFirstChild("HumanoidRootPart") then
+										position = npc.HumanoidRootPart.Position
+									elseif npc:FindFirstChild("Torso") then
+										position = npc.Torso.Position
+									elseif npc:FindFirstChild("UpperTorso") then
+										position = npc.UpperTorso.Position
+									end
+									
+									if position then
+										local distance = (humanoidRootPart.Position - position).Magnitude
+										if distance < shortestDistance then
+											shortestDistance = distance
+											nearestMerchant = {
+												name = npc.Name,
+												position = position,
+												object = npc
+											}
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+		
+		if nearestMerchant then
+			-- Move to the merchant using the selected movement mode
+			local targetPosition = nearestMerchant.position + Vector3.new(0, 3, 0)
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Going to merchant to sell items...',
+				Duration = 2
+			})
+			
+			if movementMode == "Teleport" then
+				humanoidRootPart.CFrame = CFrame.new(targetPosition)
+			elseif movementMode == "Tween" then
+				local TweenService = game:GetService("TweenService")
+				local tween = TweenService:Create(
+					humanoidRootPart,
+					TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+					{CFrame = CFrame.new(targetPosition)}
+				)
+				tween:Play()
+				tween.Completed:Wait()
+			elseif movementMode == "Walk" then
+				local humanoid = character:FindFirstChild("Humanoid")
+				if humanoid then
+					-- Set high-speed walking
+					local originalWalkSpeed = humanoid.WalkSpeed
+					humanoid.WalkSpeed = 50 -- High speed walking
+					
+					-- Direct walking to merchant
+					humanoid:MoveTo(targetPosition)
+					
+					-- Wait for movement to complete or timeout
+					local startTime = tick()
+					local timeout = 10 -- 10 second timeout
+					while (humanoidRootPart.Position - targetPosition).Magnitude > 5 and (tick() - startTime) < timeout do
+						task.wait(0.1)
+					end
+					
+					-- Restore original walkspeed
+					humanoid.WalkSpeed = originalWalkSpeed
+				end
+			end
+			
+			-- Brief wait for movement to register
+			task.wait(0.2)
+			
+			-- Set temporary SellAnywhere attribute to enable selling
+			local hadSellAnywhere = player:GetAttribute("SellAnywhere")
+			if not hadSellAnywhere then
+				player:SetAttribute("SellAnywhere", true)
+			end
+			
+			local sellSuccess = false
+			
+			-- Try to find and trigger the merchant's DialogPrompt automatically
+			local merchantDialogPrompt = nearestMerchant.object:FindFirstChild("DialogPrompt")
+			if merchantDialogPrompt and merchantDialogPrompt:IsA("ProximityPrompt") then
+				pcall(function()
+					local VirtualInputManager = game:GetService("VirtualInputManager")
+					-- Press E key to interact
+					VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+					task.wait(0.05)
+					VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+					
+					-- Direct trigger method as backup
+					merchantDialogPrompt.Triggered:Fire(player)
+				end)
+				
+				-- Wait for dialogue to process
+				task.wait(0.5)
+			end
+			
+			-- Method 1: Try using the sell remote directly (fastest method)
+			pcall(function()
+				local ReplicatedStorage = game:GetService("ReplicatedStorage")
+				if ReplicatedStorage and ReplicatedStorage:FindFirstChild("Remotes") then
+					local remotes = ReplicatedStorage.Remotes
+					if remotes:FindFirstChild("Shop") and remotes.Shop:FindFirstChild("SellAll") then
+						local SellAll = remotes.Shop.SellAll
+						if SellAll and SellAll:IsA("RemoteFunction") then
+							local sellResult = SellAll:InvokeServer()
+							if sellResult and sellResult > 0 then
+								sellSuccess = true
+								syde:Notify({
+									Title = 'DUNE HUB',
+									Content = 'Sold items for $' .. sellResult .. '!',
+									Duration = 2
+								})
+								
+								-- Play sell sound
+								pcall(function()
+									if sellResult > 1000000 then
+										game.SoundService.SoundEffects.Shop.BigSell:Play()
+									elseif sellResult > 100000 then
+										game.SoundService.SoundEffects.Shop.MediumSell:Play()
+									else
+										game.SoundService.SoundEffects.Shop.SmallSell:Play()
+									end
+								end)
+							end
+						end
+					end
+				end
+			end)
+			
+			-- Method 2: Try BackpackGui sell button if remote failed
+			if not sellSuccess then
+				pcall(function()
+					local backpackGui = player.PlayerGui:FindFirstChild("BackpackGui")
+					if backpackGui then
+						local sellButton = backpackGui:FindFirstChild("Backpack")
+						if sellButton then
+							sellButton = sellButton:FindFirstChild("Inventory")
+							if sellButton then
+								sellButton = sellButton:FindFirstChild("TopButtons")
+								if sellButton then
+									sellButton = sellButton:FindFirstChild("SellAll")
+									if sellButton and sellButton:IsA("GuiButton") then
+										for i=1,5 do
+											sellButton.MouseButton1Click:Fire()
+											task.wait(0.1)
+										end
+										sellSuccess = true
+										syde:Notify({
+											Title = 'DUNE HUB',
+											Content = 'Sold items via BackpackGui!',
+											Duration = 2
+										})
+									end
+								end
+							end
+						end
+					end
+				end)
+			end
+			
+			-- Method 3: Try MainUI sell buttons if both previous methods failed
+			if not sellSuccess then
+				pcall(function()
+					local mainUI = player.PlayerGui:FindFirstChild("MainUI")
+					if mainUI then
+						for _, descendant in pairs(mainUI:GetDescendants()) do
+							if descendant.Name:lower():find("sell") and descendant:IsA("GuiButton") then
+								for i=1,5 do
+									descendant.MouseButton1Click:Fire()
+									task.wait(0.1)
+								end
+								sellSuccess = true
+								syde:Notify({
+									Title = 'DUNE HUB',
+									Content = 'Sold items via MainUI!',
+									Duration = 2
+								})
+								break
+							end
+						end
+					end
+				end)
+			end
+			
+			-- Remove temporary SellAnywhere attribute if we added it
+			if not hadSellAnywhere then
+				task.wait(0.2)
+				player:SetAttribute("SellAnywhere", nil)
+			end
+			
+			if not sellSuccess then
+				syde:Notify({
+					Title = 'DUNE HUB',
+					Content = 'Failed to sell items - no items to sell or error occurred',
+					Duration = 2
+				})
+			end
+			
+			return sellSuccess
+		else
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'No merchant found nearby!',
+				Duration = 2
+			})
+			return false
+		end
+	end)
+end
+
+GeneralTab:Section('AutoFarm')
+
+GeneralTab:Dropdown({
+	Title = 'AutoFarm Mode',
+	Description = 'Select the movement method for autofarm',
+	Multi = false,
+	Options = {'Tween', 'Teleport', 'Walk'},
+	Default = 'Tween',
+	CallBack = function(option)
+		autoFarmMode = option
+		print("AutoFarm Mode set to: " .. tostring(option))
+		
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'AutoFarm mode changed to: ' .. option,
+			Duration = 2
+		})
+	end
 })
 
-Tabs.MainTab:Toggle({
-    Title = "Auto Shake",
-    Desc = "Automatically shakes your pan when it's full and you're in water",
-    Value = false,
-    Callback = function(state) 
-        -- Prevent manual toggle when Auto Farm is running
-        if autoFarmRunning and state then
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Cannot enable Auto Shake while Auto Farm is running!",
-                Duration = 3,
-            })
-            return
-        end
-        
-        autoShakeRunning = state
-        print("Auto Shake: " .. tostring(state))
-        
-        if state then
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Auto Shake activated!",
-                Duration = 2,
-            })
-            
-            -- Start the auto shake loop
-            autoShakeConnection = task.spawn(function()
-                while autoShakeRunning do
-                    local player = game.Players.LocalPlayer
-                    local character = player.Character
-                    
-                    -- PRIORITY CHECK: If player is already panning, immediately continue shaking
-                    if character and character:FindFirstChildWhichIsA("Tool") then
-                        local tool = character:FindFirstChildWhichIsA("Tool")
-                        if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") and character:GetAttribute("Panning") then
-                            local shakeRemote = tool.Scripts:FindFirstChild("Shake")
-                            if shakeRemote then
-                                -- Player is already panning, immediately start firing the remote
-                                while character:GetAttribute("Panning") and autoShakeRunning do
-                                    if not autoShakeRunning then break end
-                                    shakeRemote:FireServer()
-                                    task.wait(0.1)
-                                    if not autoShakeRunning then break end
-                                end
-                                -- Continue with normal loop after panning finishes
-                            end
-                        end
-                    end
-                    
-                    if character and character:FindFirstChild("HumanoidRootPart") and character:FindFirstChildWhichIsA("Tool") then
-                        local tool = character:FindFirstChildWhichIsA("Tool")
-                        local humanoidRootPart = character.HumanoidRootPart
-                        
-                        -- Check if it's a pan and we have required components
-                        if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") then
-                            local scripts = tool.Scripts
-                            
-                            -- Check if pan is full
-                            local currentFill = tool:GetAttribute("Fill") or 0
-                            local capacity = player.Stats:GetAttribute("Capacity") or 100
-                            
-                            if currentFill >= capacity then
-                                -- Pan is full, check if we're in water
-                                local raycastParams = RaycastParams.new()
-                                raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
-                                raycastParams.FilterDescendantsInstances = {character}
-                                
-                                -- Cast ray downward from player position to detect water
-                                local rayOrigin = humanoidRootPart.Position
-                                local rayDirection = Vector3.new(0, -10, 0) -- Cast 10 studs down
-                                local raycastResult = workspace:Raycast(rayOrigin, rayDirection, raycastParams)
-                                
-                                local isInWater = false
-                                if raycastResult then
-                                    -- Check if the material is water or if we hit a water object
-                                    if raycastResult.Material == Enum.Material.Water then
-                                        isInWater = true
-                                    elseif raycastResult.Instance and raycastResult.Instance:IsDescendantOf(workspace:FindFirstChild("Water") or workspace) then
-                                        isInWater = true
-                                    end
-                                end
-                                
-                                if isInWater then
-                                    -- We're in water with a full pan, check if we have the Shake remote
-                                    if scripts:FindFirstChild("Shake") then
-                                        local shakeRemote = scripts.Shake
-                                        
-                                        -- Check if player is already panning (prioritize continuing existing panning)
-                                        local isAlreadyPanning = character:GetAttribute("Panning")
-                                        if isAlreadyPanning then
-                                            -- Player is already panning, immediately start firing the remote
-                                            while character:GetAttribute("Panning") and autoShakeRunning do
-                                                if not autoShakeRunning then break end -- Double check
-                                                shakeRemote:FireServer()
-                                                task.wait(0.1) -- Fire every 0.1 seconds while panning
-                                                if not autoShakeRunning then break end -- Check again after wait
-                                            end
-                                            
-                                            -- Wait a bit before checking again
-                                            task.wait(2) -- Simple wait instead of breaking loop
-                                        else
-                                            -- Player is not panning yet, start the process WITHOUT cutscene
-                                            -- Use the Pan remote to start panning without animation/cutscene
-                                            if scripts:FindFirstChild("Pan") then
-                                                local panRemote = scripts.Pan
-                                                pcall(function()
-                                                    if panRemote and panRemote:IsA("RemoteFunction") then
-                                                        panRemote:InvokeServer() -- Start panning without cutscene
-                                                    end
-                                                end)
-                                            end
-                                            
-                                            -- Wait a moment for the panning to start
-                                            task.wait(0.5)
-                                            
-                                            -- Now keep firing the shake remote until panning is complete
-                                            while character:GetAttribute("Panning") and autoShakeRunning do
-                                                if not autoShakeRunning then break end -- Double check
-                                                shakeRemote:FireServer()
-                                                task.wait(0.1) -- Fire every 0.1 seconds while panning
-                                                if not autoShakeRunning then break end -- Check again after wait
-                                            end
-                                            
-                                            -- Wait a bit before checking again to avoid spamming
-                                            task.wait(2) -- Simple wait instead of breaking loop
-                                        end
-                                    else
-                                        task.wait(1) -- Wait if shake remote not found
-                                    end
-                                else
-                                    task.wait(1) -- Wait if not in water
-                                end
-                            else
-                                task.wait(1) -- Wait if pan not full
-                            end
-                        else
-                            task.wait(1) -- Wait if no pan equipped
-                        end
-                    else
-                        task.wait(1) -- Wait if no tool equipped
-                    end
-                end
-            end)
-        else
-            -- Stop the auto shake immediately
-            autoShakeRunning = false
-            if autoShakeConnection then
-                task.cancel(autoShakeConnection)
-                autoShakeConnection = nil
-            end
-            
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Auto Shake deactivated.",
-                Duration = 2,
-            })
-        end
-    end
+GeneralTab:Button({
+	Title = 'Sand Position',
+	Description = 'Save your current position as the sand location',
+	CallBack = function()
+		local player = game.Players.LocalPlayer
+		local character = player.Character
+		
+		if character and character:FindFirstChild("HumanoidRootPart") then
+			sandPosition = character.HumanoidRootPart.Position
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Sand position saved! Position: ' .. math.floor(sandPosition.X) .. ', ' .. math.floor(sandPosition.Y) .. ', ' .. math.floor(sandPosition.Z),
+				Duration = 3
+			})
+			print("Sand Position saved: ", sandPosition)
+		else
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Error: Character not found!',
+				Duration = 2
+			})
+		end
+	end
 })
 
-Tabs.MainTab:Toggle({
-    Title = "Auto Farm",
-    Desc = "Automatically farms between sand and water locations",
-    Value = false,
-    Callback = function(state) 
-        autoFarmRunning = state
-        print("Auto Farm: " .. tostring(state))
-        
-        if state then
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Auto Farm activated! Setting up locations first...",
-                Duration = 2,
-            })
-            
-            -- Reset setup when starting
-            farmingSetupComplete = false
-            sandPosition = nil
-            waterPosition = nil
-            
-            -- Start the auto farm setup and loop
-            autoFarmConnection = task.spawn(function()
-                while autoFarmRunning do
-                    local player = game.Players.LocalPlayer
-                    local character = player.Character
-                    
-                    if not farmingSetupComplete then
-                        -- Setup phase: Get sand and water positions
-                        if not sandPosition then
-                            WindUI:Notify({
-                                Title = "DUNE MULTI HUB",
-                                Content = "Click on a SAND area to set digging location!",
-                                Duration = 5,
-                            })
-                            
-                            -- Wait for player to click on sand
-                            local mouse = player:GetMouse()
-                            local connection
-                            connection = mouse.Button1Down:Connect(function()
-                                if autoFarmRunning then
-                                    local hit = mouse.Hit
-                                    if hit then
-                                        sandPosition = hit.Position
-                                        WindUI:Notify({
-                                            Title = "DUNE MULTI HUB",
-                                            Content = "Sand location set! Now click on WATER area!",
-                                            Duration = 3,
-                                        })
-                                        
-                                        -- Create pink rod at sand position
-                                        local part = Instance.new("Part")
-                                        part.Name = "SandMarker"
-                                        part.Size = Vector3.new(1, 10, 1)
-                                        part.Position = sandPosition + Vector3.new(0, 5, 0)
-                                        part.Color = Color3.fromRGB(255, 105, 180) -- Pink
-                                        part.Material = Enum.Material.Neon
-                                        part.Anchored = true
-                                        part.CanCollide = false
-                                        part.Parent = workspace
-                                        
-                                        connection:Disconnect()
-                                    end
-                                else
-                                    connection:Disconnect()
-                                end
-                            end)
-                            
-                            -- Wait until sand position is set or auto farm is turned off
-                            repeat task.wait(0.1) until sandPosition or not autoFarmRunning
-                            
-                        elseif not waterPosition then
-                            -- Wait for player to click on water
-                            local mouse = player:GetMouse()
-                            local connection
-                            connection = mouse.Button1Down:Connect(function()
-                                if autoFarmRunning then
-                                    local hit = mouse.Hit
-                                    if hit then
-                                        waterPosition = hit.Position
-                                        farmingSetupComplete = true
-                                        WindUI:Notify({
-                                            Title = "DUNE MULTI HUB",
-                                            Content = "Water location set! Now enabling automation systems...",
-                                            Duration = 3,
-                                        })
-                                        
-                                        -- NOW enable all the automation systems after setup is complete
-                                        if not autoEquipPanRunning then
-                                            autoEquipPanRunning = true
-                                            WindUI:Notify({
-                                                Title = "DUNE MULTI HUB",
-                                                Content = "Auto-enabled Auto Equip Pan for farming!",
-                                                Duration = 2,
-                                            })
-                                            
-                                            -- Start auto equip connection
-                                            autoEquipPanConnection = task.spawn(function()
-                                                while autoEquipPanRunning do
-                                                    local player = game.Players.LocalPlayer
-                                                    local character = player.Character
-                                                    local backpack = player.Backpack
-                                                    
-                                                    if character and backpack then
-                                                        local equippedTool = character:FindFirstChildWhichIsA("Tool")
-                                                        local hasPanEquipped = equippedTool and equippedTool.Name:find("Pan")
-                                                        
-                                                        if not hasPanEquipped then
-                                                            local panInBackpack = nil
-                                                            for _, tool in pairs(backpack:GetChildren()) do
-                                                                if tool:IsA("Tool") and tool.Name:find("Pan") then
-                                                                    panInBackpack = tool
-                                                                    break
-                                                                end
-                                                            end
-                                                            
-                                                            if panInBackpack then
-                                                                local humanoid = character:FindFirstChild("Humanoid")
-                                                                if humanoid then
-                                                                    humanoid:EquipTool(panInBackpack)
-                                                                end
-                                                            end
-                                                        end
-                                                    end
-                                                    
-                                                    task.wait(1)
-                                                    if not autoEquipPanRunning then break end
-                                                end
-                                            end)
-                                        end
-                                        
-                                        if not autoShakeRunning then
-                                            autoShakeRunning = true
-                                            WindUI:Notify({
-                                                Title = "DUNE MULTI HUB",
-                                                Content = "Auto-enabled Auto Shake for farming!",
-                                                Duration = 2,
-                                            })
-                                            
-                                            -- Start auto shake connection (copy from original toggle)
-                                            autoShakeConnection = task.spawn(function()
-                                                while autoShakeRunning do
-                                                    local player = game.Players.LocalPlayer
-                                                    local character = player.Character
-                                                    
-                                                    -- PRIORITY CHECK: If player is already panning, immediately continue shaking
-                                                    if character and character:FindFirstChildWhichIsA("Tool") then
-                                                        local tool = character:FindFirstChildWhichIsA("Tool")
-                                                        if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") and character:GetAttribute("Panning") then
-                                                            local shakeRemote = tool.Scripts:FindFirstChild("Shake")
-                                                            if shakeRemote then
-                                                                while character:GetAttribute("Panning") and autoShakeRunning do
-                                                                    if not autoShakeRunning then break end
-                                                                    shakeRemote:FireServer()
-                                                                    task.wait(0.1)
-                                                                    if not autoShakeRunning then break end
-                                                                end
-                                                            end
-                                                        end
-                                                    end
-                                                    
-                                                    if character and character:FindFirstChild("HumanoidRootPart") and character:FindFirstChildWhichIsA("Tool") then
-                                                        local tool = character:FindFirstChildWhichIsA("Tool")
-                                                        local humanoidRootPart = character.HumanoidRootPart
-                                                        
-                                                        if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") then
-                                                            local scripts = tool.Scripts
-                                                            local currentFill = tool:GetAttribute("Fill") or 0
-                                                            local capacity = player.Stats:GetAttribute("Capacity") or 100
-                                                            
-                                                            if currentFill >= capacity then
-                                                                local raycastParams = RaycastParams.new()
-                                                                raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
-                                                                raycastParams.FilterDescendantsInstances = {character}
-                                                                
-                                                                local rayOrigin = humanoidRootPart.Position
-                                                                local rayDirection = Vector3.new(0, -10, 0)
-                                                                local raycastResult = workspace:Raycast(rayOrigin, rayDirection, raycastParams)
-                                                                
-                                                                local isInWater = false
-                                                                if raycastResult then
-                                                                    if raycastResult.Material == Enum.Material.Water then
-                                                                        isInWater = true
-                                                                    elseif raycastResult.Instance and raycastResult.Instance:IsDescendantOf(workspace:FindFirstChild("Water") or workspace) then
-                                                                        isInWater = true
-                                                                    end
-                                                                end
-                                                                
-                                                                if isInWater then
-                                                                    if scripts:FindFirstChild("Shake") then
-                                                                        local shakeRemote = scripts.Shake
-                                                                        local isAlreadyPanning = character:GetAttribute("Panning")
-                                                                        
-                                                                        if isAlreadyPanning then
-                                                                            while character:GetAttribute("Panning") and autoShakeRunning do
-                                                                                if not autoShakeRunning then break end
-                                                                                shakeRemote:FireServer()
-                                                                                task.wait(0.1)
-                                                                                if not autoShakeRunning then break end
-                                                                            end
-                                                                            task.wait(2)
-                                                                        else
-                                                                            if scripts:FindFirstChild("Pan") then
-                                                                                local panRemote = scripts.Pan
-                                                                                pcall(function()
-                                                                                    if panRemote and panRemote:IsA("RemoteFunction") then
-                                                                                        panRemote:InvokeServer()
-                                                                                    end
-                                                                                end)
-                                                                            end
-                                                                            
-                                                                            task.wait(0.5)
-                                                                            
-                                                                            while character:GetAttribute("Panning") and autoShakeRunning do
-                                                                                if not autoShakeRunning then break end
-                                                                                shakeRemote:FireServer()
-                                                                                task.wait(0.1)
-                                                                                if not autoShakeRunning then break end
-                                                                            end
-                                                                            task.wait(2)
-                                                                        end
-                                                                    else
-                                                                        task.wait(1)
-                                                                    end
-                                                                else
-                                                                    task.wait(1)
-                                                                end
-                                                            else
-                                                                task.wait(1)
-                                                            end
-                                                        else
-                                                            task.wait(1)
-                                                        end
-                                                    else
-                                                        task.wait(1)
-                                                    end
-                                                end
-                                            end)
-                                        end
-                                        
-                                        if not autoFillPanRunning then
-                                            autoFillPanRunning = true
-                                            WindUI:Notify({
-                                                Title = "DUNE MULTI HUB",
-                                                Content = "Auto-enabled Auto Fill Pan for farming!",
-                                                Duration = 2,
-                                            })
-                                            
-                                            -- Start auto fill connection (copy from original toggle)
-                                            autoFillPanConnection = task.spawn(function()
-                                                while autoFillPanRunning do
-                                                    local player = game.Players.LocalPlayer
-                                                    local character = player.Character
-                                                    
-                                                    if character and character:FindFirstChildWhichIsA("Tool") then
-                                                        local tool = character:FindFirstChildWhichIsA("Tool")
-                                                        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
-                                                        
-                                                        if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") and humanoidRootPart then
-                                                            -- CHECK: Only dig if we're very close to the sand marker (touching the rod)
-                                                            local isNearSandMarker = false
-                                                            if sandPosition then
-                                                                local distanceToSand = (humanoidRootPart.Position - sandPosition).Magnitude
-                                                                if distanceToSand < 3 then -- Within 3 studs of sand marker (very close/touching)
-                                                                    isNearSandMarker = true
-                                                                end
-                                                            end
-                                                            
-                                                            if isNearSandMarker then
-                                                                local scripts = tool.Scripts
-                                                                
-                                                                if scripts:FindFirstChild("ToggleShovelActive") and scripts:FindFirstChild("Collect") then
-                                                                    local toggleShovelActive = scripts.ToggleShovelActive
-                                                                    local collect = scripts.Collect
-                                                                    
-                                                                    local currentFill = tool:GetAttribute("Fill") or 0
-                                                                    local capacity = player.Stats:GetAttribute("Capacity") or 100
-                                                                    
-                                                                    if currentFill < capacity then
-                                                                        pcall(function()
-                                                                            local VirtualInputManager = game:GetService("VirtualInputManager")
-                                                                            
-                                                                            local viewportSize = workspace.CurrentCamera.ViewportSize
-                                                                            local centerX = viewportSize.X / 2
-                                                                            local centerY = viewportSize.Y / 2
-                                                                            VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 1)
-                                                                            
-                                                                            local toolUI = player.PlayerGui:FindFirstChild("ToolUI")
-                                                                            if toolUI then
-                                                                                local digBar = toolUI:FindFirstChild("DigBar")
-                                                                                if digBar and digBar:FindFirstChild("Line") then
-                                                                                    local line = digBar.Line
-                                                                                    
-                                                                                    local attempts = 0
-                                                                                    while not digBar.Visible and attempts < 30 do
-                                                                                        task.wait(0.005)
-                                                                                        attempts = attempts + 1
-                                                                                    end
-                                                                                    
-                                                                                    if digBar.Visible then
-                                                                                        local line = digBar.Line
-                                                                                        local digSpeed = player.Stats:GetAttribute("DigSpeed") or 1
-                                                                                        local perfectThreshold = math.max(0.05, 0.05 * digSpeed)
-                                                                                        if _G.mobile then
-                                                                                            perfectThreshold = math.max(0.1, 0.1 * digSpeed)
-                                                                                        end
-                                                                                        
-                                                                                        local perfectPosition = perfectThreshold - 0.001
-                                                                                        
-                                                                                        pcall(function()
-                                                                                            line.Position = UDim2.new(line.Position.X.Scale, line.Position.X.Offset, perfectPosition, line.Position.Y.Offset)
-                                                                                        end)
-                                                                                        
-                                                                                        task.wait(0.01)
-                                                                                        
-                                                                                        local viewportSize = workspace.CurrentCamera.ViewportSize
-                                                                                        local centerX = viewportSize.X / 2
-                                                                                        local centerY = viewportSize.Y / 2
-                                                                                        
-                                                                                        VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-                                                                                        task.wait(0.005)
-                                                                                        VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-                                                                                        
-                                                                                        task.spawn(function()
-                                                                                            local quality = 1
-                                                                                            if collect and collect:IsA("RemoteFunction") then
-                                                                                                collect:InvokeServer(quality)
-                                                                                            end
-                                                                                        end)
-                                                                                    else
-                                                                                        local viewportSize = workspace.CurrentCamera.ViewportSize
-                                                                                        local centerX = viewportSize.X / 2
-                                                                                        local centerY = viewportSize.Y / 2
-                                                                                        VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-                                                                                    end
-                                                                                else
-                                                                                    task.wait(0.3)
-                                                                                    local viewportSize = workspace.CurrentCamera.ViewportSize
-                                                                                    local centerX = viewportSize.X / 2
-                                                                                    local centerY = viewportSize.Y / 2
-                                                                                    VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-                                                                                end
-                                                                            else
-                                                                                local viewportSize = workspace.CurrentCamera.ViewportSize
-                                                                                local centerX = viewportSize.X / 2
-                                                                                local centerY = viewportSize.Y / 2
-                                                                                VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-                                                                            end
-                                                                            
-                                                                            task.delay(0.1, function()
-                                                                                if tool and tool.Parent == character and tool:FindFirstChild("Scripts") then
-                                                                                    tool.Scripts.ToggleShovelActive:FireServer(false)
-                                                                                end
-                                                                            end)
-                                                                        end)
-                                                                        
-                                                                        task.wait(0.1)
-                                                                        if not autoFillPanRunning then break end
-                                                                    else
-                                                                        task.wait(5)
-                                                                        if not autoFillPanRunning then break end
-                                                                    end
-                                                                else
-                                                                    task.wait(1)
-                                                                    if not autoFillPanRunning then break end
-                                                                end
-                                                            else
-                                                                -- Not near sand marker, wait before checking again
-                                                                task.wait(2)
-                                                                if not autoFillPanRunning then break end
-                                                            end
-                                                        else
-                                                            task.wait(1)
-                                                            if not autoFillPanRunning then break end
-                                                        end
-                                                    else
-                                                        task.wait(1)
-                                                        if not autoFillPanRunning then break end
-                                                    end
-                                                end
-                                            end)
-                                        end
-                                        
-                                        WindUI:Notify({
-                                            Title = "DUNE MULTI HUB",
-                                            Content = "Auto Farm ready! All systems enabled.",
-                                            Duration = 3,
-                                        })
-                                        
-                                        -- Create pink rod at water position
-                                        local part = Instance.new("Part")
-                                        part.Name = "WaterMarker"
-                                        part.Size = Vector3.new(1, 10, 1)
-                                        part.Position = waterPosition + Vector3.new(0, 5, 0)
-                                        part.Color = Color3.fromRGB(255, 105, 180) -- Pink
-                                        part.Material = Enum.Material.Neon
-                                        part.Anchored = true
-                                        part.CanCollide = false
-                                        part.Parent = workspace
-                                        
-                                        connection:Disconnect()
-                                    end
-                                else
-                                    connection:Disconnect()
-                                end
-                            end)
-                            
-                            -- Wait until water position is set or auto farm is turned off
-                            repeat task.wait(0.1) until waterPosition or not autoFarmRunning
-                        end
-                    else
-                        -- Farming phase: Move between sand and water
-                        if character and character:FindFirstChild("HumanoidRootPart") then
-                            local humanoidRootPart = character.HumanoidRootPart
-                            local humanoid = character:FindFirstChild("Humanoid")
-                            
-                            -- Check current pan status
-                            local tool = character:FindFirstChildWhichIsA("Tool")
-                            if tool and tool.Name:find("Pan") then
-                                local currentFill = tool:GetAttribute("Fill") or 0
-                                local capacity = player.Stats:GetAttribute("Capacity") or 100
-                                
-                                if currentFill < capacity then
-                                    -- Pan not full, go to sand location
-                                    if sandPosition then
-                                        WindUI:Notify({
-                                            Title = "DUNE MULTI HUB",
-                                            Content = "Moving to sand area...",
-                                            Duration = 2,
-                                        })
-                                        
-                                        -- Move to sand position
-                                        if humanoid then
-                                            humanoid:MoveTo(sandPosition)
-                                            -- Wait until reached sand area
-                                            repeat task.wait(0.1) until not autoFarmRunning or (humanoidRootPart.Position - sandPosition).Magnitude < 5
-                                            
-                                            if autoFarmRunning then
-                                                WindUI:Notify({
-                                                    Title = "DUNE MULTI HUB",
-                                                    Content = "At sand area - Auto Fill Pan will handle digging!",
-                                                    Duration = 2,
-                                                })
-                                                
-                                                -- Wait for pan to fill (improved detection)
-                                                local attempts = 0
-                                                local maxAttempts = 60 -- Increased timeout
-                                                while autoFarmRunning and attempts < maxAttempts do
-                                                    task.wait(1)
-                                                    
-                                                    -- Get fresh tool reference and fill amount
-                                                    local currentTool = character:FindFirstChildWhichIsA("Tool")
-                                                    if currentTool and currentTool.Name:find("Pan") then
-                                                        local newFill = currentTool:GetAttribute("Fill") or 0
-                                                        currentFill = newFill
-                                                        
-                                                        -- Check if pan is full or nearly full
-                                                        if currentFill >= (capacity - 5) then -- Allow small buffer for fullness
-                                                            WindUI:Notify({
-                                                                Title = "DUNE MULTI HUB",
-                                                                Content = "Pan filled! Moving to water area.",
-                                                                Duration = 2,
-                                                            })
-                                                            break
-                                                        end
-                                                    end
-                                                    
-                                                    attempts = attempts + 1
-                                                    
-                                                    -- Progress feedback every 10 seconds
-                                                    if attempts % 10 == 0 then
-                                                        WindUI:Notify({
-                                                            Title = "DUNE MULTI HUB",
-                                                            Content = "Still digging... Fill: " .. currentFill .. "/" .. capacity,
-                                                            Duration = 1,
-                                                        })
-                                                    end
-                                                end
-                                            end
-                                        end
-                                    end
-                                else
-                                    -- Pan full, go to water location
-                                    if waterPosition then
-                                        WindUI:Notify({
-                                            Title = "DUNE MULTI HUB",
-                                            Content = "Pan full! Moving to water area...",
-                                            Duration = 2,
-                                        })
-                                        
-                                        -- Move to water position
-                                        if humanoid then
-                                            humanoid:MoveTo(waterPosition)
-                                            -- Wait until reached water area
-                                            repeat task.wait(0.1) until not autoFarmRunning or (humanoidRootPart.Position - waterPosition).Magnitude < 5
-                                            
-                                            if autoFarmRunning then
-                                                WindUI:Notify({
-                                                    Title = "DUNE MULTI HUB",
-                                                    Content = "At water area - Auto Shake will handle washing!",
-                                                    Duration = 2,
-                                                })
-                                                
-                                                -- Wait for pan to be COMPLETELY empty (strict detection)
-                                                local attempts = 0
-                                                local maxAttempts = 120 -- Increased timeout for complete emptying
-                                                while autoFarmRunning and attempts < maxAttempts do
-                                                    task.wait(0.5) -- Check more frequently
-                                                    
-                                                    -- Get fresh tool reference and fill amount
-                                                    local currentTool = character:FindFirstChildWhichIsA("Tool")
-                                                    if currentTool and currentTool.Name:find("Pan") then
-                                                        local newFill = currentTool:GetAttribute("Fill") or 0
-                                                        currentFill = newFill
-                                                        
-                                                        -- STRICT CHECK: Pan must be EXACTLY 0 or empty
-                                                        if currentFill == 0 then
-                                                            WindUI:Notify({
-                                                                Title = "DUNE MULTI HUB",
-                                                                Content = "Pan completely empty! Ready for next cycle.",
-                                                                Duration = 2,
-                                                            })
-                                                            -- Wait extra second to ensure it's really done
-                                                            task.wait(1)
-                                                            break
-                                                        end
-                                                        
-                                                        -- Double check: If panning stopped but still has fill, wait more
-                                                        if not character:GetAttribute("Panning") and currentFill > 0 then
-                                                            WindUI:Notify({
-                                                                Title = "DUNE MULTI HUB",
-                                                                Content = "Panning stopped but pan not empty (Fill: " .. currentFill .. "). Waiting...",
-                                                                Duration = 2,
-                                                            })
-                                                        end
-                                                    end
-                                                    
-                                                    attempts = attempts + 1
-                                                    
-                                                    -- Progress feedback every 20 checks (10 seconds)
-                                                    if attempts % 20 == 0 then
-                                                        local panningStatus = character:GetAttribute("Panning") and "Yes" or "No"
-                                                        WindUI:Notify({
-                                                            Title = "DUNE MULTI HUB",
-                                                            Content = "Washing... Fill: " .. currentFill .. "/" .. capacity .. " | Panning: " .. panningStatus,
-                                                            Duration = 1,
-                                                        })
-                                                    end
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                            else
-                                -- No pan equipped, Auto Equip Pan should handle this
-                                task.wait(2)
-                            end
-                        else
-                            task.wait(1)
-                        end
-                    end
-                    
-                    task.wait(0.5) -- Small delay between cycles
-                end
-            end)
-        else
-            -- Stop the auto farm and all integrated systems
-            autoFarmRunning = false
-            farmingSetupComplete = false
-            sandPosition = nil
-            waterPosition = nil
-            
-            -- Stop Auto Equip Pan
-            if autoEquipPanConnection then
-                autoEquipPanRunning = false
-                task.cancel(autoEquipPanConnection)
-                autoEquipPanConnection = nil
-                WindUI:Notify({
-                    Title = "DUNE MULTI HUB",
-                    Content = "Auto-disabled Auto Equip Pan.",
-                    Duration = 1,
-                })
-            end
-            
-            -- Stop Auto Shake
-            if autoShakeConnection then
-                autoShakeRunning = false
-                task.cancel(autoShakeConnection)
-                autoShakeConnection = nil
-                WindUI:Notify({
-                    Title = "DUNE MULTI HUB",
-                    Content = "Auto-disabled Auto Shake.",
-                    Duration = 1,
-                })
-            end
-            
-            -- Stop Auto Fill Pan
-            if autoFillPanConnection then
-                autoFillPanRunning = false
-                task.cancel(autoFillPanConnection)
-                autoFillPanConnection = nil
-                WindUI:Notify({
-                    Title = "DUNE MULTI HUB",
-                    Content = "Auto-disabled Auto Fill Pan.",
-                    Duration = 1,
-                })
-            end
-            
-            if autoFarmConnection then
-                task.cancel(autoFarmConnection)
-                autoFarmConnection = nil
-            end
-            
-            -- Remove markers
-            pcall(function()
-                if workspace:FindFirstChild("SandMarker") then
-                    workspace.SandMarker:Destroy()
-                end
-                if workspace:FindFirstChild("WaterMarker") then
-                    workspace.WaterMarker:Destroy()
-                end
-            end)
-            
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Auto Farm deactivated - All systems stopped.",
-                Duration = 2,
-            })
-        end
-    end
+GeneralTab:Button({
+	Title = 'Water Position',
+	Description = 'Save your current position as the water location',
+	CallBack = function()
+		local player = game.Players.LocalPlayer
+		local character = player.Character
+		
+		if character and character:FindFirstChild("HumanoidRootPart") then
+			waterPosition = character.HumanoidRootPart.Position
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Water position saved! Position: ' .. math.floor(waterPosition.X) .. ', ' .. math.floor(waterPosition.Y) .. ', ' .. math.floor(waterPosition.Z),
+				Duration = 3
+			})
+			print("Water Position saved: ", waterPosition)
+		else
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Error: Character not found!',
+				Duration = 2
+			})
+		end
+	end
 })
 
-Tabs.MainTab:Toggle({
-    Title = "Auto Fill Pan",
-    Desc = "Automatically fills your pan when equipped",
-    Value = false,
-    Callback = function(state) 
-        -- Prevent manual toggle when Auto Farm is running
-        if autoFarmRunning and state then
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Cannot enable Auto Fill Pan while Auto Farm is running!",
-                Duration = 3,
-            })
-            return
-        end
-        
-        autoFillPanRunning = state
-        print("Auto Fill Pan: " .. tostring(state))
-        
-        if state then
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Auto Fill Pan activated!",
-                Duration = 2,
-            })
-            
-            -- Start the auto fill loop using spawn instead of Heartbeat
-            autoFillPanConnection = task.spawn(function()
-                while autoFillPanRunning do
-                    local player = game.Players.LocalPlayer
-                    local character = player.Character
-                    
-                    if character and character:FindFirstChildWhichIsA("Tool") then
-                        local tool = character:FindFirstChildWhichIsA("Tool")
-                        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
-                        
-                        -- Check if it's a pan and we have required components
-                        if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") and humanoidRootPart then
-                            local scripts = tool.Scripts
-                            
-                            -- Check if we have the required remotes
-                            if scripts:FindFirstChild("ToggleShovelActive") and scripts:FindFirstChild("Collect") then
-                                local toggleShovelActive = scripts.ToggleShovelActive
-                                local collect = scripts.Collect
-                                
-                                -- Check if pan is not full
-                                local currentFill = tool:GetAttribute("Fill") or 0
-                                local capacity = player.Stats:GetAttribute("Capacity") or 100
-                                
-                                if currentFill < capacity then
-                                    -- Perfect timing approach - HOLD and RELEASE method
-                                    pcall(function()
-                                        local VirtualInputManager = game:GetService("VirtualInputManager")
-                                        
-                                        -- Start digging immediately without delays
-                                        local viewportSize = workspace.CurrentCamera.ViewportSize
-                                        local centerX = viewportSize.X / 2
-                                        local centerY = viewportSize.Y / 2
-                                        VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 1)
-                                        
-                                        -- Wait for dig bar and monitor for perfect timing
-                                        local toolUI = player.PlayerGui:FindFirstChild("ToolUI")
-                                        if toolUI then
-                                            local digBar = toolUI:FindFirstChild("DigBar")
-                                            if digBar and digBar:FindFirstChild("Line") then
-                                                local line = digBar.Line
-                                                
-                                                -- Wait for dig bar to appear (faster checking)
-                                                local attempts = 0
-                                                while not digBar.Visible and attempts < 30 do
-                                                    task.wait(0.005) -- Much faster checking - 5ms intervals
-                                                    attempts = attempts + 1
-                                                end
-                                                
-                                                if digBar.Visible then
-                                                    -- INSTANT PERFECT TIMING: Directly manipulate the bar position
-                                                    local line = digBar.Line
-                                                    local digSpeed = player.Stats:GetAttribute("DigSpeed") or 1
-                                                    local perfectThreshold = math.max(0.05, 0.05 * digSpeed)
-                                                    if _G.mobile then
-                                                        perfectThreshold = math.max(0.1, 0.1 * digSpeed)
-                                                    end
-                                                    
-                                                    -- Calculate perfect position and set it directly
-                                                    local perfectPosition = perfectThreshold - 0.001 -- Slightly inside perfect zone
-                                                    
-                                                    -- Directly set the line position to perfect area
-                                                    pcall(function()
-                                                        line.Position = UDim2.new(line.Position.X.Scale, line.Position.X.Offset, perfectPosition, line.Position.Y.Offset)
-                                                    end)
-                                                    
-                                                    -- Small delay to ensure position is set
-                                                    task.wait(0.01)
-                                                    
-                                                    -- Now release at perfect timing
-                                                    local viewportSize = workspace.CurrentCamera.ViewportSize
-                                                    local centerX = viewportSize.X / 2
-                                                    local centerY = viewportSize.Y / 2
-                                                    
-                                                    -- Release mouse button
-                                                    VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-                                                    task.wait(0.005)
-                                                    VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-                                                    
-                                                    -- Try to directly call the Collect remote
-                                                    task.spawn(function()
-                                                        local quality = 1 -- Best quality for perfect timing
-                                                        if collect and collect:IsA("RemoteFunction") then
-                                                            collect:InvokeServer(quality)
-                                                        end
-                                                    end)
-                                                else
-                                                    -- Release if dig bar never appeared
-                                                    local viewportSize = workspace.CurrentCamera.ViewportSize
-                                                    local centerX = viewportSize.X / 2
-                                                    local centerY = viewportSize.Y / 2
-                                                    VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-                                                end
-                                            else
-                                                -- Fallback: Fixed timing hold and release
-                                                task.wait(0.3)
-                                                local viewportSize = workspace.CurrentCamera.ViewportSize
-                                                local centerX = viewportSize.X / 2
-                                                local centerY = viewportSize.Y / 2
-                                                VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-                                            end
-                                        else
-                                            -- Release if no toolUI found
-                                            local viewportSize = workspace.CurrentCamera.ViewportSize
-                                            local centerX = viewportSize.X / 2
-                                            local centerY = viewportSize.Y / 2
-                                            VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
-                                        end
-                                        -- Reset the digging state when we're done
-                                        task.delay(0.1, function()
-                                            if tool and tool.Parent == character and tool:FindFirstChild("Scripts") then
-                                                tool.Scripts.ToggleShovelActive:FireServer(false)
-                                            end
-                                        end)
-                                    end)
-                                    
-                                    -- Wait for cycle to complete (instant perfect timing)
-                                    task.wait(0.1)
-                                    if not autoFillPanRunning then break end
-                                else
-                                    WindUI:Notify({
-                                        Title = "DUNE MULTI HUB",
-                                        Content = "Pan is full! Go wash it in water.",
-                                        Duration = 3,
-                                    })
-                                    task.wait(5) -- Wait longer when pan is full
-                                    if not autoFillPanRunning then break end
-                                end
-                            else
-                                task.wait(1) -- Wait if remotes not found
-                                if not autoFillPanRunning then break end
-                            end
-                        else
-                            task.wait(1) -- Wait if no pan equipped
-                            if not autoFillPanRunning then break end
-                        end
-                    else
-                        task.wait(1) -- Wait if no tool equipped
-                        if not autoFillPanRunning then break end
-                    end
-                end
-            end)
-        else
-            -- Stop the auto fill
-            autoFillPanRunning = false
-            if autoFillPanConnection then
-                task.cancel(autoFillPanConnection)
-                autoFillPanConnection = nil
-            end
-            
-            WindUI:Notify({
-                Title = "DUNE MULTI HUB",
-                Content = "Auto Fill Pan deactivated.",
-                Duration = 2,
-            })
-        end
-    end
+GeneralTab:Toggle({
+	Title = 'Sell After Shaking',
+	Description = 'When enabled, AutoFarm will automatically go to nearest merchant and sell items after shaking',
+	Value = false,
+	CallBack = function(state)
+		sellAfterShaking = state
+		print("Sell After Shaking: " .. tostring(state))
+		
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Sell After Shaking ' .. (state and 'enabled' or 'disabled') .. '!',
+			Duration = 2
+		})
+	end
 })
 
--- Window close handler
-Window:OnClose(function()
-    print("DUNE MULTI HUB closed.")
-end)
+GeneralTab:Toggle({
+	Title = 'AutoFarm',
+	Description = 'Automatically farm between sand and water positions',
+	Value = false,
+	CallBack = function(state)
+		autoFarmRunning = state
+		print("AutoFarm: " .. tostring(state))
+		
+		if state then
+			-- Check if positions are set before starting
+			if not sandPosition or not waterPosition then
+				autoFarmRunning = false
+				
+				syde:Notify({
+					Title = 'DUNE HUB',
+					Content = 'Please set both Sand Position and Water Position before starting AutoFarm!',
+					Duration = 4
+				})
+				return
+			end
+			
+			-- Auto-enable helper features for AutoFarm
+			if not autoEquipPanRunning then
+				autoEquipPanRunning = true
+				autoEquipPanConnection = task.spawn(function()
+					while autoEquipPanRunning do
+						local player = game.Players.LocalPlayer
+						local character = player.Character
+						local backpack = player.Backpack
+						
+						if character and backpack then
+							local equippedTool = character:FindFirstChildWhichIsA("Tool")
+							local hasPanEquipped = equippedTool and equippedTool.Name:find("Pan")
+							
+							if not hasPanEquipped then
+								local panInBackpack = nil
+								for _, tool in pairs(backpack:GetChildren()) do
+									if tool:IsA("Tool") and tool.Name:find("Pan") then
+										panInBackpack = tool
+										break
+									end
+								end
+								
+								if panInBackpack then
+									local humanoid = character:FindFirstChild("Humanoid")
+									if humanoid then
+										humanoid:EquipTool(panInBackpack)
+									end
+								end
+							end
+						end
+						
+						task.wait(1)
+						if not autoEquipPanRunning then break end
+					end
+				end)
+			end
+			
+			if not autoFillPanRunning then
+				autoFillPanRunning = true
+				autoFillPanConnection = task.spawn(function()
+					while autoFillPanRunning do
+						local player = game.Players.LocalPlayer
+						local character = player.Character
+						
+						if character and character:FindFirstChildWhichIsA("Tool") then
+							local tool = character:FindFirstChildWhichIsA("Tool")
+							local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+							
+							if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") and humanoidRootPart then
+								local scripts = tool.Scripts
+								
+								if scripts:FindFirstChild("ToggleShovelActive") and scripts:FindFirstChild("Collect") then
+									local currentFill = tool:GetAttribute("Fill") or 0
+									local capacity = player.Stats:GetAttribute("Capacity") or 100
+									
+									-- Check if player is at the correct sand position
+									if not isAtCorrectPosition("dig") then
+										-- Player is not at sand position, wait
+										task.wait(0.5) -- Reduced from 1 second
+										if not autoFillPanRunning then break end
+										continue
+									end
+									
+									-- Faster velocity check (reduced wait times)
+									local velocity = humanoidRootPart.AssemblyLinearVelocity
+									if velocity and velocity.Magnitude > 8 then -- Increased threshold
+										task.wait(0.2) -- Reduced from 0.5
+										if not autoFillPanRunning then break end
+										continue
+									end
+									
+									-- Removed double velocity check for speed
+									
+									if currentFill < capacity then
+										pcall(function()
+											local VirtualInputManager = game:GetService("VirtualInputManager")
+											local viewportSize = workspace.CurrentCamera.ViewportSize
+											local centerX = viewportSize.X / 2
+											local centerY = viewportSize.Y / 2
+											VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 1)
+											
+											local toolUI = player.PlayerGui:FindFirstChild("ToolUI")
+											if toolUI then
+												local digBar = toolUI:FindFirstChild("DigBar")
+												if digBar and digBar:FindFirstChild("Line") then
+													local line = digBar.Line
+													local attempts = 0
+													-- Faster dig bar wait (reduced attempts and wait time)
+													while not digBar.Visible and attempts < 15 do -- Reduced from 30
+														task.wait(0.002) -- Reduced from 0.005
+														attempts = attempts + 1
+													end
+													
+													if digBar.Visible then
+														local digSpeed = player.Stats:GetAttribute("DigSpeed") or 1
+														local perfectThreshold = math.max(0.05, 0.05 * digSpeed)
+														local perfectPosition = perfectThreshold - 0.001
+														
+														pcall(function()
+															line.Position = UDim2.new(line.Position.X.Scale, line.Position.X.Offset, perfectPosition, line.Position.Y.Offset)
+														end)
+														
+														-- Faster mouse release timing
+														task.wait(0.005) -- Reduced from 0.01
+														VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+														-- Removed second mouse release delay
+														
+														task.spawn(function()
+															local quality = 1
+															local collect = scripts:FindFirstChild("Collect")
+															if collect and collect:IsA("RemoteFunction") then
+																collect:InvokeServer(quality)
+															end
+														end)
+													else
+														VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+													end
+												else
+													task.wait(0.1) -- Reduced from 0.3
+													VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+												end
+											else
+												VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+											end
+											
+											task.delay(0.05, function() -- Reduced from 0.1
+												if tool and tool.Parent == character and tool:FindFirstChild("Scripts") then
+													tool.Scripts.ToggleShovelActive:FireServer(false)
+												end
+											end)
+										end)
+										
+										task.wait(0.05) -- Reduced from 0.1 for faster digging
+										if not autoFillPanRunning then break end
+									else
+										task.wait(2) -- Reduced from 5 when pan is full
+										if not autoFillPanRunning then break end
+									end
+								else
+									task.wait(0.5) -- Reduced from 1
+									if not autoFillPanRunning then break end
+								end
+							else
+								task.wait(0.5) -- Reduced from 1  
+								if not autoFillPanRunning then break end
+							end
+						else
+							task.wait(0.5) -- Reduced from 1
+							if not autoFillPanRunning then break end
+						end
+					end
+				end)
+			end
+			
+			if not autoShakeRunning then
+				autoShakeRunning = true
+				autoShakeConnection = task.spawn(function()
+					while autoShakeRunning do
+						local player = game.Players.LocalPlayer
+						local character = player.Character
+						
+						if character and character:FindFirstChildWhichIsA("Tool") then
+							local tool = character:FindFirstChildWhichIsA("Tool")
+							if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") and character:GetAttribute("Panning") then
+								local shakeRemote = tool.Scripts:FindFirstChild("Shake")
+								if shakeRemote then
+									while character:GetAttribute("Panning") and autoShakeRunning do
+										if not autoShakeRunning then break end
+										shakeRemote:FireServer()
+										task.wait(0.1)
+										if not autoShakeRunning then break end
+									end
+								end
+							end
+						end
+						
+						if character and character:FindFirstChild("HumanoidRootPart") and character:FindFirstChildWhichIsA("Tool") then
+							local tool = character:FindFirstChildWhichIsA("Tool")
+							local humanoidRootPart = character.HumanoidRootPart
+							
+							if tool.Name:find("Pan") and tool:FindFirstChild("Scripts") then
+								local scripts = tool.Scripts
+								local currentFill = tool:GetAttribute("Fill") or 0
+								local capacity = player.Stats:GetAttribute("Capacity") or 100
+								
+								if currentFill >= capacity then
+									-- Check if player is at the correct water position
+									if not isAtCorrectPosition("shake") then
+										-- Player is not at water position, wait
+										task.wait(1)
+										continue
+									end
+									
+									local raycastParams = RaycastParams.new()
+									raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+									raycastParams.FilterDescendantsInstances = {character}
+									
+									local rayOrigin = humanoidRootPart.Position
+									local rayDirection = Vector3.new(0, -10, 0)
+									local raycastResult = workspace:Raycast(rayOrigin, rayDirection, raycastParams)
+									
+									local isInWater = false
+									if raycastResult then
+										if raycastResult.Material == Enum.Material.Water then
+											isInWater = true
+										elseif raycastResult.Instance and raycastResult.Instance:IsDescendantOf(workspace:FindFirstChild("Water") or workspace) then
+											isInWater = true
+										end
+									end
+									
+									if isInWater then
+										if scripts:FindFirstChild("Shake") then
+											local shakeRemote = scripts.Shake
+											local isAlreadyPanning = character:GetAttribute("Panning")
+											
+											if isAlreadyPanning then
+												while character:GetAttribute("Panning") and autoShakeRunning do
+													if not autoShakeRunning then break end
+													shakeRemote:FireServer()
+													task.wait(0.1)
+													if not autoShakeRunning then break end
+												end
+												task.wait(2)
+											else
+												if scripts:FindFirstChild("Pan") then
+													local panRemote = scripts.Pan
+													pcall(function()
+														if panRemote and panRemote:IsA("RemoteFunction") then
+															panRemote:InvokeServer()
+														end
+													end)
+												end
+												
+												task.wait(0.5)
+												while character:GetAttribute("Panning") and autoShakeRunning do
+													if not autoShakeRunning then break end
+													shakeRemote:FireServer()
+													task.wait(0.1)
+													if not autoShakeRunning then break end
+												end
+												task.wait(2)
+											end
+										else
+											task.wait(1)
+										end
+									else
+										task.wait(1)
+									end
+								else
+									task.wait(1)
+								end
+							else
+								task.wait(1)
+							end
+						else
+							task.wait(1)
+						end
+					end
+				end)
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'AutoFarm activated with ' .. autoFarmMode .. ' mode! Auto-enabled helper features.',
+				Duration = 3
+			})
+			
+			-- Start the intelligent autofarm loop
+			autoFarmConnection = task.spawn(function()
+				while autoFarmRunning do
+					if sandPosition and waterPosition then
+						local player = game.Players.LocalPlayer
+						local character = player.Character
+						
+						if character and character:FindFirstChild("HumanoidRootPart") then
+							local humanoidRootPart = character.HumanoidRootPart
+							
+							-- Check if player has a pan equipped
+							local currentFill, capacity, hasPan = getPanFillStatus()
+							if not hasPan then
+								-- No pan equipped, wait for auto equip to handle it
+								task.wait(2)
+								continue
+							end
+							
+							-- Get current location status
+							local playerInWater = isPlayerInWater()
+							
+							-- Smart decision making based on pan status and location
+							if currentFill >= capacity then
+								-- Pan is full - need to go to water for shaking
+								if not playerInWater then
+									print("Pan is full (" .. currentFill .. "/" .. capacity .. "), moving to water position")
+									
+									-- Move to water position
+									if autoFarmMode == "Teleport" then
+										humanoidRootPart.CFrame = CFrame.new(waterPosition)
+									elseif autoFarmMode == "Tween" then
+										local TweenService = game:GetService("TweenService")
+										local tween = TweenService:Create(
+											humanoidRootPart,
+											TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+											{CFrame = CFrame.new(waterPosition)}
+										)
+										tween:Play()
+										tween.Completed:Wait()
+									elseif autoFarmMode == "Walk" then
+										local humanoid = character:FindFirstChild("Humanoid")
+										if humanoid then
+											-- Set high-speed walking
+											local originalWalkSpeed = humanoid.WalkSpeed
+											humanoid.WalkSpeed = 50 -- High speed walking
+											
+											-- Direct walking to water position
+											humanoid:MoveTo(waterPosition)
+											
+											-- Wait for movement to complete or timeout
+											local startTime = tick()
+											local timeout = 10 -- 10 second timeout
+											while (humanoidRootPart.Position - waterPosition).Magnitude > 5 and (tick() - startTime) < timeout do
+												task.wait(0.1)
+											end
+											
+											-- Restore original walkspeed
+											humanoid.WalkSpeed = originalWalkSpeed
+										end
+									end
+								else
+									print("Pan is full and already in water, waiting for shaking to complete")
+								end
+								
+								-- Stay at water position until pan is completely empty
+								while currentFill > 0 and autoFarmRunning do
+									task.wait(1) -- Check every second for faster response
+									currentFill, capacity, hasPan = getPanFillStatus()
+									if not hasPan then break end
+									
+									print("Shaking - Pan fill: " .. currentFill .. "/" .. capacity)
+									
+									-- If pan becomes empty, break immediately
+									if currentFill <= 0 then
+										print("Pan is now completely empty (" .. currentFill .. "), ready for next action")
+										break
+									end
+								end
+								
+								-- After shaking is complete and pan is empty, check if we should sell
+								if sellAfterShaking and currentFill <= 0 then
+									print("Selling items after shaking...")
+									local sellSuccess = goToMerchantAndSell(autoFarmMode)
+									
+									if sellSuccess then
+										syde:Notify({
+											Title = 'DUNE HUB',
+											Content = 'Items sold successfully! Continuing farming loop...',
+											Duration = 2
+										})
+									end
+									
+									-- Brief wait after selling before continuing to sand position
+									task.wait(1)
+									
+									-- After selling, immediately go to sand position to restart the farming cycle
+									print("After selling, going to sand position to continue farming...")
+									if autoFarmMode == "Teleport" then
+										humanoidRootPart.CFrame = CFrame.new(sandPosition)
+									elseif autoFarmMode == "Tween" then
+										local TweenService = game:GetService("TweenService")
+										local tween = TweenService:Create(
+											humanoidRootPart,
+											TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+											{CFrame = CFrame.new(sandPosition)}
+										)
+										tween:Play()
+										tween.Completed:Wait()
+									elseif autoFarmMode == "Walk" then
+										local humanoid = character:FindFirstChild("Humanoid")
+										if humanoid then
+											-- Set high-speed walking
+											local originalWalkSpeed = humanoid.WalkSpeed
+											humanoid.WalkSpeed = 50 -- High speed walking
+											
+											-- Direct walking to sand position
+											humanoid:MoveTo(sandPosition)
+											
+											-- Wait for movement to complete or timeout
+											local startTime = tick()
+											local timeout = 10 -- 10 second timeout
+											while (humanoidRootPart.Position - sandPosition).Magnitude > 5 and (tick() - startTime) < timeout do
+												task.wait(0.1)
+											end
+											
+											-- Restore original walkspeed
+											humanoid.WalkSpeed = originalWalkSpeed
+										end
+									end
+									
+									-- CONTINUOUS POSITION CHECK: Keep moving player until they reach sand position
+									local maxAttempts = 100 -- Maximum attempts to prevent infinite loop
+									local attempts = 0
+									while not isAtCorrectPosition("dig") and autoFarmRunning and attempts < maxAttempts do
+										attempts = attempts + 1
+										print("Moving to sand position... Attempt " .. attempts .. "/100")
+										
+										-- Continuously move player to sand position regardless of distance
+										if autoFarmMode == "Teleport" then
+											humanoidRootPart.CFrame = CFrame.new(sandPosition)
+										elseif autoFarmMode == "Tween" then
+											local TweenService = game:GetService("TweenService")
+											local quickTween = TweenService:Create(
+												humanoidRootPart,
+												TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+												{CFrame = CFrame.new(sandPosition)}
+											)
+											quickTween:Play()
+											quickTween.Completed:Wait()
+										elseif autoFarmMode == "Walk" then
+											-- Direct movement to exact position
+											local humanoid = character:FindFirstChild("Humanoid")
+											if humanoid then
+												humanoid:MoveTo(sandPosition)
+											end
+										end
+										
+										task.wait(0.2) -- Brief wait before checking again
+									end
+									
+									if isAtCorrectPosition("dig") then
+										print("✅ Successfully reached sand position! Ready to continue digging cycle...")
+									else
+										print("⚠️ Failed to reach sand position after " .. maxAttempts .. " attempts, continuing anyway...")
+									end
+								end
+								
+							elseif currentFill <= 0 then
+								-- Pan is empty - need to go to sand for digging
+								if playerInWater then
+									print("Pan is empty (" .. currentFill .. "/" .. capacity .. "), moving to sand position")
+									
+									-- Move to sand position
+									if autoFarmMode == "Teleport" then
+										humanoidRootPart.CFrame = CFrame.new(sandPosition)
+									elseif autoFarmMode == "Tween" then
+										local TweenService = game:GetService("TweenService")
+										local tween = TweenService:Create(
+											humanoidRootPart,
+											TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+											{CFrame = CFrame.new(sandPosition)}
+										)
+										tween:Play()
+										tween.Completed:Wait()
+									elseif autoFarmMode == "Walk" then
+										local humanoid = character:FindFirstChild("Humanoid")
+										if humanoid then
+											-- Set high-speed walking
+											local originalWalkSpeed = humanoid.WalkSpeed
+											humanoid.WalkSpeed = 50 -- High speed walking
+											
+											-- Direct walking to sand position
+											humanoid:MoveTo(sandPosition)
+											
+											-- Wait for movement to complete or timeout
+											local startTime = tick()
+											local timeout = 10 -- 10 second timeout
+											while (humanoidRootPart.Position - sandPosition).Magnitude > 5 and (tick() - startTime) < timeout do
+												task.wait(0.1)
+											end
+											
+											-- Restore original walkspeed
+											humanoid.WalkSpeed = originalWalkSpeed
+										end
+									end
+								else
+									print("Pan is empty and already at sand, waiting for digging to complete")
+								end
+								
+								-- Stay at sand position until pan is full with real-time monitoring
+								while currentFill < capacity and autoFarmRunning do
+									task.wait(0.5) -- Check every 0.5 seconds for immediate detection
+									local previousFill = currentFill
+									currentFill, capacity, hasPan = getPanFillStatus()
+									if not hasPan then break end
+									
+									-- Show progress only when fill changes
+									if currentFill ~= previousFill then
+										print("Digging - Pan fill: " .. currentFill .. "/" .. capacity)
+									end
+									
+									-- IMMEDIATE detection when pan becomes full
+									if currentFill >= capacity then
+										print("Pan is now full (" .. currentFill .. "/" .. capacity .. "), immediately moving to water!")
+										break
+									end
+								end
+								
+							else
+								-- Pan is partially filled - make smart decision based on current location and fill level
+								print("Pan partially filled (" .. currentFill .. "/" .. capacity .. "), current location: " .. (playerInWater and "water" or "sand"))
+								
+								if currentFill > (capacity * 0.8) then
+									-- Pan is almost full (80%+), go to water for shaking
+									if not playerInWater then
+										print("Pan almost full, moving to water to shake")
+										
+										-- Move to water position
+										if autoFarmMode == "Teleport" then
+											humanoidRootPart.CFrame = CFrame.new(waterPosition)
+										elseif autoFarmMode == "Tween" then
+											local TweenService = game:GetService("TweenService")
+											local tween = TweenService:Create(
+												humanoidRootPart,
+												TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+												{CFrame = CFrame.new(waterPosition)}
+											)
+											tween:Play()
+											tween.Completed:Wait()
+										elseif autoFarmMode == "Walk" then
+											local humanoid = character:FindFirstChild("Humanoid")
+											if humanoid then
+												-- Set high-speed walking
+												local originalWalkSpeed = humanoid.WalkSpeed
+												humanoid.WalkSpeed = 50 -- High speed walking
+												
+												-- Direct walking to water position
+												humanoid:MoveTo(waterPosition)
+												
+												-- Wait for movement to complete or timeout
+												local startTime = tick()
+												local timeout = 10 -- 10 second timeout
+												while (humanoidRootPart.Position - waterPosition).Magnitude > 5 and (tick() - startTime) < timeout do
+													task.wait(0.1)
+												end
+												
+												-- Restore original walkspeed
+												humanoid.WalkSpeed = originalWalkSpeed
+											end
+										end
+									end
+									
+									-- Wait for shaking to progress
+									task.wait(3)
+								else
+									-- Pan has room, go to sand for more digging
+									if playerInWater then
+										print("Pan has room, moving to sand to dig more")
+										
+										-- Move to sand position
+										if autoFarmMode == "Teleport" then
+											humanoidRootPart.CFrame = CFrame.new(sandPosition)
+										elseif autoFarmMode == "Tween" then
+											local TweenService = game:GetService("TweenService")
+											local tween = TweenService:Create(
+												humanoidRootPart,
+												TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+												{CFrame = CFrame.new(sandPosition)}
+											)
+											tween:Play()
+											tween.Completed:Wait()
+										elseif autoFarmMode == "Walk" then
+											local humanoid = character:FindFirstChild("Humanoid")
+											if humanoid then
+												-- Set high-speed walking
+												local originalWalkSpeed = humanoid.WalkSpeed
+												humanoid.WalkSpeed = 50 -- High speed walking
+												
+												-- Direct walking to sand position
+												humanoid:MoveTo(sandPosition)
+												
+												-- Wait for movement to complete or timeout
+												local startTime = tick()
+												local timeout = 10 -- 10 second timeout
+												while (humanoidRootPart.Position - sandPosition).Magnitude > 5 and (tick() - startTime) < timeout do
+													task.wait(0.1)
+												end
+												
+												-- Restore original walkspeed
+												humanoid.WalkSpeed = originalWalkSpeed
+											end
+										end
+									end
+									
+									-- Wait for digging to progress
+									task.wait(3)
+								end
+							end
+						else
+							task.wait(2)
+						end
+					else
+						task.wait(2)
+					end
+					
+					task.wait(0.5) -- Faster cycle time for more responsive behavior
+				end
+			end)
+		else
+			-- Stop the autofarm and disable helper features
+			autoFarmRunning = false
+			if autoFarmConnection then
+				task.cancel(autoFarmConnection)
+				autoFarmConnection = nil
+			end
+			
+			-- Disable auto-enabled helper features
+			autoEquipPanRunning = false
+			if autoEquipPanConnection then
+				task.cancel(autoEquipPanConnection)
+				autoEquipPanConnection = nil
+			end
+			
+			autoFillPanRunning = false
+			if autoFillPanConnection then
+				task.cancel(autoFillPanConnection)
+				autoFillPanConnection = nil
+			end
+			
+			autoShakeRunning = false
+			if autoShakeConnection then
+				task.cancel(autoShakeConnection)
+				autoShakeConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'AutoFarm deactivated. Auto-disabled helper features.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+-- SUB Tab - Crafting System
+SUBTab:Section('Crafting Automation')
+
+-- SUB Tab - Store System  
+SUBTab:Section('Store')
+
+-- Store group boxes and items based on the game's actual shop structure
+local panItems = {
+	"Plastic Pan", "Metal Pan", "Silver Pan", "Golden Pan", "Diamond Pan", "Magnetic Pan", 
+	"Meteoric Pan", "Aurora Pan", "Dragonflame Pan", "Fossilized Pan"
+}
+
+local shovelItems = {
+	"Iron Shovel", "Reinforced Shovel", "Silver Shovel", "Steel Shovel", "Golden Shovel", 
+	"Diamond Shovel", "Meteoric Shovel", "Divine Shovel", "Dragonflame Shovel", "Fossilized Shovel"
+}
+
+local potionItems = {
+	"Basic Capacity Potion", "Greater Capacity Potion", "Basic Luck Potion", "Greater Luck Potion",
+	"Merchant's Potion", "Supreme Luck Potion", "Volcanic Luck Potion", "Volcanic Strength Potion"
+}
+
+local sluiceItems = {
+	"Gold Sluice Box", "Steel Sluice Box", "Wood Sluice Box", "Enchanted Sluice", 
+	"Obsidian Sluice Box", "Dragonflame Sluice", "Fossilized Sluice"
+}
+
+local totemItems = {
+	"Luck Totem", "Strength Totem"
+}
+
+local specialItems = {
+	"Earthbreaker", "World Shaker", "The Excavator"
+}
+
+-- Store purchase system variables
+local selectedPan = nil
+local selectedShovel = nil
+local selectedPotion = nil
+local selectedSluiceBox = nil
+local selectedTotem = nil
+local selectedSpecialEquipment = nil
+
+-- Item location mapping (where each item can be found in the game world)
+local itemLocations = {
+	-- Pans
+	["Plastic Pan"] = "StarterTown",
+	["Metal Pan"] = "StarterTown", 
+	["Silver Pan"] = "RiverTown",
+	["Golden Pan"] = "RiverTown",
+	["Diamond Pan"] = "RiverTown",
+	["Magnetic Pan"] = "Cavern",
+	["Meteoric Pan"] = "Delta", 
+	["Aurora Pan"] = "Beach",
+	["Dragonflame Pan"] = "Volcano",
+	["Fossilized Pan"] = "Cavern",
+	
+	-- Shovels
+	["Iron Shovel"] = "StarterTown",
+	["Reinforced Shovel"] = "StarterTown",
+	["Silver Shovel"] = "RiverTown", 
+	["Steel Shovel"] = "RiverTown",
+	["Golden Shovel"] = "RiverTown",
+	["Diamond Shovel"] = "RiverTown",
+	["Meteoric Shovel"] = "Delta",
+	["Divine Shovel"] = "Beach",
+	["Dragonflame Shovel"] = "Volcano",
+	["Fossilized Shovel"] = "Cavern",
+	
+	-- Potions
+	["Basic Capacity Potion"] = "StarterTown",
+	["Greater Capacity Potion"] = "RiverTown",
+	["Basic Luck Potion"] = "StarterTown", 
+	["Greater Luck Potion"] = "RiverTown",
+	["Merchant's Potion"] = "RiverTown",
+	["Supreme Luck Potion"] = "Delta",
+	["Volcanic Luck Potion"] = "Volcano",
+	["Volcanic Strength Potion"] = "Volcano",
+	
+	-- Sluice Boxes
+	["Gold Sluice Box"] = "RiverTown",
+	["Steel Sluice Box"] = "RiverTown", 
+	["Wood Sluice Box"] = "StarterTown",
+	["Enchanted Sluice"] = "Delta",
+	["Obsidian Sluice Box"] = "Volcano",
+	["Dragonflame Sluice"] = "Volcano",
+	["Fossilized Sluice"] = "Cavern",
+	
+	-- Totems 
+	["Luck Totem"] = "Delta",
+	["Strength Totem"] = "Volcano",
+	
+	-- Special Equipment
+	["Earthbreaker"] = "Volcano",
+	["World Shaker"] = "Volcano", 
+	["The Excavator"] = "Cavern"
+}
+
+-- Function to purchase an item from anywhere
+local function purchaseItem(itemName, itemType)
+	pcall(function()
+		local player = game.Players.LocalPlayer
+		local location = itemLocations[itemName]
+		
+		if not location then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Unknown location for ' .. itemName .. '!',
+				Duration = 3
+			})
+			return
+		end
+		
+		-- Try to find the item in the Purchasable workspace
+		local purchasableArea = workspace:WaitForChild("Purchasable", 5)
+		if not purchasableArea then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Could not find Purchasable area in workspace!',
+				Duration = 3
+			})
+			return
+		end
+		
+		local locationArea = purchasableArea:WaitForChild(location, 5)
+		if not locationArea then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Could not find ' .. location .. ' area!',
+				Duration = 3
+			})
+			return
+		end
+		
+		local itemModel = locationArea:WaitForChild(itemName, 5)
+		if not itemModel then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Could not find ' .. itemName .. ' in ' .. location .. '!',
+				Duration = 3
+			})
+			return
+		end
+		
+		local shopItem = itemModel:WaitForChild("ShopItem", 5)
+		if not shopItem then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Could not find ShopItem for ' .. itemName .. '!',
+				Duration = 3
+			})
+			return
+		end
+		
+		-- Get the price for display
+		local price = shopItem:GetAttribute("Price") or 0
+		local shardPrice = shopItem:GetAttribute("ShardPrice") or 0
+		
+		-- Get the buy remote
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		if ReplicatedStorage and ReplicatedStorage:FindFirstChild("Remotes") then
+			local remotes = ReplicatedStorage.Remotes
+			if remotes:FindFirstChild("Shop") and remotes.Shop:FindFirstChild("BuyItem") then
+				local BuyItem = remotes.Shop.BuyItem
+				
+				if BuyItem and BuyItem:IsA("RemoteFunction") then
+					-- Attempt to purchase
+					local success = BuyItem:InvokeServer(shopItem)
+					
+					if success then
+						local priceText = ""
+						if price > 0 then
+							priceText = "$" .. price
+						elseif shardPrice > 0 then
+							priceText = shardPrice .. " Shards"
+						end
+						
+						syde:Notify({
+							Title = 'DUNE HUB',
+							Content = 'Successfully purchased ' .. itemName .. ' for ' .. priceText .. '!',
+							Duration = 3
+						})
+						
+						-- Play purchase sound
+						pcall(function()
+							game.SoundService.SoundEffects.Shop.Buy:Play()
+						end)
+					else
+						syde:Notify({
+							Title = 'DUNE HUB',
+							Content = 'Failed to purchase ' .. itemName .. '! Check your money/shards.',
+							Duration = 3
+						})
+						
+						-- Play error sound
+						pcall(function()
+							game.SoundService.UI.Error:Play()
+						end)
+					end
+				end
+			end
+		end
+	end)
+end
+
+SUBTab:Dropdown({
+	Title = 'Pans',
+	Description = 'Select a pan to purchase',
+	Options = panItems,
+	PlaceHolder = 'Select a pan...',
+	CallBack = function(selected)
+		selectedPan = selected
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Selected pan: ' .. selected,
+			Duration = 2
+		})
+	end
+})
+
+SUBTab:Dropdown({
+	Title = 'Shovels',
+	Description = 'Select a shovel to purchase', 
+	Options = shovelItems,
+	PlaceHolder = 'Select a shovel...',
+	CallBack = function(selected)
+		selectedShovel = selected
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Selected shovel: ' .. selected,
+			Duration = 2
+		})
+	end
+})
+
+SUBTab:Dropdown({
+	Title = 'Potions',
+	Description = 'Select a potion to purchase',
+	Options = potionItems,
+	PlaceHolder = 'Select a potion...',
+	CallBack = function(selected)
+		selectedPotion = selected
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Selected potion: ' .. selected,
+			Duration = 2
+		})
+	end
+})
+
+SUBTab:Dropdown({
+	Title = 'Sluice Boxes',
+	Description = 'Select a sluice box to purchase',
+	Options = sluiceItems,
+	PlaceHolder = 'Select a sluice box...',
+	CallBack = function(selected)
+		selectedSluiceBox = selected
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Selected sluice box: ' .. selected,
+			Duration = 2
+		})
+	end
+})
+
+SUBTab:Dropdown({
+	Title = 'Totems',
+	Description = 'Select a totem to purchase',
+	Options = totemItems,
+	PlaceHolder = 'Select a totem...',
+	CallBack = function(selected)
+		selectedTotem = selected
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Selected totem: ' .. selected,
+			Duration = 2
+		})
+	end
+})
+
+SUBTab:Dropdown({
+	Title = 'Special Equipment',
+	Description = 'Select special equipment to purchase',
+	Options = specialItems,
+	PlaceHolder = 'Select special equipment...',
+	CallBack = function(selected)
+		selectedSpecialEquipment = selected
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Selected special equipment: ' .. selected,
+			Duration = 2
+		})
+	end
+})
+
+SUBTab:Button({
+	Title = 'Buy Selected Pan',
+	Description = 'Purchase the selected pan from anywhere',
+	CallBack = function()
+		if selectedPan then
+			purchaseItem(selectedPan, "Pan")
+		else
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Please select a pan first!',
+				Duration = 3
+			})
+		end
+	end
+})
+
+SUBTab:Button({
+	Title = 'Buy Selected Shovel',
+	Description = 'Purchase the selected shovel from anywhere', 
+	CallBack = function()
+		if selectedShovel then
+			purchaseItem(selectedShovel, "Shovel")
+		else
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Please select a shovel first!',
+				Duration = 3
+			})
+		end
+	end
+})
+
+SUBTab:Button({
+	Title = 'Buy Selected Potion',
+	Description = 'Purchase the selected potion from anywhere',
+	CallBack = function()
+		if selectedPotion then
+			purchaseItem(selectedPotion, "Potion")
+		else
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Please select a potion first!',
+				Duration = 3
+			})
+		end
+	end
+})
+
+SUBTab:Button({
+	Title = 'Buy Selected Sluice Box',
+	Description = 'Purchase the selected sluice box from anywhere',
+	CallBack = function()
+		if selectedSluiceBox then
+			purchaseItem(selectedSluiceBox, "Sluice Box")
+		else
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Please select a sluice box first!',
+				Duration = 3
+			})
+		end
+	end
+})
+
+SUBTab:Button({
+	Title = 'Buy Selected Totem',
+	Description = 'Purchase the selected totem from anywhere',
+	CallBack = function()
+		if selectedTotem then
+			purchaseItem(selectedTotem, "Totem")
+		else
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Please select a totem first!',
+				Duration = 3
+			})
+		end
+	end
+})
+
+SUBTab:Button({
+	Title = 'Buy Selected Special Equipment',
+	Description = 'Purchase the selected special equipment from anywhere',
+	CallBack = function()
+		if selectedSpecialEquipment then
+			purchaseItem(selectedSpecialEquipment, "Special Equipment")
+		else
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Please select special equipment first!',
+				Duration = 3
+			})
+		end
+	end
+})
+
+-- Auto Select Best Item System
+local autoSelectBestItemRunning = false
+local autoSelectBestItemConnection = nil
+
+-- Start Crafting System  
+local startCraftingRunning = false
+local startCraftingConnection = nil
+
+-- Selected item to craft
+local selectedItemToCraft = nil
+local selectedItemData = nil
+
+-- Get all craftable items from ReplicatedStorage
+local function getCraftableItems()
+	local items = {}
+	pcall(function()
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		if ReplicatedStorage and ReplicatedStorage:FindFirstChild("Items") and ReplicatedStorage.Items:FindFirstChild("Equipment") then
+			for _, item in pairs(ReplicatedStorage.Items.Equipment:GetChildren()) do
+				if not item:GetAttribute("Hidden") then
+					table.insert(items, item.Name)
+				end
+			end
+		end
+	end)
+	
+	-- Fallback list if we can't access ReplicatedStorage
+	if #items == 0 then
+		items = {
+			"Gold Ring", "Silver Ring", "Copper Ring", "Iron Ring", "Steel Ring",
+			"Gold Necklace", "Silver Necklace", "Copper Necklace", "Iron Necklace",
+			"Lucky Charm", "Protection Charm", "Speed Charm", "Strength Charm",
+			"Basic Boots", "Steel Boots", "Iron Boots", "Leather Boots",
+			"Simple Helmet", "Iron Helmet", "Steel Helmet", "Gold Helmet"
+		}
+	end
+	
+	table.sort(items) -- Sort alphabetically
+	return items
+end
+
+-- Function to get available materials from backpack
+local function getAvailableMaterials()
+	local materials = {}
+	local player = game.Players.LocalPlayer
+	
+	if not player or not player.Character or not player.Backpack then
+		return materials
+	end
+	
+	-- Get items from backpack
+	local allItems = {}
+	for _, item in pairs(player.Backpack:GetChildren()) do
+		if item:IsA("Tool") then
+			table.insert(allItems, item)
+		end
+	end
+	
+	-- Get equipped item
+	local equippedTool = player.Character:FindFirstChildOfClass("Tool")
+	if equippedTool then
+		table.insert(allItems, equippedTool)
+	end
+	
+	-- Organize by material name
+	for _, item in pairs(allItems) do
+		local materialName = item.Name
+		if not materials[materialName] then
+			materials[materialName] = {}
+		end
+		table.insert(materials[materialName], item)
+	end
+	
+	return materials
+end
+
+-- Function to select best materials for crafting (highest weight)
+local function selectBestMaterials(itemData, recipeData)
+	local materials = getAvailableMaterials()
+	local selectedMaterials = {}
+	local hasEnoughMaterials = true
+	
+	-- Check each required material in the recipe
+	for materialName, requirement in pairs(recipeData.Materials) do
+		local availableItems = materials[materialName] or {}
+		local requiredAmount = requirement.Amount or 1
+		local minWeight = requirement.MinWeight or 0
+		
+		-- Filter items that meet minimum weight requirement
+		local validItems = {}
+		for _, item in pairs(availableItems) do
+			local weight = 0
+			if item:FindFirstChild("ItemData") then
+				weight = item.ItemData:GetAttribute("Weight") or 0
+			end
+			
+			if weight >= minWeight then
+				table.insert(validItems, {item = item, weight = weight})
+			end
+		end
+		
+		-- Sort by weight (highest first for best quality)
+		table.sort(validItems, function(a, b)
+			return a.weight > b.weight
+		end)
+		
+		-- Select the required amount of best materials
+		if #validItems >= requiredAmount then
+			selectedMaterials[materialName] = {}
+			for i = 1, requiredAmount do
+				table.insert(selectedMaterials[materialName], validItems[i].item)
+			end
+		else
+			hasEnoughMaterials = false
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Not enough ' .. materialName .. '! Need ' .. requiredAmount .. ', have ' .. #validItems,
+				Duration = 3
+			})
+		end
+	end
+	
+	return selectedMaterials, hasEnoughMaterials
+end
+
+-- Function to craft an item
+local function craftItem(itemData, selectedMaterials)
+	pcall(function()
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		if ReplicatedStorage and ReplicatedStorage:FindFirstChild("Remotes") then
+			local remotes = ReplicatedStorage.Remotes
+			if remotes:FindFirstChild("Crafting") and remotes.Crafting:FindFirstChild("CraftEquipment") then
+				local CraftEquipment = remotes.Crafting.CraftEquipment
+				
+				if CraftEquipment and CraftEquipment:IsA("RemoteFunction") then
+					-- Call the crafting remote
+					local success, result2, result3 = CraftEquipment:InvokeServer(itemData, selectedMaterials)
+					
+					if success then
+						return true
+					else
+						return false
+					end
+				end
+			end
+		end
+	end)
+	return false
+end
+
+SUBTab:Dropdown({
+	Title = 'Craftable Items',
+	Description = 'Select which item to craft automatically',
+	Options = getCraftableItems(),
+	PlaceHolder = 'Select item to craft...',
+	CallBack = function(selected)
+		selectedItemToCraft = selected
+		
+		-- Try to get the item data
+		pcall(function()
+			local ReplicatedStorage = game:GetService("ReplicatedStorage")
+			if ReplicatedStorage and ReplicatedStorage:FindFirstChild("Items") and ReplicatedStorage.Items:FindFirstChild("Equipment") then
+				local equipmentItem = ReplicatedStorage.Items.Equipment:FindFirstChild(selected)
+				if equipmentItem and equipmentItem:FindFirstChild("EquipmentData") then
+					selectedItemData = {
+						item = equipmentItem,
+						data = require(equipmentItem.EquipmentData)
+					}
+					
+					syde:Notify({
+						Title = 'DUNE HUB',
+						Content = 'Selected: ' .. selected .. ' ($' .. selectedItemData.data.Price .. ')',
+						Duration = 2
+					})
+				end
+			end
+		end)
+	end
+})
+
+SUBTab:Toggle({
+	Title = 'Auto Select Best Item',
+	Description = 'Automatically selects the best materials for crafting',
+	Value = false,
+	CallBack = function(state)
+		autoSelectBestItemRunning = state
+		print("Auto Select Best Item: " .. tostring(state))
+		
+		if state then
+			if not selectedItemToCraft or not selectedItemData then
+				syde:Notify({
+					Title = 'DUNE HUB',
+					Content = 'Please select an item to craft first!',
+					Duration = 3
+				})
+				autoSelectBestItemRunning = false
+				return
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Select Best Materials activated!',
+				Duration = 2
+			})
+			
+			-- Start the auto select system
+			autoSelectBestItemConnection = task.spawn(function()
+				while autoSelectBestItemRunning do
+					if selectedItemData and selectedItemData.data then
+						local selectedMaterials, hasEnough = selectBestMaterials(selectedItemData.item, selectedItemData.data)
+						
+						if hasEnough then
+							-- Display what was selected
+							local materialInfo = {}
+							for materialName, items in pairs(selectedMaterials) do
+								local totalWeight = 0
+								for _, item in pairs(items) do
+									if item:FindFirstChild("ItemData") then
+										totalWeight = totalWeight + (item.ItemData:GetAttribute("Weight") or 0)
+									end
+								end
+								table.insert(materialInfo, materialName .. " (x" .. #items .. ", " .. totalWeight .. "kg)")
+							end
+							
+							syde:Notify({
+								Title = 'DUNE HUB',
+								Content = 'Best materials selected: ' .. table.concat(materialInfo, ", "),
+								Duration = 3
+							})
+						end
+					end
+					
+					task.wait(2) -- Check every 2 seconds
+					if not autoSelectBestItemRunning then break end
+				end
+			end)
+		else
+			-- Stop the auto select
+			autoSelectBestItemRunning = false
+			if autoSelectBestItemConnection then
+				task.cancel(autoSelectBestItemConnection)
+				autoSelectBestItemConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Select Best Materials deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+SUBTab:Toggle({
+	Title = 'Start Crafting',
+	Description = 'Automatically starts the crafting process',
+	Value = false,
+	CallBack = function(state)
+		startCraftingRunning = state
+		print("Start Crafting: " .. tostring(state))
+		
+		if state then
+			if not selectedItemToCraft or not selectedItemData then
+				syde:Notify({
+					Title = 'DUNE HUB',
+					Content = 'Please select an item to craft first!',
+					Duration = 3
+				})
+				startCraftingRunning = false
+				return
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Crafting activated for ' .. selectedItemToCraft .. '!',
+				Duration = 2
+			})
+			
+			-- Start the crafting system
+			startCraftingConnection = task.spawn(function()
+				while startCraftingRunning do
+					if selectedItemData and selectedItemData.data then
+						-- Check if we have enough materials
+						local selectedMaterials, hasEnough = selectBestMaterials(selectedItemData.item, selectedItemData.data)
+						
+						if hasEnough then
+							-- Attempt to craft
+							local success = craftItem(selectedItemData.item, selectedMaterials)
+							
+							if success then
+								-- Wait a bit before crafting again
+								task.wait(2)
+							else
+								task.wait(5)
+							end
+						else
+							task.wait(10) -- Wait longer when materials are insufficient
+						end
+					else
+						task.wait(2)
+					end
+					
+					if not startCraftingRunning then break end
+				end
+			end)
+		else
+			-- Stop the crafting
+			startCraftingRunning = false
+			if startCraftingConnection then
+				task.cancel(startCraftingConnection)
+				startCraftingConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Crafting deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+SUBTab:Button({
+	Title = 'Manual Craft Selected Item',
+	Description = 'Manually craft the selected item once with best materials',
+	CallBack = function()
+		if not selectedItemToCraft or not selectedItemData then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Please select an item to craft first!',
+				Duration = 3
+			})
+			return
+		end
+		
+		local selectedMaterials, hasEnough = selectBestMaterials(selectedItemData.item, selectedItemData.data)
+		
+		if hasEnough then
+			local success = craftItem(selectedItemData.item, selectedMaterials)
+			if not success then
+				syde:Notify({
+					Title = 'DUNE HUB',
+					Content = 'Manual crafting failed!',
+					Duration = 3
+				})
+			end
+		else
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Not enough materials for manual crafting!',
+				Duration = 3
+			})
+		end
+	end
+})
+
+-- Teleport System - Using exact same smooth teleportation method as merchant teleport
+local function smoothTeleportToNPC(npcName, areaName)
+	pcall(function()
+		local player = game.Players.LocalPlayer
+		local character = player.Character
+		
+		if not character or not character:FindFirstChild("HumanoidRootPart") then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Character not found!',
+				Duration = 3
+			})
+			return
+		end
+		
+		local humanoidRootPart = character.HumanoidRootPart
+		local areaFolder = workspace.NPCs:FindFirstChild(areaName)
+		
+		if not areaFolder then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Could not find ' .. areaName .. ' area!',
+				Duration = 3
+			})
+			return
+		end
+		
+		local foundNPC = nil
+		
+		-- First try exact match
+		if areaFolder:FindFirstChild(npcName) then
+			foundNPC = areaFolder[npcName]
+		else
+			-- Try case-insensitive search and partial matching
+			for _, npc in pairs(areaFolder:GetChildren()) do
+				if npc:IsA("Model") and npc:FindFirstChild("Humanoid") then
+					local npcNameLower = npc.Name:lower()
+					local searchNameLower = npcName:lower()
+					
+					-- Check if names match (case-insensitive) or if one contains the other
+					if npcNameLower == searchNameLower or 
+					   npcNameLower:find(searchNameLower) or 
+					   searchNameLower:find(npcNameLower) then
+						foundNPC = npc
+						break
+					end
+				end
+			end
+		end
+		
+		if not foundNPC then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Could not find ' .. npcName .. ' in ' .. areaName .. '!',
+				Duration = 3
+			})
+			return
+		end
+		
+		local targetPosition = nil
+		
+		-- Try to find HumanoidRootPart first (standard)
+		if foundNPC:FindFirstChild("HumanoidRootPart") then
+			targetPosition = foundNPC.HumanoidRootPart.Position + Vector3.new(0, 3, -5)
+		-- Try Torso for older NPCs
+		elseif foundNPC:FindFirstChild("Torso") then
+			targetPosition = foundNPC.Torso.Position + Vector3.new(0, 3, -5)
+		-- Try UpperTorso for R15 NPCs
+		elseif foundNPC:FindFirstChild("UpperTorso") then
+			targetPosition = foundNPC.UpperTorso.Position + Vector3.new(0, 3, -5)
+		-- Try MeshPart
+		elseif foundNPC:FindFirstChildOfClass("MeshPart") then
+			targetPosition = foundNPC:FindFirstChildOfClass("MeshPart").Position + Vector3.new(0, 3, -5)
+		-- Try any Part
+		elseif foundNPC:FindFirstChildOfClass("Part") then
+			targetPosition = foundNPC:FindFirstChildOfClass("Part").Position + Vector3.new(0, 3, -5)
+		-- Try any BasePart
+		elseif foundNPC:FindFirstChildOfClass("BasePart") then
+			targetPosition = foundNPC:FindFirstChildOfClass("BasePart").Position + Vector3.new(0, 3, -5)
+		-- If it's a model with a PrimaryPart, use that
+		elseif foundNPC:IsA("Model") and foundNPC.PrimaryPart then
+			targetPosition = foundNPC.PrimaryPart.Position + Vector3.new(0, 3, -5)
+		-- If it's a model without parts, use the model's position from WorldPivot or calculate center
+		elseif foundNPC:IsA("Model") then
+			local modelCFrame
+			if foundNPC.WorldPivot then
+				modelCFrame = foundNPC.WorldPivot
+			else
+				-- Fallback: calculate center of model's bounding box
+				local cf, size = foundNPC:GetBoundingBox()
+				modelCFrame = cf
+			end
+			targetPosition = modelCFrame.Position + Vector3.new(0, 3, -5)
+		end
+		
+		if not targetPosition then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Could not find position for ' .. foundNPC.Name .. '!',
+				Duration = 3
+			})
+			return
+		end
+		
+		-- Use EXACT same smooth teleportation method as merchant teleport
+		local startPosition = humanoidRootPart.Position
+		
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Smoothly teleporting to ' .. foundNPC.Name .. '...',
+			Duration = 1
+		})
+		
+		-- Smooth teleportation with multiple steps (EXACT same as merchant teleport)
+		for i = 1, 10 do
+			local progress = i / 10
+			local currentPosition = startPosition:lerp(targetPosition, progress)
+			humanoidRootPart.CFrame = CFrame.new(currentPosition)
+			task.wait(0.05) -- Fast but smooth movement
+		end
+		
+		-- Wait a moment for teleportation to settle
+		task.wait(0.3)
+		
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Teleported to ' .. foundNPC.Name .. ' in ' .. areaName .. '!',
+			Duration = 2
+		})
+	end)
+end
+
+TeleportTab:Section('NPC Teleports')
+
+TeleportTab:Dropdown({
+	Title = 'Beach NPCs',
+	Description = 'Teleport to NPCs in the Beach area',
+	Options = {"BeachGoer", "Lightkeeper", "Pirate", "Surfer"},
+	PlaceHolder = 'Select Beach NPC...',
+	CallBack = function(selected)
+		smoothTeleportToNPC(selected, "Beach")
+	end
+})
+
+TeleportTab:Dropdown({
+	Title = 'Cavern NPCs',
+	Description = 'Teleport to NPCs in the Cavern area',
+	Options = {"???", "Head Researcher", "Merchant", "Miner", "Scientist", "Shopkeeper"},
+	PlaceHolder = 'Select Cavern NPC...',
+	CallBack = function(selected)
+		smoothTeleportToNPC(selected, "Cavern")
+	end
+})
+
+TeleportTab:Dropdown({
+	Title = 'Delta NPCs',
+	Description = 'Teleport to NPCs in the Delta area',
+	Options = {"Geologist", "Old Prospector", "Rock Climber", "Shady Merchant"},
+	PlaceHolder = 'Select Delta NPC...',
+	CallBack = function(selected)
+		smoothTeleportToNPC(selected, "Delta")
+	end
+})
+
+TeleportTab:Dropdown({
+	Title = 'RiverTown NPCs',
+	Description = 'Teleport to NPCs in the RiverTown area',
+	Options = {"Alchemist", "Archaeologist", "Archaeologist2", "Blacksmith", "Botanist", "Enchanting Table", "Engineer", "Ferryman", "Fisherman", "Ko", "Merchant", "Resident", "Security Guard", "Shard Merchant", "Shopkeeper", "Tired Prospector", "Vagrant"},
+	PlaceHolder = 'Select RiverTown NPC...',
+	CallBack = function(selected)
+		smoothTeleportToNPC(selected, "RiverTown")
+	end
+})
+
+TeleportTab:Dropdown({
+	Title = 'StarterTown NPCs',
+	Description = 'Teleport to NPCs in the StarterTown area',
+	Options = {"Blacksmith", "Cat", "John", "Mechanic", "Merchant", "Shopkeeper", "Statue", "Trader"},
+	PlaceHolder = 'Select StarterTown NPC...',
+	CallBack = function(selected)
+		smoothTeleportToNPC(selected, "StarterTown")
+	end
+})
+
+TeleportTab:Dropdown({
+	Title = 'Volcano NPCs',
+	Description = 'Teleport to NPCs in the Volcano area',
+	Options = {"Alchemist", "Disgruntled Local", "Ferryman", "Flame Priest", "Lightkeeper", "Merchant", "Merchant2", "Merchant3", "Paleontologist", "Ranger", "Surfer", "Tourist"},
+	PlaceHolder = 'Select Volcano NPC...',
+	CallBack = function(selected)
+		smoothTeleportToNPC(selected, "Volcano")
+	end
+})
+
+print('DUNE HUB loaded successfully!')
+
+
