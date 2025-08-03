@@ -160,6 +160,25 @@ local SUBTab = Window:InitTab('SUB')
 -- Create the MISC tab
 local MISCTab = Window:InitTab('MISC')
 
+-- Auto Claim Reward System
+local autoClaimRewardRunning = false
+local autoClaimRewardConnection = nil
+
+-- Auto Favourite System Variables
+local autoFavouriteByWeightRunning = false
+local autoFavouriteByWeightConnection = nil
+local autoFavouriteByValueRunning = false
+local autoFavouriteByValueConnection = nil
+local autoFavouriteSelectedItemRunning = false
+local autoFavouriteSelectedItemConnection = nil
+local autoLockByRarityRunning = false
+local autoLockByRarityConnection = nil
+local minimumWeight = 0
+local minimumValue = 0
+local selectedItemToFavourite = ""
+local selectedRarityToLock = ""
+local selectedRaritiesToAutoLock = {}
+
 -- Auto Equip Pan System
 local autoEquipPanRunning = false
 local autoEquipPanConnection = nil
@@ -2200,6 +2219,168 @@ GeneralTab:Toggle({
 -- MISC Tab - Inventory Value System
 MISCTab:Section('Inventory Tools')
 
+local hideBackpackConnection = nil
+local function setBackpackGuiVisible(state)
+	local player = game.Players.LocalPlayer
+	if not player then return end
+	local playerGui = player:FindFirstChild("PlayerGui")
+	if not playerGui then return end
+	local backpackGui = playerGui:FindFirstChild("BackpackGui")
+	if backpackGui then
+		backpackGui.Enabled = not state
+	end
+end
+
+MISCTab:Toggle({
+	Title = 'Hide Backpack Item',
+	Description = 'Hide or show the Backpack GUI and its items',
+	Value = false,
+	CallBack = function(state)
+		setBackpackGuiVisible(state)
+		if state then
+			if hideBackpackConnection then hideBackpackConnection:Disconnect() end
+			hideBackpackConnection = game.Players.LocalPlayer.PlayerGui.ChildAdded:Connect(function(child)
+				if child.Name == "BackpackGui" then
+					setBackpackGuiVisible(true)
+				end
+			end)
+		else
+			if hideBackpackConnection then
+				hideBackpackConnection:Disconnect()
+				hideBackpackConnection = nil
+			end
+			setBackpackGuiVisible(false)
+		end
+	end
+})
+
+MISCTab:Button({
+	Title = 'Low Graphic',
+	Description = 'Boost FPS and lower graphics for better performance',
+	CallBack = function()
+		-- FPS/Graphics Optimization Script (No Roblox notifications)
+		if not _G.Ignore then _G.Ignore = {} end
+		if _G.SendNotifications == nil then _G.SendNotifications = false end
+		if _G.ConsoleLogs == nil then _G.ConsoleLogs = false end
+		if not game:IsLoaded() then repeat task.wait() until game:IsLoaded() end
+		if not _G.Settings then
+			_G.Settings = {
+				Players = { ["Ignore Me"] = true, ["Ignore Others"] = true, ["Ignore Tools"] = true },
+				Meshes = { NoMesh = false, NoTexture = false, Destroy = false },
+				Images = { Invisible = true, Destroy = false },
+				Explosions = { Smaller = true, Invisible = false, Destroy = false },
+				Particles = { Invisible = true, Destroy = false },
+				TextLabels = { LowerQuality = false, Invisible = false, Destroy = false },
+				MeshParts = { LowerQuality = true, Invisible = false, NoTexture = false, NoMesh = false, Destroy = false },
+				Other = {
+					["FPS Cap"] = true, ["No Camera Effects"] = true, ["No Clothes"] = true, ["Low Water Graphics"] = true,
+					["No Shadows"] = true, ["Low Rendering"] = true, ["Low Quality Parts"] = true, ["Low Quality Models"] = true,
+					["Reset Materials"] = true, ["Lower Quality MeshParts"] = true, ClearNilInstances = false
+				}
+			}
+		end
+		local Players, Lighting, StarterGui, MaterialService = game:GetService("Players"), game:GetService("Lighting"), game:GetService("StarterGui"), game:GetService("MaterialService")
+		local ME, CanBeEnabled = Players.LocalPlayer, {"ParticleEmitter", "Trail", "Smoke", "Fire", "Sparkles"}
+		local function PartOfCharacter(Inst)
+			for _, v in pairs(Players:GetPlayers()) do
+				if v ~= ME and v.Character and Inst:IsDescendantOf(v.Character) then return true end
+			end
+			return false
+		end
+		local function DescendantOfIgnore(Inst)
+			for _, v in pairs(_G.Ignore) do
+				if Inst:IsDescendantOf(v) then return true end
+			end
+			return false
+		end
+		local function CheckIfBad(Inst)
+			if not Inst:IsDescendantOf(Players) and (_G.Settings.Players["Ignore Others"] and not PartOfCharacter(Inst) or not _G.Settings.Players["Ignore Others"]) and (_G.Settings.Players["Ignore Me"] and ME.Character and not Inst:IsDescendantOf(ME.Character) or not _G.Settings.Players["Ignore Me"]) and (_G.Settings.Players["Ignore Tools"] and not Inst:IsA("BackpackItem") and not Inst:FindFirstAncestorWhichIsA("BackpackItem") or not _G.Settings.Players["Ignore Tools"]) and (_G.Ignore and not table.find(_G.Ignore, Inst) and not DescendantOfIgnore(Inst) or (not _G.Ignore or type(_G.Ignore) ~= "table" or #_G.Ignore <= 0)) then
+				if Inst:IsA("DataModelMesh") then
+					if Inst:IsA("SpecialMesh") then
+						if _G.Settings.Meshes.NoMesh then Inst.MeshId = "" end
+						if _G.Settings.Meshes.NoTexture then Inst.TextureId = "" end
+					end
+					if _G.Settings.Meshes.Destroy or _G.Settings["No Meshes"] then Inst:Destroy() end
+				elseif Inst:IsA("FaceInstance") then
+					if _G.Settings.Images.Invisible then Inst.Transparency = 1; Inst.Shiny = 1 end
+					if _G.Settings.Images.LowDetail then Inst.Shiny = 1 end
+					if _G.Settings.Images.Destroy then Inst:Destroy() end
+				elseif Inst:IsA("ShirtGraphic") then
+					if _G.Settings.Images.Invisible then Inst.Graphic = "" end
+					if _G.Settings.Images.Destroy then Inst:Destroy() end
+				elseif table.find(CanBeEnabled, Inst.ClassName) then
+					if _G.Settings["Invisible Particles"] or _G.Settings["No Particles"] or (_G.Settings.Other and _G.Settings.Other["Invisible Particles"]) or (_G.Settings.Particles and _G.Settings.Particles.Invisible) then Inst.Enabled = false end
+					if (_G.Settings.Other and _G.Settings.Other["No Particles"]) or (_G.Settings.Particles and _G.Settings.Particles.Destroy) then Inst:Destroy() end
+				elseif Inst:IsA("PostEffect") and (_G.Settings["No Camera Effects"] or (_G.Settings.Other and _G.Settings.Other["No Camera Effects"])) then
+					Inst.Enabled = false
+				elseif Inst:IsA("Explosion") then
+					if _G.Settings["Smaller Explosions"] or (_G.Settings.Other and _G.Settings.Other["Smaller Explosions"]) or (_G.Settings.Explosions and _G.Settings.Explosions.Smaller) then Inst.BlastPressure = 1; Inst.BlastRadius = 1 end
+					if _G.Settings["Invisible Explosions"] or (_G.Settings.Other and _G.Settings.Other["Invisible Explosions"]) or (_G.Settings.Explosions and _G.Settings.Explosions.Invisible) then Inst.BlastPressure = 1; Inst.BlastRadius = 1; Inst.Visible = false end
+					if _G.Settings["No Explosions"] or (_G.Settings.Other and _G.Settings.Other["No Explosions"]) or (_G.Settings.Explosions and _G.Settings.Explosions.Destroy) then Inst:Destroy() end
+				elseif Inst:IsA("Clothing") or Inst:IsA("SurfaceAppearance") or Inst:IsA("BaseWrap") then
+					if _G.Settings["No Clothes"] or (_G.Settings.Other and _G.Settings.Other["No Clothes"]) then Inst:Destroy() end
+				elseif Inst:IsA("BasePart") and not Inst:IsA("MeshPart") then
+					if _G.Settings["Low Quality Parts"] or (_G.Settings.Other and _G.Settings.Other["Low Quality Parts"]) then Inst.Material = Enum.Material.Plastic; Inst.Reflectance = 0 end
+				elseif Inst:IsA("TextLabel") and Inst:IsDescendantOf(workspace) then
+					if _G.Settings["Lower Quality TextLabels"] or (_G.Settings.Other and _G.Settings.Other["Lower Quality TextLabels"]) or (_G.Settings.TextLabels and _G.Settings.TextLabels.LowerQuality) then Inst.Font = Enum.Font.SourceSans; Inst.TextScaled = false; Inst.RichText = false; Inst.TextSize = 14 end
+					if _G.Settings["Invisible TextLabels"] or (_G.Settings.Other and _G.Settings.Other["Invisible TextLabels"]) or (_G.Settings.TextLabels and _G.Settings.TextLabels.Invisible) then Inst.Visible = false end
+					if _G.Settings["No TextLabels"] or (_G.Settings.Other and _G.Settings.Other["No TextLabels"]) or (_G.Settings.TextLabels and _G.Settings.TextLabels.Destroy) then Inst:Destroy() end
+				elseif Inst:IsA("Model") then
+					if _G.Settings["Low Quality Models"] or (_G.Settings.Other and _G.Settings.Other["Low Quality Models"]) then Inst.LevelOfDetail = 1 end
+				elseif Inst:IsA("MeshPart") then
+					if _G.Settings["Low Quality MeshParts"] or (_G.Settings.Other and _G.Settings.Other["Low Quality MeshParts"]) or (_G.Settings.MeshParts and _G.Settings.MeshParts.LowerQuality) then Inst.RenderFidelity = 2; Inst.Reflectance = 0; Inst.Material = Enum.Material.Plastic end
+					if _G.Settings["Invisible MeshParts"] or (_G.Settings.Other and _G.Settings.Other["Invisible MeshParts"]) or (_G.Settings.MeshParts and _G.Settings.MeshParts.Invisible) then Inst.Transparency = 1; Inst.RenderFidelity = 2; Inst.Reflectance = 0; Inst.Material = Enum.Material.Plastic end
+					if _G.Settings.MeshParts and _G.Settings.MeshParts.NoTexture then Inst.TextureID = "" end
+					if _G.Settings.MeshParts and _G.Settings.MeshParts.NoMesh then Inst.MeshId = "" end
+					if _G.Settings["No MeshParts"] or (_G.Settings.Other and _G.Settings.Other["No MeshParts"]) or (_G.Settings.MeshParts and _G.Settings.MeshParts.Destroy) then Inst:Destroy() end
+				end
+			end
+		end
+		coroutine.wrap(pcall)(function()
+			if (_G.Settings["Low Water Graphics"] or (_G.Settings.Other and _G.Settings.Other["Low Water Graphics"])) then
+				local terrain = workspace:FindFirstChildOfClass("Terrain")
+				if not terrain then repeat task.wait() until workspace:FindFirstChildOfClass("Terrain"); terrain = workspace:FindFirstChildOfClass("Terrain") end
+				terrain.WaterWaveSize = 0; terrain.WaterWaveSpeed = 0; terrain.WaterReflectance = 0; terrain.WaterTransparency = 0
+				if sethiddenproperty then sethiddenproperty(terrain, "Decoration", false) end
+			end
+		end)
+		coroutine.wrap(pcall)(function()
+			if _G.Settings["No Shadows"] or (_G.Settings.Other and _G.Settings.Other["No Shadows"]) then
+				Lighting.GlobalShadows = false; Lighting.FogEnd = 9e9; Lighting.ShadowSoftness = 0
+				if sethiddenproperty then sethiddenproperty(Lighting, "Technology", 2) end
+			end
+		end)
+		coroutine.wrap(pcall)(function()
+			if _G.Settings["Low Rendering"] or (_G.Settings.Other and _G.Settings.Other["Low Rendering"]) then
+				settings().Rendering.QualityLevel = 1; settings().Rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level04
+			end
+		end)
+		coroutine.wrap(pcall)(function()
+			if _G.Settings["Reset Materials"] or (_G.Settings.Other and _G.Settings.Other["Reset Materials"]) then
+				for _, v in pairs(MaterialService:GetChildren()) do v:Destroy() end
+				MaterialService.Use2022Materials = false
+			end
+		end)
+		coroutine.wrap(pcall)(function()
+			if _G.Settings["FPS Cap"] or (_G.Settings.Other and _G.Settings.Other["FPS Cap"]) then
+				if setfpscap then
+					if type(_G.Settings["FPS Cap"] or (_G.Settings.Other and _G.Settings.Other["FPS Cap"])) == "string" or type(_G.Settings["FPS Cap"] or (_G.Settings.Other and _G.Settings.Other["FPS Cap"])) == "number" then
+						setfpscap(tonumber(_G.Settings["FPS Cap"] or (_G.Settings.Other and _G.Settings.Other["FPS Cap"])))
+					elseif _G.Settings["FPS Cap"] or (_G.Settings.Other and _G.Settings.Other["FPS Cap"]) == true then
+						setfpscap(1e6)
+					end
+				end
+			end
+		end)
+		local Descendants = game:GetDescendants()
+		for _, v in pairs(Descendants) do CheckIfBad(v) end
+		game.DescendantAdded:Connect(function(value)
+			wait(_G.LoadedWait or 1)
+			CheckIfBad(value)
+		end)
+	end
+})
+
 -- Function to calculate item value based on actual game calculation system
 local function calculateItemValue(item)
 	local itemValue = 0
@@ -3455,6 +3636,674 @@ TeleportTab:Dropdown({
 	end
 })
 
+MISCTab:Section('Collection Automation')
+
+MISCTab:Toggle({
+	Title = 'Auto Claim Reward',
+	Description = 'Automatically claims all available collection rewards',
+	Value = false,
+	CallBack = function(state)
+		autoClaimRewardRunning = state
+		print("Auto Claim Reward: " .. tostring(state))
+		
+		if state then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Claim Reward activated!',
+				Duration = 2
+			})
+			
+			-- Start the auto claim loop
+			autoClaimRewardConnection = task.spawn(function()
+				while autoClaimRewardRunning do
+					pcall(function()
+						local ReplicatedStorage = game:GetService("ReplicatedStorage")
+						
+						-- Check if the remotes and items exist
+						if ReplicatedStorage and 
+						   ReplicatedStorage:FindFirstChild("Remotes") and 
+						   ReplicatedStorage.Remotes:FindFirstChild("Info") and
+						   ReplicatedStorage.Remotes.Info:FindFirstChild("ClaimCollectionReward") and
+						   ReplicatedStorage:FindFirstChild("Items") and
+						   ReplicatedStorage.Items:FindFirstChild("Valuables") then
+							
+							local ClaimCollectionReward = ReplicatedStorage.Remotes.Info.ClaimCollectionReward
+							local itemsFolder = ReplicatedStorage.Items.Valuables
+							
+							-- Get collection info to determine what can be claimed
+							local UpdateCollection = ReplicatedStorage.Remotes.Info:FindFirstChild("UpdateCollection")
+							local GetDepositInfo = ReplicatedStorage.Remotes.Info:FindFirstChild("GetDepositInfo")
+							
+							if GetDepositInfo and GetDepositInfo:IsA("RemoteFunction") then
+								-- Get current collection state
+								local success, depositInfo = pcall(function()
+									return GetDepositInfo:InvokeServer()
+								end)
+								
+								if success and depositInfo then
+									-- Go through all valuable items and try to claim rewards
+									for _, item in pairs(itemsFolder:GetChildren()) do
+										if item:IsA("Instance") and autoClaimRewardRunning then
+											-- Attempt to claim the reward for this item
+											pcall(function()
+												ClaimCollectionReward:FireServer(item)
+											end)
+											
+											-- Small delay between claims to avoid spam
+											task.wait(0.1)
+											if not autoClaimRewardRunning then break end
+										end
+									end
+								end
+							end
+						end
+					end)
+					
+					-- Wait before checking again
+					task.wait(5) -- Check every 5 seconds
+					if not autoClaimRewardRunning then break end
+				end
+			end)
+		else
+			-- Stop the auto claim
+			autoClaimRewardRunning = false
+			if autoClaimRewardConnection then
+				task.cancel(autoClaimRewardConnection)
+				autoClaimRewardConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Claim Reward deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+-- Helper function to get all items from backpack and equipped
+local function getAllInventoryItems()
+	local player = game.Players.LocalPlayer
+	local allItems = {}
+	
+	-- Get items from backpack
+	if player.Backpack then
+		for _, item in pairs(player.Backpack:GetChildren()) do
+			if item:IsA("Tool") then
+				table.insert(allItems, item)
+			end
+		end
+	end
+	
+	-- Get equipped item
+	if player.Character then
+		local equippedTool = player.Character:FindFirstChildOfClass("Tool")
+		if equippedTool then
+			table.insert(allItems, equippedTool)
+		end
+	end
+	
+	return allItems
+end
+
+-- Helper function to favorite/unfavorite an item
+local function toggleItemFavourite(item, shouldFavourite)
+	pcall(function()
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		if ReplicatedStorage and 
+		   ReplicatedStorage:FindFirstChild("Remotes") and 
+		   ReplicatedStorage.Remotes:FindFirstChild("Inventory") and
+		   ReplicatedStorage.Remotes.Inventory:FindFirstChild("ToggleLock") then
+			
+			local ToggleLock = ReplicatedStorage.Remotes.Inventory.ToggleLock
+			
+			-- Check current lock status
+			local isCurrentlyLocked = item:GetAttribute("Locked") or false
+			
+			-- Only toggle if needed
+			if shouldFavourite and not isCurrentlyLocked then
+				-- Favourite the item
+				ToggleLock:FireServer(item)
+			elseif not shouldFavourite and isCurrentlyLocked then
+				-- Unfavourite the item
+				ToggleLock:FireServer(item)
+			end
+		end
+	end)
+end
+
+-- Helper function to get item weight
+local function getItemWeight(item)
+	if item:FindFirstChild("ItemData") then
+		return item.ItemData:GetAttribute("Weight") or 0
+	end
+	return 0
+end
+
+-- Helper function to get item value (reuse existing calculateItemValue function)
+local function getItemValue(item)
+	return calculateItemValue(item)
+end
+
+-- Helper function to get all valuable item names for dropdown
+local function getValuableItemNames()
+	local itemNames = {}
+	pcall(function()
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		if ReplicatedStorage and ReplicatedStorage:FindFirstChild("Items") and ReplicatedStorage.Items:FindFirstChild("Valuables") then
+			for _, item in pairs(ReplicatedStorage.Items.Valuables:GetChildren()) do
+				table.insert(itemNames, item.Name)
+			end
+		end
+	end)
+	table.sort(itemNames)
+	return itemNames
+end
+
+-- Helper function to get all game rarities
+local function getGameRarities()
+	local rarities = {}
+	pcall(function()
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		if ReplicatedStorage and ReplicatedStorage:FindFirstChild("GameInfo") and ReplicatedStorage.GameInfo:FindFirstChild("Rarities") then
+			local RaritiesModule = require(ReplicatedStorage.GameInfo.Rarities)
+			if RaritiesModule and RaritiesModule.Order then
+				rarities = RaritiesModule.Order
+			end
+		end
+	end)
+	-- Fallback rarities if module not found
+	if #rarities == 0 then
+		rarities = {"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythical"}
+	end
+	return rarities
+end
+
+-- Helper function to get item rarity
+local function getItemRarity(item)
+	if item:FindFirstChild("ItemData") then
+		return item.ItemData:GetAttribute("Rarity") or "Common"
+	end
+	return "Common"
+end
+
+MISCTab:Section('Auto Favourite System')
+
+MISCTab:Dropdown({
+	Title = 'Lock Rarity',
+	Description = 'Manually lock items by selected rarity',
+	Options = getGameRarities(),
+	PlaceHolder = 'Select rarity...',
+	CallBack = function(selected)
+		selectedRarityToLock = selected
+		
+		-- Manual lock all items of this rarity
+		local allItems = getAllInventoryItems()
+		local lockedCount = 0
+		
+		for _, item in pairs(allItems) do
+			local itemRarity = getItemRarity(item)
+			if itemRarity == selected then
+				toggleItemFavourite(item, true)
+				lockedCount = lockedCount + 1
+				task.wait(0.05) -- Small delay between locks
+			end
+		end
+		
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Locked ' .. lockedCount .. ' ' .. selected .. ' items!',
+			Duration = 2
+		})
+	end
+})
+
+MISCTab:Dropdown({
+	Title = 'Select Rarities to Auto Lock',
+	Description = 'Choose rarities for automatic favouriting',
+	Options = getGameRarities(),
+	PlaceHolder = 'Select rarities...',
+	CallBack = function(selected)
+		-- Add/remove rarity from auto lock list
+		local found = false
+		for i, rarity in pairs(selectedRaritiesToAutoLock) do
+			if rarity == selected then
+				table.remove(selectedRaritiesToAutoLock, i)
+				found = true
+				break
+			end
+		end
+		
+		if not found then
+			table.insert(selectedRaritiesToAutoLock, selected)
+		end
+		
+		local rarityList = table.concat(selectedRaritiesToAutoLock, ", ")
+		if rarityList == "" then
+			rarityList = "None"
+		end
+		
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Auto lock rarities: ' .. rarityList,
+			Duration = 2
+		})
+	end
+})
+
+MISCTab:Toggle({
+	Title = 'Auto Lock',
+	Description = 'Auto lock items with selected rarities',
+	Value = false,
+	CallBack = function(state)
+		autoLockByRarityRunning = state
+		print("Auto Lock by Rarity: " .. tostring(state))
+		
+		if state then
+			if #selectedRaritiesToAutoLock == 0 then
+				syde:Notify({
+					Title = 'DUNE HUB',
+					Content = 'Please select rarities to auto lock first!',
+					Duration = 3
+				})
+				autoLockByRarityRunning = false
+				return
+			end
+			
+			local rarityList = table.concat(selectedRaritiesToAutoLock, ", ")
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Lock activated for: ' .. rarityList,
+				Duration = 2
+			})
+			
+			autoLockByRarityConnection = task.spawn(function()
+				while autoLockByRarityRunning do
+					local allItems = getAllInventoryItems()
+					
+					for _, item in pairs(allItems) do
+						if autoLockByRarityRunning then
+							local itemRarity = getItemRarity(item)
+							
+							-- Check if this item's rarity is in our auto lock list
+							for _, targetRarity in pairs(selectedRaritiesToAutoLock) do
+								if itemRarity == targetRarity then
+									toggleItemFavourite(item, true)
+									break
+								end
+							end
+						end
+						task.wait(0.05)
+						if not autoLockByRarityRunning then break end
+					end
+					
+					task.wait(2) -- Check every 2 seconds
+					if not autoLockByRarityRunning then break end
+				end
+			end)
+		else
+			autoLockByRarityRunning = false
+			if autoLockByRarityConnection then
+				task.cancel(autoLockByRarityConnection)
+				autoLockByRarityConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Lock by Rarity deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+MISCTab:CreateSlider({
+	Title = 'Auto Favourite Settings',
+	Description = 'Set minimum values for auto favouriting items',
+	Sliders = {
+		{
+			Title = 'Minimum Weight',
+			Range = {0, 1000},
+			Increment = 1,
+			StarterValue = 0,
+			CallBack = function(value)
+				minimumWeight = value
+				print("Minimum Weight set to: " .. value .. "kg")
+			end,
+		}
+	}
+})
+
+MISCTab:Toggle({
+	Title = 'Auto Favourite by Weight',
+	Description = 'Auto favourite items with high weight',
+	Value = false,
+	CallBack = function(state)
+		autoFavouriteByWeightRunning = state
+		print("Auto Favourite by Weight: " .. tostring(state))
+		
+		if state then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Favourite by Weight activated! (Min: ' .. minimumWeight .. 'kg)',
+				Duration = 2
+			})
+			
+			autoFavouriteByWeightConnection = task.spawn(function()
+				while autoFavouriteByWeightRunning do
+					local allItems = getAllInventoryItems()
+					
+					for _, item in pairs(allItems) do
+						if autoFavouriteByWeightRunning then
+							local weight = getItemWeight(item)
+							if weight >= minimumWeight then
+								toggleItemFavourite(item, true)
+							end
+						end
+						task.wait(0.1)
+						if not autoFavouriteByWeightRunning then break end
+					end
+					
+					task.wait(2) -- Check every 2 seconds
+					if not autoFavouriteByWeightRunning then break end
+				end
+			end)
+		else
+			autoFavouriteByWeightRunning = false
+			if autoFavouriteByWeightConnection then
+				task.cancel(autoFavouriteByWeightConnection)
+				autoFavouriteByWeightConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Favourite by Weight deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+MISCTab:CreateSlider({
+	Title = 'Value Settings',
+	Description = 'Set minimum value for auto favouriting by value',
+	Sliders = {
+		{
+			Title = 'Minimum Value',
+			Range = {0, 100000},
+			Increment = 100,
+			StarterValue = 0,
+			CallBack = function(value)
+				minimumValue = value
+				print("Minimum Value set to: $" .. value)
+			end,
+		}
+	}
+})
+
+MISCTab:Toggle({
+	Title = 'Auto Favourite by Value',
+	Description = 'Auto favourite items with high value',
+	Value = false,
+	CallBack = function(state)
+		autoFavouriteByValueRunning = state
+		print("Auto Favourite by Value: " .. tostring(state))
+		
+		if state then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Favourite by Value activated! (Min: $' .. minimumValue .. ')',
+				Duration = 2
+			})
+			
+			autoFavouriteByValueConnection = task.spawn(function()
+				while autoFavouriteByValueRunning do
+					local allItems = getAllInventoryItems()
+					
+					for _, item in pairs(allItems) do
+						if autoFavouriteByValueRunning then
+							local value = getItemValue(item)
+							if value >= minimumValue then
+								toggleItemFavourite(item, true)
+							end
+						end
+						task.wait(0.1)
+						if not autoFavouriteByValueRunning then break end
+					end
+					
+					task.wait(2) -- Check every 2 seconds
+					if not autoFavouriteByValueRunning then break end
+				end
+			end)
+		else
+			autoFavouriteByValueRunning = false
+			if autoFavouriteByValueConnection then
+				task.cancel(autoFavouriteByValueConnection)
+				autoFavouriteByValueConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Favourite by Value deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+MISCTab:Dropdown({
+	Title = 'Select Item to Auto Favourite',
+	Description = 'Choose one item to auto favourite when found',
+	Options = getValuableItemNames(),
+	PlaceHolder = 'Select a valuable...',
+	CallBack = function(selected)
+		selectedItemToFavourite = selected
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Selected: ' .. selected .. ' for auto favouriting',
+			Duration = 2
+		})
+	end
+})
+
+MISCTab:Toggle({
+	Title = 'Auto Favourite Selected Item',
+	Description = 'Automatically favourite the selected item when it\'s in your backpack',
+	Value = false,
+	CallBack = function(state)
+		autoFavouriteSelectedItemRunning = state
+		print("Auto Favourite Selected Item: " .. tostring(state))
+		
+		if state then
+			if selectedItemToFavourite == "" then
+				syde:Notify({
+					Title = 'DUNE HUB',
+					Content = 'Please select an item first!',
+					Duration = 3
+				})
+				autoFavouriteSelectedItemRunning = false
+				return
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Favourite Selected Item activated for: ' .. selectedItemToFavourite,
+				Duration = 2
+			})
+			
+			autoFavouriteSelectedItemConnection = task.spawn(function()
+				while autoFavouriteSelectedItemRunning do
+					local allItems = getAllInventoryItems()
+					
+					for _, item in pairs(allItems) do
+						if autoFavouriteSelectedItemRunning and item.Name == selectedItemToFavourite then
+							toggleItemFavourite(item, true)
+						end
+						task.wait(0.1)
+						if not autoFavouriteSelectedItemRunning then break end
+					end
+					
+					task.wait(1) -- Check every second
+					if not autoFavouriteSelectedItemRunning then break end
+				end
+			end)
+		else
+			autoFavouriteSelectedItemRunning = false
+			if autoFavouriteSelectedItemConnection then
+				task.cancel(autoFavouriteSelectedItemConnection)
+				autoFavouriteSelectedItemConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Favourite Selected Item deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
+
+MISCTab:Button({
+	Title = 'Unlock All Items',
+	Description = 'Unfavourite all items in your inventory',
+	CallBack = function()
+		local allItems = getAllInventoryItems()
+		local unlockedCount = 0
+		
+		for _, item in pairs(allItems) do
+			local isLocked = item:GetAttribute("Locked") or false
+			if isLocked then
+				toggleItemFavourite(item, false)
+				unlockedCount = unlockedCount + 1
+				task.wait(0.1) -- Small delay between unlocks
+			end
+		end
+		
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Unlocked ' .. unlockedCount .. ' items!',
+			Duration = 2
+		})
+	end
+})
+
 print('DUNE HUB loaded successfully!')
+-- TOTEM TELEPORT UI & LOGIC
+
+local totemTeleportTab = MISCTab or TeleportTab or SUBTab -- Place in a suitable tab
+totemTeleportTab:Section('Totem Teleport')
+
+local totemTypes = {"LUCK TOTEM", "STRENGTH TOTEM"}
+local selectedTotemType = totemTypes[1]
+local autoTeleportToTotems = false
+
+-- Helper: Find 'ActiveTotems' folder in workspace
+local function findActiveTotemsFolder()
+	local function searchForFolder(parent)
+		for _, child in ipairs(parent:GetChildren()) do
+			if child:IsA("Folder") and child.Name == "ActiveTotems" then
+				return child
+			else
+				local found = searchForFolder(child)
+				if found then return found end
+			end
+		end
+		return nil
+	end
+	return searchForFolder(workspace)
+end
+
+-- Helper: Get all totems of a type in ActiveTotems
+local function getTotemsByType(totemType)
+	local folder = findActiveTotemsFolder()
+	local found = {}
+	if folder then
+		for _, child in ipairs(folder:GetChildren()) do
+			if child:IsA("Folder") and child.Name:upper():find(totemType) then
+				table.insert(found, child)
+			end
+		end
+	end
+	return found
+end
+
+-- Helper: Get valid teleport part in a totem folder
+local function getTotemTeleportPart(totemFolder)
+	if not totemFolder then return nil end
+	-- Try common part names
+	local partNames = {"Part", "MainPart"}
+	for _, name in ipairs(partNames) do
+		local part = totemFolder:FindFirstChild(name)
+		if part and part:IsA("BasePart") then return part end
+	end
+	-- Fallback: any BasePart
+	for _, child in ipairs(totemFolder:GetChildren()) do
+		if child:IsA("BasePart") then return child end
+	end
+	return nil
+end
+
+-- Teleport to a totem of selected type (with valid part)
+local function teleportToSelectedTotem(totemType)
+	local totems = getTotemsByType(totemType)
+	for _, totem in ipairs(totems) do
+		local part = getTotemTeleportPart(totem)
+		if part then
+			local player = game.Players.LocalPlayer
+			if player and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+				player.Character.HumanoidRootPart.CFrame = part.CFrame + Vector3.new(0, 3, -5)
+				syde:Notify({Title = 'DUNE HUB', Content = 'Teleported to '..totemType, Duration = 2})
+				return true
+			end
+		end
+	end
+	syde:Notify({Title = 'DUNE HUB', Content = 'No valid '..totemType..' found to teleport!', Duration = 2})
+	return false
+end
+
+-- UI: Dropdown for totem type
+totemTeleportTab:Dropdown({
+	Title = 'Select Totems',
+	Description = 'Select which totem type to teleport to',
+	Options = totemTypes,
+	PlaceHolder = 'Select Totem...',
+	CallBack = function(selected)
+		selectedTotemType = selected
+	end
+})
+
+-- UI: Button to teleport to selected totem(s)
+totemTeleportTab:Button({
+	Title = 'Teleport to Selected Totems',
+	Description = 'Teleport to each selected totem one by one',
+	CallBack = function()
+		teleportToSelectedTotem(selectedTotemType)
+	end
+})
+
+-- UI: Toggle for auto teleport
+totemTeleportTab:Toggle({
+	Title = 'Auto Teleport to Totems',
+	Description = 'Automatically teleport to each active totem',
+	Value = false,
+	CallBack = function(state)
+		autoTeleportToTotems = state
+		if state then
+			syde:Notify({Title = 'DUNE HUB', Content = 'Auto Teleport ON', Duration = 2})
+			-- Example: poll every 2s, teleport if not near
+			autoTeleportToTotemsConnection = task.spawn(function()
+				while autoTeleportToTotems do
+					teleportToSelectedTotem(selectedTotemType)
+					task.wait(2)
+				end
+			end)
+		else
+			if autoTeleportToTotemsConnection then
+				autoTeleportToTotemsConnection = nil
+			end
+			syde:Notify({Title = 'DUNE HUB', Content = 'Auto Teleport OFF', Duration = 2})
+		end
+	end
+})
 
 
