@@ -168,28 +168,22 @@ local function executeScript(validatedKey)
     if isProspectingGame then
         scriptUrl = "https://dune-secure-loader.onrender.com/raw/PROSPECTING/ProspectingLoader.lua?key=" .. serverKey
         scriptName = "DUNE Prospecting Hub"
-        print("DUNE Hub: Detected prospecting/mining game - Loading specialized script")
+        print("DUNE Hub: Loading specialized script...")
     else
-        -- Show error for unsupported games
         createNotification("❌ Unsupported Game", "This hub only supports prospecting/mining games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
         error("DUNE Hub: This game is not supported. Only prospecting/mining games are supported.")
         return
     end
-    
-    print("DUNE Hub: Loading " .. scriptName .. " for game: " .. (gameName ~= "" and gameName or "Unknown") .. " (ID: " .. tostring(gameId) .. ")")
-    print("DUNE Hub: Script URL: " .. scriptUrl)
-    
+
     spawn(function()
         local success, errorMsg = pcall(function()
             local scriptContent = game:HttpGet(scriptUrl)
-            print("DUNE Hub: Downloaded script content (" .. #scriptContent .. " characters)")
             loadstring(scriptContent)()
         end)
-        
         if success then
-            print("DUNE Hub: " .. scriptName .. " loaded successfully!")
+            print("DUNE Hub: Script loaded!")
         else
-            warn("DUNE Hub: Failed to load " .. scriptName .. " - " .. tostring(errorMsg))
+            warn("DUNE Hub: Failed to load script.")
         end
     end)
 end
