@@ -210,7 +210,7 @@ local function main()
     
     -- Check if key is empty or placeholder
     if userKey == "" or userKey == "PASTEKEYHERE" then
-        createNotification("⚠️ Invalid Key Format", "Please replace PASTEKEYHERE with your actual key.\nGet a key from: https://dune-secure-loader.onrender.com/getkey", true)
+        createNotification("⚠️ Invalid Key Format", "Please replace PASTEKEYHERE with your actual key.\nGet a key from: https://dunora.me/", true)
         error("DUNE Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
               "Get a valid key from: https://dunora.me/getkey")
         return
@@ -228,7 +228,7 @@ local function main()
         executeScript(userKey)
     else
         print("DUNE Hub: Invalid key!")
-        createNotification("❌ Invalid Key", "Please check your key and try again.\nGet a valid key from: https://dune-secure-loader.onrender.com/getkey", true)
+        createNotification("❌ Invalid Key", "Please check your key and try again.\nGet a valid key from: https://dunora.me", true)
         error("DUNE Hub: Invalid key! Please check your key and try again.\n" ..
               "Get a valid key from: https://dunora.me/getkey")
     end
