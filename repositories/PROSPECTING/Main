@@ -149,16 +149,16 @@ if isMobile then -- Show only on mobile devices
 end
 
 -- Create the General tab
-local GeneralTab = Window:InitTab('General')
+local AutomationTab = Window:InitTab('Automation')
 
 -- Create the Teleport tab
-local TeleportTab = Window:InitTab('Teleport')
+local TeleportsTab = Window:InitTab('Teleports')
 
 -- Create the SUB tab
-local SUBTab = Window:InitTab('SUB')
+local CraftingShopTab = Window:InitTab('Crafting & Shop')
 
 -- Create the MISC tab
-local MISCTab = Window:InitTab('MISC')
+local InvenTab = Window:InitTab('Inven')
 
 -- Auto Claim Reward System
 local autoClaimRewardRunning = false
@@ -238,9 +238,9 @@ end
 
 
 
-GeneralTab:Section('Pan Automation')
+AutomationTab:Section('Pan Automation')
 
-GeneralTab:Toggle({
+AutomationTab:Toggle({
 	Title = 'Auto Equip Pan',
 	Description = 'Automatically equips a pan from your backpack when none is equipped',
 	Value = false,
@@ -314,7 +314,7 @@ GeneralTab:Toggle({
 	end
 })
 
-GeneralTab:Toggle({
+AutomationTab:Toggle({
 	Title = 'Auto Shake',
 	Description = 'Automatically shakes your pan when it\'s full and you\'re in water',
 	Value = false,
@@ -464,7 +464,7 @@ GeneralTab:Toggle({
 	end
 })
 
-GeneralTab:Toggle({
+AutomationTab:Toggle({
 	Title = 'Auto Fill Pan',
 	Description = 'Automatically fills your pan when equipped',
 	Value = false,
@@ -676,7 +676,7 @@ GeneralTab:Toggle({
 
 
 
-GeneralTab:Section('Sell System')
+AutomationTab:Section('Sell System')
 
 -- Sell System
 local sellAllRunning = false
@@ -685,7 +685,7 @@ local sellDelay = 1 -- Default 1 second delay
 
 
 
-GeneralTab:Toggle({
+AutomationTab:Toggle({
 	Title = 'Sell All',
 	Description = 'Automatically teleports to nearest merchant and sells all items with smooth teleportation',
 	Value = false,
@@ -981,7 +981,7 @@ GeneralTab:Toggle({
 
 
 
-GeneralTab:CreateSlider({
+AutomationTab:CreateSlider({
 	Title = 'Sell Settings',
 	Description = 'Configure sell delay timing',
 	Sliders = {
@@ -997,7 +997,7 @@ GeneralTab:CreateSlider({
 	}
 })
 
-GeneralTab:Button({
+AutomationTab:Button({
 	Title = 'Teleport And Sell at Nearest Merchant Npc',
 	Description = 'Automatically finds nearest merchant, teleports, starts dialogue, and sells all items',
 	CallBack = function()
@@ -1452,9 +1452,9 @@ local function goToMerchantAndSell(movementMode)
 	end)
 end
 
-GeneralTab:Section('AutoFarm')
+AutomationTab:Section('AutoFarm')
 
-GeneralTab:Dropdown({
+AutomationTab:Dropdown({
 	Title = 'AutoFarm Mode',
 	Description = 'Select the movement method for autofarm',
 	Multi = false,
@@ -1472,7 +1472,7 @@ GeneralTab:Dropdown({
 	end
 })
 
-GeneralTab:Button({
+AutomationTab:Button({
 	Title = 'Sand Position',
 	Description = 'Save your current position as the sand location',
 	CallBack = function()
@@ -1498,7 +1498,7 @@ GeneralTab:Button({
 	end
 })
 
-GeneralTab:Button({
+AutomationTab:Button({
 	Title = 'Water Position',
 	Description = 'Save your current position as the water location',
 	CallBack = function()
@@ -1524,7 +1524,7 @@ GeneralTab:Button({
 	end
 })
 
-GeneralTab:Toggle({
+AutomationTab:Toggle({
 	Title = 'Sell After Shaking',
 	Description = 'When enabled, AutoFarm will automatically go to nearest merchant and sell items after shaking',
 	Value = false,
@@ -1540,7 +1540,7 @@ GeneralTab:Toggle({
 	end
 })
 
-GeneralTab:Toggle({
+AutomationTab:Toggle({
 	Title = 'AutoFarm',
 	Description = 'Automatically farm between sand and water positions',
 	Value = false,
@@ -2217,7 +2217,7 @@ GeneralTab:Toggle({
 })
 
 -- MISC Tab - Inventory Value System
-MISCTab:Section('Inventory Tools')
+InvenTab:Section('Inventory Tools')
 
 local hideBackpackConnection = nil
 local function setBackpackGuiVisible(state)
@@ -2231,7 +2231,7 @@ local function setBackpackGuiVisible(state)
 	end
 end
 
-MISCTab:Toggle({
+InvenTab:Toggle({
 	Title = 'Hide Backpack Item',
 	Description = 'Hide or show the Backpack GUI and its items',
 	Value = false,
@@ -2254,7 +2254,7 @@ MISCTab:Toggle({
 	end
 })
 
-MISCTab:Button({
+InvenTab:Button({
 	Title = 'Low Graphic',
 	Description = 'Boost FPS and lower graphics for better performance',
 	CallBack = function()
@@ -2644,7 +2644,7 @@ local function updateInventoryValueDisplay()
 	end
 end
 
-MISCTab:Toggle({
+InvenTab:Toggle({
 	Title = 'Inventory Value',
 	Description = 'Shows real-time inventory value calculation using game formula: BasePrice × Weight',
 	Value = false,
@@ -2696,10 +2696,10 @@ MISCTab:Toggle({
 })
 
 -- SUB Tab - Crafting System
-SUBTab:Section('Crafting Automation')
+CraftingShopTab:Section('Crafting Automation')
 
 -- SUB Tab - Store System  
-SUBTab:Section('Store')
+CraftingShopTab:Section('Store')
 
 -- Store group boxes and items based on the game's actual shop structure
 local panItems = {
@@ -2900,7 +2900,7 @@ local function purchaseItem(itemName, itemType)
 	end)
 end
 
-SUBTab:Dropdown({
+CraftingShopTab:Dropdown({
 	Title = 'Pans',
 	Description = 'Select a pan to purchase',
 	Options = panItems,
@@ -2915,7 +2915,7 @@ SUBTab:Dropdown({
 	end
 })
 
-SUBTab:Dropdown({
+CraftingShopTab:Dropdown({
 	Title = 'Shovels',
 	Description = 'Select a shovel to purchase', 
 	Options = shovelItems,
@@ -2930,7 +2930,7 @@ SUBTab:Dropdown({
 	end
 })
 
-SUBTab:Dropdown({
+CraftingShopTab:Dropdown({
 	Title = 'Potions',
 	Description = 'Select a potion to purchase',
 	Options = potionItems,
@@ -2945,7 +2945,7 @@ SUBTab:Dropdown({
 	end
 })
 
-SUBTab:Dropdown({
+CraftingShopTab:Dropdown({
 	Title = 'Sluice Boxes',
 	Description = 'Select a sluice box to purchase',
 	Options = sluiceItems,
@@ -2960,7 +2960,7 @@ SUBTab:Dropdown({
 	end
 })
 
-SUBTab:Dropdown({
+CraftingShopTab:Dropdown({
 	Title = 'Totems',
 	Description = 'Select a totem to purchase',
 	Options = totemItems,
@@ -2975,7 +2975,7 @@ SUBTab:Dropdown({
 	end
 })
 
-SUBTab:Dropdown({
+CraftingShopTab:Dropdown({
 	Title = 'Special Equipment',
 	Description = 'Select special equipment to purchase',
 	Options = specialItems,
@@ -2990,7 +2990,7 @@ SUBTab:Dropdown({
 	end
 })
 
-SUBTab:Button({
+CraftingShopTab:Button({
 	Title = 'Buy Selected Pan',
 	Description = 'Purchase the selected pan from anywhere',
 	CallBack = function()
@@ -3006,7 +3006,7 @@ SUBTab:Button({
 	end
 })
 
-SUBTab:Button({
+CraftingShopTab:Button({
 	Title = 'Buy Selected Shovel',
 	Description = 'Purchase the selected shovel from anywhere', 
 	CallBack = function()
@@ -3022,7 +3022,7 @@ SUBTab:Button({
 	end
 })
 
-SUBTab:Button({
+CraftingShopTab:Button({
 	Title = 'Buy Selected Potion',
 	Description = 'Purchase the selected potion from anywhere',
 	CallBack = function()
@@ -3038,7 +3038,7 @@ SUBTab:Button({
 	end
 })
 
-SUBTab:Button({
+CraftingShopTab:Button({
 	Title = 'Buy Selected Sluice Box',
 	Description = 'Purchase the selected sluice box from anywhere',
 	CallBack = function()
@@ -3054,7 +3054,7 @@ SUBTab:Button({
 	end
 })
 
-SUBTab:Button({
+CraftingShopTab:Button({
 	Title = 'Buy Selected Totem',
 	Description = 'Purchase the selected totem from anywhere',
 	CallBack = function()
@@ -3070,7 +3070,7 @@ SUBTab:Button({
 	end
 })
 
-SUBTab:Button({
+CraftingShopTab:Button({
 	Title = 'Buy Selected Special Equipment',
 	Description = 'Purchase the selected special equipment from anywhere',
 	CallBack = function()
@@ -3236,7 +3236,7 @@ local function craftItem(itemData, selectedMaterials)
 	return false
 end
 
-SUBTab:Dropdown({
+CraftingShopTab:Dropdown({
 	Title = 'Craftable Items',
 	Description = 'Select which item to craft automatically',
 	Options = getCraftableItems(),
@@ -3266,7 +3266,7 @@ SUBTab:Dropdown({
 	end
 })
 
-SUBTab:Toggle({
+CraftingShopTab:Toggle({
 	Title = 'Auto Select Best Item',
 	Description = 'Automatically selects the best materials for crafting',
 	Value = false,
@@ -3339,7 +3339,7 @@ SUBTab:Toggle({
 	end
 })
 
-SUBTab:Toggle({
+CraftingShopTab:Toggle({
 	Title = 'Start Crafting',
 	Description = 'Automatically starts the crafting process',
 	Value = false,
@@ -3408,7 +3408,7 @@ SUBTab:Toggle({
 	end
 })
 
-SUBTab:Button({
+CraftingShopTab:Button({
 	Title = 'Manual Craft Selected Item',
 	Description = 'Manually craft the selected item once with best materials',
 	CallBack = function()
@@ -3574,9 +3574,9 @@ local function smoothTeleportToNPC(npcName, areaName)
 	end)
 end
 
-TeleportTab:Section('NPC Teleports')
+TeleportsTab:Section('NPC Teleports')
 
-TeleportTab:Dropdown({
+TeleportsTab:Dropdown({
 	Title = 'Beach NPCs',
 	Description = 'Teleport to NPCs in the Beach area',
 	Options = {"BeachGoer", "Lightkeeper", "Pirate", "Surfer"},
@@ -3586,7 +3586,7 @@ TeleportTab:Dropdown({
 	end
 })
 
-TeleportTab:Dropdown({
+TeleportsTab:Dropdown({
 	Title = 'Cavern NPCs',
 	Description = 'Teleport to NPCs in the Cavern area',
 	Options = {"???", "Head Researcher", "Merchant", "Miner", "Scientist", "Shopkeeper"},
@@ -3596,7 +3596,7 @@ TeleportTab:Dropdown({
 	end
 })
 
-TeleportTab:Dropdown({
+TeleportsTab:Dropdown({
 	Title = 'Delta NPCs',
 	Description = 'Teleport to NPCs in the Delta area',
 	Options = {"Geologist", "Old Prospector", "Rock Climber", "Shady Merchant"},
@@ -3606,7 +3606,7 @@ TeleportTab:Dropdown({
 	end
 })
 
-TeleportTab:Dropdown({
+TeleportsTab:Dropdown({
 	Title = 'RiverTown NPCs',
 	Description = 'Teleport to NPCs in the RiverTown area',
 	Options = {"Alchemist", "Archaeologist", "Archaeologist2", "Blacksmith", "Botanist", "Enchanting Table", "Engineer", "Ferryman", "Fisherman", "Ko", "Merchant", "Resident", "Security Guard", "Shard Merchant", "Shopkeeper", "Tired Prospector", "Vagrant"},
@@ -3616,7 +3616,7 @@ TeleportTab:Dropdown({
 	end
 })
 
-TeleportTab:Dropdown({
+TeleportsTab:Dropdown({
 	Title = 'StarterTown NPCs',
 	Description = 'Teleport to NPCs in the StarterTown area',
 	Options = {"Blacksmith", "Cat", "John", "Mechanic", "Merchant", "Shopkeeper", "Statue", "Trader"},
@@ -3626,7 +3626,7 @@ TeleportTab:Dropdown({
 	end
 })
 
-TeleportTab:Dropdown({
+TeleportsTab:Dropdown({
 	Title = 'Volcano NPCs',
 	Description = 'Teleport to NPCs in the Volcano area',
 	Options = {"Alchemist", "Disgruntled Local", "Ferryman", "Flame Priest", "Lightkeeper", "Merchant", "Merchant2", "Merchant3", "Paleontologist", "Ranger", "Surfer", "Tourist"},
@@ -3636,9 +3636,9 @@ TeleportTab:Dropdown({
 	end
 })
 
-MISCTab:Section('Collection Automation')
+InvenTab:Section('Collection Automation')
 
-MISCTab:Toggle({
+InvenTab:Toggle({
 	Title = 'Auto Claim Reward',
 	Description = 'Automatically claims all available collection rewards',
 	Value = false,
@@ -3827,9 +3827,9 @@ local function getItemRarity(item)
 	return "Common"
 end
 
-MISCTab:Section('Auto Favourite System')
+InvenTab:Section('Auto Favourite System')
 
-MISCTab:Dropdown({
+InvenTab:Dropdown({
 	Title = 'Lock Rarity',
 	Description = 'Manually lock items by selected rarity',
 	Options = getGameRarities(),
@@ -3858,7 +3858,7 @@ MISCTab:Dropdown({
 	end
 })
 
-MISCTab:Dropdown({
+InvenTab:Dropdown({
 	Title = 'Select Rarities to Auto Lock',
 	Description = 'Choose rarities for automatic favouriting',
 	Options = getGameRarities(),
@@ -3891,7 +3891,7 @@ MISCTab:Dropdown({
 	end
 })
 
-MISCTab:Toggle({
+InvenTab:Toggle({
 	Title = 'Auto Lock',
 	Description = 'Auto lock items with selected rarities',
 	Value = false,
@@ -3957,7 +3957,7 @@ MISCTab:Toggle({
 	end
 })
 
-MISCTab:CreateSlider({
+InvenTab:CreateSlider({
 	Title = 'Auto Favourite Settings',
 	Description = 'Set minimum values for auto favouriting items',
 	Sliders = {
@@ -3974,7 +3974,7 @@ MISCTab:CreateSlider({
 	}
 })
 
-MISCTab:Toggle({
+InvenTab:Toggle({
 	Title = 'Auto Favourite by Weight',
 	Description = 'Auto favourite items with high weight',
 	Value = false,
@@ -4024,7 +4024,7 @@ MISCTab:Toggle({
 	end
 })
 
-MISCTab:CreateSlider({
+InvenTab:CreateSlider({
 	Title = 'Value Settings',
 	Description = 'Set minimum value for auto favouriting by value',
 	Sliders = {
@@ -4041,7 +4041,7 @@ MISCTab:CreateSlider({
 	}
 })
 
-MISCTab:Toggle({
+InvenTab:Toggle({
 	Title = 'Auto Favourite by Value',
 	Description = 'Auto favourite items with high value',
 	Value = false,
@@ -4091,7 +4091,7 @@ MISCTab:Toggle({
 	end
 })
 
-MISCTab:Dropdown({
+InvenTab:Dropdown({
 	Title = 'Select Item to Auto Favourite',
 	Description = 'Choose one item to auto favourite when found',
 	Options = getValuableItemNames(),
@@ -4106,7 +4106,7 @@ MISCTab:Dropdown({
 	end
 })
 
-MISCTab:Toggle({
+InvenTab:Toggle({
 	Title = 'Auto Favourite Selected Item',
 	Description = 'Automatically favourite the selected item when it\'s in your backpack',
 	Value = false,
@@ -4163,7 +4163,7 @@ MISCTab:Toggle({
 	end
 })
 
-MISCTab:Button({
+InvenTab:Button({
 	Title = 'Unlock All Items',
 	Description = 'Unfavourite all items in your inventory',
 	CallBack = function()
@@ -4190,8 +4190,8 @@ MISCTab:Button({
 print('DUNE HUB loaded successfully!')
 -- TOTEM TELEPORT UI & LOGIC
 
-local totemTeleportTab = MISCTab or TeleportTab or SUBTab -- Place in a suitable tab
-totemTeleportTab:Section('Totem Teleport')
+local totemTeleportsTab = TeleportsTab -- Place in a suitable tab
+totemTeleportsTab:Section('Totem Teleport')
 
 local totemTypes = {"LUCK TOTEM", "STRENGTH TOTEM"}
 local selectedTotemType = totemTypes[1]
@@ -4262,7 +4262,7 @@ local function teleportToSelectedTotem(totemType)
 end
 
 -- UI: Dropdown for totem type
-totemTeleportTab:Dropdown({
+totemTeleportsTab:Dropdown({
 	Title = 'Select Totems',
 	Description = 'Select which totem type to teleport to',
 	Options = totemTypes,
@@ -4273,7 +4273,7 @@ totemTeleportTab:Dropdown({
 })
 
 -- UI: Button to teleport to selected totem(s)
-totemTeleportTab:Button({
+totemTeleportsTab:Button({
 	Title = 'Teleport to Selected Totems',
 	Description = 'Teleport to each selected totem one by one',
 	CallBack = function()
@@ -4282,7 +4282,7 @@ totemTeleportTab:Button({
 })
 
 -- UI: Toggle for auto teleport
-totemTeleportTab:Toggle({
+totemTeleportsTab:Toggle({
 	Title = 'Auto Teleport to Totems',
 	Description = 'Automatically teleport to each active totem',
 	Value = false,
