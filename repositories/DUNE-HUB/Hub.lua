@@ -204,7 +204,7 @@ local function main()
         createNotification("⚠️ No Key Provided", "Please use the format:\nscript_key=\"YOUR_KEY_HERE\";\n(loadstring...)()", true)
         error("DUNE Hub: No key provided! Please use the format:\n" ..
               'script_key="YOUR_KEY_HERE";\n' ..
-              '(loadstring or load)(game:HttpGet("https://dune-secure-loader.onrender.com/raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
+              '(loadstring or load)(game:HttpGet("https://dunora.me//raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
         return
     end
     
@@ -212,7 +212,7 @@ local function main()
     if userKey == "" or userKey == "PASTEKEYHERE" then
         createNotification("⚠️ Invalid Key Format", "Please replace PASTEKEYHERE with your actual key.\nGet a key from: https://dune-secure-loader.onrender.com/getkey", true)
         error("DUNE Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
-              "Get a valid key from: https://dune-secure-loader.onrender.com/getkey")
+              "Get a valid key from: https://dunora.me/getkey")
         return
     end
     
@@ -230,7 +230,7 @@ local function main()
         print("DUNE Hub: Invalid key!")
         createNotification("❌ Invalid Key", "Please check your key and try again.\nGet a valid key from: https://dune-secure-loader.onrender.com/getkey", true)
         error("DUNE Hub: Invalid key! Please check your key and try again.\n" ..
-              "Get a valid key from: https://dune-secure-loader.onrender.com/getkey")
+              "Get a valid key from: https://dunora.me/getkey")
     end
 end
 
