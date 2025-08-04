@@ -492,7 +492,7 @@
                     <div class="code-block" id="codeBlock">
 <span class="code-comment">-- DUNE Hub Script</span>
 <span class="code-keyword">script_key</span> = <span class="code-string" id="keyPlaceholder">"YOUR_KEY_HERE"</span>
-<span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://dune-secure-loader.onrender.com/raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
+<span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://dunora.me/raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
                     </div>
                     <p style="color: #71717a; font-size: 0.9rem; margin-top: 12px;">
                         Generate a key to automatically populate the script
@@ -656,7 +656,7 @@
 
         function copyScript() {
             if (currentKey) {
-                const fullScript = `-- DUNE Hub Script\nscript_key = "${currentKey}"\nloadstring(game:HttpGet("https://dune-secure-loader.onrender.com/raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
+                const fullScript = `-- DUNE Hub Script\nscript_key = "${currentKey}"\nloadstring(game:HttpGet("https://dunora.me/raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
                 
                 navigator.clipboard.writeText(fullScript).then(function() {
                     const copyScriptBtn = document.getElementById('copyScriptBtn');
