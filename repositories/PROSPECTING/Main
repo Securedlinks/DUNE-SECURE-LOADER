@@ -21,7 +21,7 @@ end
 
 syde:Load({
 	Logo = '87460959880302',
-	Name = gradient("DUNE", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("PROSPECTING", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
+	Name = gradient("DUNE", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("PROSPECTING(UPDATED)", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
 	Status = 'Stable',
 	Accent = Color3.fromHex("#00FF87"),
 	HitBox = Color3.fromHex("#60EFFF"),
@@ -1469,6 +1469,386 @@ local function goToMerchantAndSell(movementMode)
 		end
 	end)
 end
+
+AutomationTab:Section('Enchantment')
+
+-- Enchantment System Variables
+local autoEnchantRunning = false
+local autoEnchantConnection = nil
+local selectedEnchantment = "Lucky"
+local enchantmentMaterials = {"Aetherite", "Aurorite"}
+
+-- Available enchantments from the game
+local availableEnchantments = {
+	"Lucky", "Strong", "Gigantic", "Swift", "Glowing", "Forceful", 
+	"Destructive", "Boosting", "Titanic", "Greedy", "Midas", 
+	"Blessed", "Unstable", "Divine", "Cosmic"
+}
+
+-- Function to check if player has enchantment materials
+local function hasEnchantmentMaterial()
+	local player = game.Players.LocalPlayer
+	local character = player.Character
+	local backpack = player.Backpack
+	
+	-- Check equipped tool
+	if character then
+		local equippedTool = character:FindFirstChildWhichIsA("Tool")
+		if equippedTool and table.find(enchantmentMaterials, equippedTool.Name) then
+			return equippedTool
+		end
+	end
+	
+	-- Check backpack
+	if backpack then
+		for _, tool in pairs(backpack:GetChildren()) do
+			if tool:IsA("Tool") and table.find(enchantmentMaterials, tool.Name) then
+				return tool
+			end
+		end
+	end
+	
+	return nil
+end
+
+-- Function to get current pan enchantment
+local function getCurrentPanEnchantment()
+	local player = game.Players.LocalPlayer
+	local character = player.Character
+	
+	if not character then
+		return nil
+	end
+	
+	local equippedTool = character:FindFirstChildWhichIsA("Tool")
+	if equippedTool and equippedTool.Name:find("Pan") then
+		-- Check if pan has enchantment data
+		local enchantAttribute = equippedTool:GetAttribute("Enchant")
+		if enchantAttribute then
+			return enchantAttribute
+		end
+		
+		-- Alternative check for enchantment data
+		local panData = equippedTool:FindFirstChild("Data")
+		if panData and panData:FindFirstChild("Enchant") then
+			return panData.Enchant.Value
+		end
+	end
+	
+	return nil
+end
+
+-- Function to equip enchantment material
+local function equipEnchantmentMaterial()
+	local player = game.Players.LocalPlayer
+	local character = player.Character
+	local backpack = player.Backpack
+	
+	if not character or not backpack then
+		return false
+	end
+	
+	-- Check if already holding enchantment material
+	local equippedTool = character:FindFirstChildWhichIsA("Tool")
+	if equippedTool and table.find(enchantmentMaterials, equippedTool.Name) then
+		return true
+	end
+	
+	-- Find and equip enchantment material from backpack
+	for _, tool in pairs(backpack:GetChildren()) do
+		if tool:IsA("Tool") and table.find(enchantmentMaterials, tool.Name) then
+			local humanoid = character:FindFirstChild("Humanoid")
+			if humanoid then
+				humanoid:EquipTool(tool)
+				task.wait(0.5) -- Wait for equip to register
+				return true
+			end
+		end
+	end
+	
+	return false
+end
+
+-- Function to find and teleport to Enchanting Table
+local function goToEnchantingTable()
+	local player = game.Players.LocalPlayer
+	local character = player.Character
+	
+	if not character or not character:FindFirstChild("HumanoidRootPart") then
+		return false
+	end
+	
+	local humanoidRootPart = character.HumanoidRootPart
+	
+	-- Search for Enchanting Table NPC
+	local npcAreas = {
+		workspace:FindFirstChild("NPCs"),
+	}
+	
+	for _, npcArea in pairs(npcAreas) do
+		if npcArea then
+			for _, townArea in pairs(npcArea:GetChildren()) do
+				if townArea:IsA("Folder") or townArea:IsA("Model") then
+					for _, npc in pairs(townArea:GetChildren()) do
+						if npc:IsA("Model") and npc.Name == "Enchanting Table" then
+							local position = nil
+							if npc:FindFirstChild("HumanoidRootPart") then
+								position = npc.HumanoidRootPart.Position
+							elseif npc:FindFirstChild("Torso") then
+								position = npc.Torso.Position
+							elseif npc:FindFirstChild("UpperTorso") then
+								position = npc.UpperTorso.Position
+							end
+							
+							if position then
+								-- Teleport to Enchanting Table
+								local targetPosition = position + Vector3.new(0, 3, 0)
+								humanoidRootPart.CFrame = CFrame.new(targetPosition)
+								task.wait(0.5)
+								return true
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	
+	return false
+end
+
+-- Function to perform enchantment
+local function performEnchantment()
+	local player = game.Players.LocalPlayer
+	local character = player.Character
+	
+	if not character then
+		return false
+	end
+	
+	-- Check if we have Aurorite equipped
+	local equippedTool = character:FindFirstChildOfClass("Tool")
+	if not equippedTool or equippedTool.Name ~= "Aurorite" then
+		return false
+	end
+	
+	-- Find the pan in backpack to enchant
+	local panToEnchant = nil
+	if player.Backpack then
+		for _, tool in pairs(player.Backpack:GetChildren()) do
+			if tool:IsA("Tool") and tool.Name:find("Pan") then
+				panToEnchant = tool
+				break
+			end
+		end
+	end
+	
+	if not panToEnchant then
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'No pan found in backpack to enchant!',
+			Duration = 2
+		})
+		return false
+	end
+	
+	pcall(function()
+		-- Try to use the enchant remote directly with Aurorite equipped
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		if ReplicatedStorage and ReplicatedStorage:FindFirstChild("Remotes") then
+			local remotes = ReplicatedStorage.Remotes
+			if remotes:FindFirstChild("Crafting") and remotes.Crafting:FindFirstChild("Enchant") then
+				local EnchantRemote = remotes.Crafting.Enchant
+				if EnchantRemote and EnchantRemote:IsA("RemoteFunction") then
+					-- Call the remote with the pan to enchant while Aurorite is equipped
+					local result = EnchantRemote:InvokeServer(panToEnchant)
+					if result then
+						syde:Notify({
+							Title = 'DUNE HUB',
+							Content = 'Pan enchanted with ' .. tostring(result) .. '!',
+							Duration = 2
+						})
+						return true
+					end
+				end
+			end
+		end
+	end)
+	
+	return false
+end
+
+AutomationTab:Dropdown({
+	Title = 'Select Enchantment',
+	Description = 'Choose the enchantment you want on your pan',
+	Multi = false,
+	Options = availableEnchantments,
+	Default = 'Lucky',
+	CallBack = function(option)
+		selectedEnchantment = option
+		print("Selected Enchantment: " .. tostring(option))
+		
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Target enchantment set to: ' .. option,
+			Duration = 2
+		})
+	end
+})
+
+AutomationTab:Toggle({
+	Title = 'Start Enchanting',
+	Description = 'Automatically enchant your pan until it has the selected enchantment',
+	Value = false,
+	CallBack = function(state)
+		autoEnchantRunning = state
+		print("Auto Enchant: " .. tostring(state))
+		
+		if state then
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Enchanting activated! Target: ' .. selectedEnchantment,
+				Duration = 2
+			})
+			
+			-- Start the auto enchant loop
+			autoEnchantConnection = task.spawn(function()
+				while autoEnchantRunning do
+					local player = game.Players.LocalPlayer
+					local character = player.Character
+					
+					if character then
+						-- Check if pan has the desired enchantment
+						local currentEnchantment = getCurrentPanEnchantment()
+						
+						if currentEnchantment == selectedEnchantment then
+							syde:Notify({
+								Title = 'DUNE HUB',
+								Content = 'Pan already has ' .. selectedEnchantment .. ' enchantment!',
+								Duration = 3
+							})
+							autoEnchantRunning = false
+							break
+						end
+						
+						-- Check if player has a pan in backpack
+						local panInBackpack = nil
+						if player.Backpack then
+							for _, tool in pairs(player.Backpack:GetChildren()) do
+								if tool:IsA("Tool") and tool.Name:find("Pan") then
+									panInBackpack = tool
+									break
+								end
+							end
+						end
+						
+						if not panInBackpack then
+							syde:Notify({
+								Title = 'DUNE HUB',
+								Content = 'No pan found in backpack to enchant!',
+								Duration = 3
+							})
+							task.wait(5)
+							continue
+						end
+						
+						-- Check if player has Aurorite
+						local auriteInBackpack = nil
+						if player.Backpack then
+							for _, tool in pairs(player.Backpack:GetChildren()) do
+								if tool:IsA("Tool") and tool.Name == "Aurorite" then
+									auriteInBackpack = tool
+									break
+								end
+							end
+						end
+						
+						if not auriteInBackpack then
+							syde:Notify({
+								Title = 'DUNE HUB',
+								Content = 'No Aurorite found! Need Aurorite to enchant.',
+								Duration = 3
+							})
+							task.wait(10)
+							continue
+						end
+						
+						-- Equip Aurorite
+						local equippedTool = character:FindFirstChildWhichIsA("Tool")
+						if not equippedTool or equippedTool.Name ~= "Aurorite" then
+							local humanoid = character:FindFirstChild("Humanoid")
+							if humanoid then
+								humanoid:EquipTool(auriteInBackpack)
+								task.wait(0.5) -- Wait for equip to register
+							else
+								syde:Notify({
+									Title = 'DUNE HUB',
+									Content = 'Failed to equip Aurorite!',
+									Duration = 2
+								})
+								task.wait(5)
+								continue
+							end
+						end
+						
+						syde:Notify({
+							Title = 'DUNE HUB',
+							Content = 'Attempting to enchant pan...',
+							Duration = 2
+						})
+						
+						-- Perform enchantment
+						local success = performEnchantment()
+						if success then
+							task.wait(2) -- Wait for enchantment to process
+							
+							-- Check if we got the desired enchantment
+							local newEnchantment = getCurrentPanEnchantment()
+							if newEnchantment == selectedEnchantment then
+								syde:Notify({
+									Title = 'DUNE HUB',
+									Content = 'Successfully enchanted pan with ' .. selectedEnchantment .. '!',
+									Duration = 3
+								})
+								autoEnchantRunning = false
+								break
+							else
+								syde:Notify({
+									Title = 'DUNE HUB',
+									Content = 'Got ' .. (newEnchantment or "unknown") .. ' enchantment. Trying again...',
+									Duration = 2
+								})
+							end
+						else
+							syde:Notify({
+								Title = 'DUNE HUB',
+								Content = 'Enchantment failed. Retrying...',
+								Duration = 2
+							})
+						end
+						
+						task.wait(3) -- Wait before next attempt
+					else
+						task.wait(2)
+					end
+				end
+			end)
+		else
+			-- Stop the auto enchant
+			autoEnchantRunning = false
+			if autoEnchantConnection then
+				task.cancel(autoEnchantConnection)
+				autoEnchantConnection = nil
+			end
+			
+			syde:Notify({
+				Title = 'DUNE HUB',
+				Content = 'Auto Enchanting deactivated.',
+				Duration = 2
+			})
+		end
+	end
+})
 
 AutomationTab:Section('AutoFarm')
 
@@ -3116,29 +3496,63 @@ local startCraftingConnection = nil
 local selectedItemToCraft = nil
 local selectedItemData = nil
 
--- Get all craftable items from ReplicatedStorage
+-- Get all craftable items from ReplicatedStorage and workspace
 local function getCraftableItems()
 	local items = {}
+	local itemSet = {} -- Use set to avoid duplicates
+	
+	-- Primary search: ReplicatedStorage Equipment folder
 	pcall(function()
 		local ReplicatedStorage = game:GetService("ReplicatedStorage")
 		if ReplicatedStorage and ReplicatedStorage:FindFirstChild("Items") and ReplicatedStorage.Items:FindFirstChild("Equipment") then
 			for _, item in pairs(ReplicatedStorage.Items.Equipment:GetChildren()) do
-				if not item:GetAttribute("Hidden") then
+				if not item:GetAttribute("Hidden") and not itemSet[item.Name] then
 					table.insert(items, item.Name)
+					itemSet[item.Name] = true
 				end
 			end
 		end
 	end)
 	
-	-- Fallback list if we can't access ReplicatedStorage
-	if #items == 0 then
-		items = {
-			"Gold Ring", "Silver Ring", "Copper Ring", "Iron Ring", "Steel Ring",
-			"Gold Necklace", "Silver Necklace", "Copper Necklace", "Iron Necklace",
-			"Lucky Charm", "Protection Charm", "Speed Charm", "Strength Charm",
-			"Basic Boots", "Steel Boots", "Iron Boots", "Leather Boots",
-			"Simple Helmet", "Iron Helmet", "Steel Helmet", "Gold Helmet"
-		}
+	-- Secondary search: Workspace for any additional crafting items
+	pcall(function()
+		local function searchRecursively(parent, depth)
+			if depth > 3 then return end -- Limit search depth for performance
+			for _, child in pairs(parent:GetChildren()) do
+				if child:IsA("Folder") and (child.Name:lower():find("craft") or child.Name:lower():find("equipment")) then
+					for _, subChild in pairs(child:GetChildren()) do
+						if subChild:IsA("Folder") and not itemSet[subChild.Name] then
+							-- Check if it has crafting data
+							if subChild:FindFirstChild("EquipmentData") or subChild:FindFirstChild("CraftingData") then
+								table.insert(items, subChild.Name)
+								itemSet[subChild.Name] = true
+							end
+						end
+					end
+				elseif child:IsA("Folder") then
+					searchRecursively(child, depth + 1)
+				end
+			end
+		end
+		searchRecursively(workspace, 0)
+	end)
+	
+	-- Complete list of all known craftable equipment from codebase scan
+	local knownCraftableItems = {
+		"Amethyst Pendant", "Apocalypse Bringer", "Celestial Rings", "Crown", "Dragon Claw",
+		"Fossilized Crown", "Garden Glove", "Gold Ring", "Gravity Coil", "Guiding Light",
+		"Heart of the Ocean", "Jade Armband", "Lapis Armband", "Lightkeeper's Ring", "Mass Accumulator",
+		"Meteor Ring", "Moon Ring", "Opal Amulet", "Pearl Necklace", "Phoenix Heart",
+		"Phoenix Wings", "Prismatic Star", "Royal Federation Crown", "Ruby Ring", "Smoke Ring",
+		"Solar Ring", "Speed Coil", "Titanium Ring", "Topaz Necklace"
+	}
+	
+	-- Add known items that weren't found in dynamic search
+	for _, knownItem in pairs(knownCraftableItems) do
+		if not itemSet[knownItem] then
+			table.insert(items, knownItem)
+			itemSet[knownItem] = true
+		end
 	end
 	
 	table.sort(items) -- Sort alphabetically
@@ -4324,3 +4738,149 @@ totemTeleportsTab:Toggle({
 	end
 })
 
+-- INFERNAL TELEPORT SYSTEM
+TeleportsTab:Section('Infernal Heart Teleports')
+
+local infernalHeartLocations = {}
+local selectedInfernalLocation = nil
+local infernalLocationConnection = nil
+local infernalDropdown = nil
+
+-- Function to find and scan the Infernal Heart folder
+local function scanInfernalHeartFolder()
+	local foundParts = {}
+	
+	pcall(function()
+		-- Search for the Infernal Heart folder in workspace
+		local infernalHeartFolder = nil
+		
+		-- Try direct path first
+		if workspace:FindFirstChild("Deposits") and workspace.Deposits:FindFirstChild("Infernal Heart") then
+			infernalHeartFolder = workspace.Deposits["Infernal Heart"]
+		else
+			-- Search through workspace recursively
+			local function searchRecursively(parent)
+				for _, child in pairs(parent:GetChildren()) do
+					if child:IsA("Folder") and child.Name == "Infernal Heart" then
+						return child
+					elseif child:IsA("Folder") or child:IsA("Model") then
+						local found = searchRecursively(child)
+						if found then return found end
+					end
+				end
+				return nil
+			end
+			infernalHeartFolder = searchRecursively(workspace)
+		end
+		
+		if infernalHeartFolder then
+			-- Scan for parts in the Infernal Heart folder
+			for _, child in pairs(infernalHeartFolder:GetChildren()) do
+				if child:IsA("BasePart") then
+					table.insert(foundParts, child)
+				elseif child:IsA("Model") then
+					-- Look for parts inside models
+					for _, subChild in pairs(child:GetChildren()) do
+						if subChild:IsA("BasePart") then
+							table.insert(foundParts, subChild)
+						end
+					end
+				end
+			end
+		end
+	end)
+	
+	return foundParts
+end
+
+-- Function to update dropdown options with found locations
+local function updateInfernalLocations()
+	local parts = scanInfernalHeartFolder()
+	local locationOptions = {}
+	
+	-- Clear existing locations
+	infernalHeartLocations = {}
+	
+	-- Create location entries
+	for i, part in pairs(parts) do
+		local locationName = "Location " .. i
+		infernalHeartLocations[locationName] = part
+		table.insert(locationOptions, locationName)
+	end
+	
+	return locationOptions
+end
+
+-- Function to teleport to selected infernal location
+local function teleportToInfernalLocation(locationName)
+	if not infernalHeartLocations[locationName] then
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Location not found: ' .. locationName,
+			Duration = 2
+		})
+		return
+	end
+	
+	local player = game.Players.LocalPlayer
+	local character = player.Character
+	
+	if not character or not character:FindFirstChild("HumanoidRootPart") then
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Character not found!',
+			Duration = 2
+		})
+		return
+	end
+	
+	local targetPart = infernalHeartLocations[locationName]
+	if targetPart and targetPart.Parent then
+		local targetPosition = targetPart.Position + Vector3.new(0, 5, 0) -- Teleport slightly above the part
+		character.HumanoidRootPart.CFrame = CFrame.new(targetPosition)
+		
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Teleported to ' .. locationName .. '!',
+			Duration = 2
+		})
+	else
+		syde:Notify({
+			Title = 'DUNE HUB',
+			Content = 'Part no longer exists for ' .. locationName,
+			Duration = 2
+		})
+	end
+end
+
+-- Create the infernal dropdown
+infernalDropdown = TeleportsTab:Dropdown({
+	Title = 'INFERNAL Locations',
+	Description = 'Teleport to Infernal Heart locations (auto-updates)',
+	Options = updateInfernalLocations(),
+	PlaceHolder = 'Select Infernal location...',
+	CallBack = function(selected)
+		selectedInfernalLocation = selected
+		teleportToInfernalLocation(selected)
+	end
+})
+
+-- Auto-update system - starts automatically, optimized for performance
+local autoUpdateInfernalRunning = true
+local autoUpdateInfernalConnection = nil
+
+-- Start auto-scanning immediately when script loads
+autoUpdateInfernalConnection = task.spawn(function()
+	while autoUpdateInfernalRunning do
+		-- Update the locations with minimal performance impact
+		pcall(function()
+			local newOptions = updateInfernalLocations()
+			-- Only print when locations change to avoid spam
+			if #newOptions > 0 and #newOptions ~= #infernalHeartLocations then
+				print("Updated Infernal Heart locations: " .. #newOptions .. " found")
+			end
+		end)
+		
+		task.wait(10) -- Check every 10 seconds to avoid FPS impact
+	end
+end)
