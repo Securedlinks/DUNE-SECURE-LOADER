@@ -92,9 +92,11 @@ end
 
 -- Game Detection
 local gameId = game.PlaceId
+local gameGameId = game.GameId
 local gameIds = {
-    prospecting = 129827112113663, -- Main prospecting game ID
-    -- Add more prospecting game IDs here if needed
+    prospecting = 129827112113663, -- Main prospecting game ID (PlaceId)
+    bladeball = 7202951671, -- Blade Ball game universe ID (GameId)
+    -- Add more game IDs here if needed
 }
 
 -- Function to validate key with server
@@ -117,62 +119,65 @@ local function executeScript(validatedKey)
     local scriptName = ""
     local serverKey = "U2VjdXJlQXV0aEtleQ" -- Use server access key for script loading
 
-    -- Get game name using MarketplaceService
-    local gameName = ""
-    local success, info = pcall(function()
-        return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
-    end)
-    if success and info and info.Name then
-        gameName = string.upper(info.Name)
-    end
-
-    -- Check if this is a prospecting/mining game
-    local isProspectingGame = false
-    
-    -- First check if it's the specific prospecting game ID
-    if gameId == gameIds.prospecting then
-        isProspectingGame = true
-        print("DUNE Hub: Detected specific prospecting game by ID: " .. tostring(gameId))
-    end
-    
-    -- Check game name for prospecting-related keywords
-    if not isProspectingGame and (gameName:find("PROSPECT") or gameName:find("MINING") or gameName:find("DIG") or 
-       gameName:find("GOLD") or gameName:find("PAN") or gameName:find("MINER")) then
-        isProspectingGame = true
-        print("DUNE Hub: Detected prospecting game by name: " .. gameName)
-    end
-    
-    -- Check workspace for prospecting game objects
-    if not isProspectingGame then
-        if workspace:FindFirstChild("NPCs") and (
-           workspace.NPCs:FindFirstChild("Beach") or 
-           workspace.NPCs:FindFirstChild("Cavern") or 
-           workspace.NPCs:FindFirstChild("Delta") or 
-           workspace.NPCs:FindFirstChild("RiverTown") or 
-           workspace.NPCs:FindFirstChild("StarterTown") or 
-           workspace.NPCs:FindFirstChild("Volcano")) then
-            isProspectingGame = true
-            print("DUNE Hub: Detected prospecting game by workspace objects")
-        end
-    end
-    
-    -- Check player for prospecting-related stats
-    if not isProspectingGame and player:FindFirstChild("Stats") then
-        local stats = player.Stats
-        if stats:FindFirstChild("Capacity") or stats:FindFirstChild("DigSpeed") then
-            isProspectingGame = true
-            print("DUNE Hub: Detected prospecting game by player stats")
-        end
-    end
-
-    if isProspectingGame then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/PROSPECTING/ProspectingLoader.lua?key=" .. serverKey
-        scriptName = "DUNE Prospecting Hub"
-        print("DUNE Hub: Loading specialized script...")
+    -- Blade Ball detection (use GameId for all places in the universe)
+    if gameGameId == gameIds.bladeball then
+        scriptUrl = "https://dunora.me/raw/BladeBall/BladeBallLoader.lua?key=" .. serverKey
+        scriptName = "DUNE Blade Ball Hub"
+        print("DUNE Hub: Detected Blade Ball game universe. Loading Blade Ball loader...")
     else
-        createNotification("❌ Unsupported Game", "This hub only supports prospecting/mining games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
-        error("DUNE Hub: This game is not supported. Only prospecting/mining games are supported.")
-        return
+        -- Get game name using MarketplaceService
+        local gameName = ""
+        local success, info = pcall(function()
+            return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+        end)
+        if success and info and info.Name then
+            gameName = string.upper(info.Name)
+        end
+
+        -- Check if this is a prospecting/mining game
+        local isProspectingGame = false
+        -- First check if it's the specific prospecting game ID
+        if gameId == gameIds.prospecting then
+            isProspectingGame = true
+            print("DUNE Hub: Detected specific prospecting game by ID: " .. tostring(gameId))
+        end
+        -- Check game name for prospecting-related keywords
+        if not isProspectingGame and (gameName:find("PROSPECT") or gameName:find("MINING") or gameName:find("DIG") or 
+           gameName:find("GOLD") or gameName:find("PAN") or gameName:find("MINER")) then
+            isProspectingGame = true
+            print("DUNE Hub: Detected prospecting game by name: " .. gameName)
+        end
+        -- Check workspace for prospecting game objects
+        if not isProspectingGame then
+            if workspace:FindFirstChild("NPCs") and (
+               workspace.NPCs:FindFirstChild("Beach") or 
+               workspace.NPCs:FindFirstChild("Cavern") or 
+               workspace.NPCs:FindFirstChild("Delta") or 
+               workspace.NPCs:FindFirstChild("RiverTown") or 
+               workspace.NPCs:FindFirstChild("StarterTown") or 
+               workspace.NPCs:FindFirstChild("Volcano")) then
+                isProspectingGame = true
+                print("DUNE Hub: Detected prospecting game by workspace objects")
+            end
+        end
+        -- Check player for prospecting-related stats
+        if not isProspectingGame and player:FindFirstChild("Stats") then
+            local stats = player.Stats
+            if stats:FindFirstChild("Capacity") or stats:FindFirstChild("DigSpeed") then
+                isProspectingGame = true
+                print("DUNE Hub: Detected prospecting game by player stats")
+            end
+        end
+
+        if isProspectingGame then
+            scriptUrl = "https://dune-secure-loader.onrender.com/raw/PROSPECTING/ProspectingLoader.lua?key=" .. serverKey
+            scriptName = "DUNE Prospecting Hub"
+            print("DUNE Hub: Loading specialized script...")
+        else
+            createNotification("❌ Unsupported Game", "This hub only supports prospecting/mining or Blade Ball games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
+            error("DUNE Hub: This game is not supported. Only prospecting/mining or Blade Ball games are supported.")
+            return
+        end
     end
 
     spawn(function()
