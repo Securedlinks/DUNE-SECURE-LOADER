@@ -7,7 +7,7 @@
 print("DUNE Hub: Loading Blade Ball Script...")
 
 local success, errorMsg = pcall(function()
-    local scriptContent = game:HttpGet("https://dune-secure-loader.onrender.com/raw/BLADEBALL/MAIN?key=U2VjdXJlQXV0aEtleQ")
+    local scriptContent = game:HttpGet("https://dune-secure-loader.onrender.com/raw/BladeBall/MAIN?key=U2VjdXJlQXV0aEtleQ")
     print("DUNE Hub: Downloaded Blade Ball script (" .. #scriptContent .. " characters)")
     loadstring(scriptContent)()
 end)
@@ -45,3 +45,4 @@ else
         game:GetService("Debris"):AddItem(screenGui, 5)
     end)
 end
+
