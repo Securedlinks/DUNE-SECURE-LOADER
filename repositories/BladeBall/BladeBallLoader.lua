@@ -1,1 +1,47 @@
+-- DUNE Blade Ball Loader
+-- Loads the main Blade Ball script only in the correct game
 
+-- DUNE Blade Ball Loader
+-- Loads the main Blade Ball script
+
+print("DUNE Hub: Loading Blade Ball Script...")
+
+local success, errorMsg = pcall(function()
+    local scriptContent = game:HttpGet("https://dunora.me/raw/BladeBall/MAIN")
+    print("DUNE Hub: Downloaded Blade Ball script (" .. #scriptContent .. " characters)")
+    loadstring(scriptContent)()
+end)
+
+if success then
+    print("DUNE Hub: Blade Ball Script loaded successfully!")
+else
+    warn("DUNE Hub: Failed to load Blade Ball Script - " .. tostring(errorMsg))
+    pcall(function()
+        local Players = game:GetService("Players")
+        local player = Players.LocalPlayer
+        local playerGui = player:WaitForChild("PlayerGui")
+        local screenGui = Instance.new("ScreenGui")
+        screenGui.Name = "DUNEError"
+        screenGui.Parent = playerGui
+        screenGui.ResetOnSpawn = false
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.new(0, 400, 0, 100)
+        frame.Position = UDim2.new(0.5, -200, 0.5, -50)
+        frame.BackgroundColor3 = Color3.fromRGB(60, 20, 20)
+        frame.BorderSizePixel = 0
+        frame.Parent = screenGui
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0, 8)
+        corner.Parent = frame
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1, -20, 1, -20)
+        label.Position = UDim2.new(0, 10, 0, 10)
+        label.BackgroundTransparency = 1
+        label.Text = "❌ Failed to load Blade Ball Script\n" .. tostring(errorMsg)
+        label.TextColor3 = Color3.fromRGB(255, 255, 255)
+        label.TextScaled = true
+        label.Font = Enum.Font.Gotham
+        label.Parent = frame
+        game:GetService("Debris"):AddItem(screenGui, 5)
+    end)
+end
