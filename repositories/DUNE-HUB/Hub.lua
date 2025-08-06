@@ -119,21 +119,21 @@ local function executeScript(validatedKey)
     local scriptName = ""
     local serverKey = "U2VjdXJlQXV0aEtleQ" -- Use server access key for script loading
 
-    -- Blade Ball detection (use GameId for all places in the universe)
-    if gameGameId == gameIds.bladeball then
+    -- Get game name for additional detection methods
+    local gameName = ""
+    local success, info = pcall(function()
+        return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+    end)
+    if success and info and info.Name then
+        gameName = string.upper(info.Name)
+    end
+
+    -- Blade Ball detection (use GameId for all places in the universe or name detection)
+    if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
         scriptUrl = "https://dunora.me/raw/BladeBall/BladeBallLoader.lua?key=" .. serverKey
         scriptName = "DUNE Blade Ball Hub"
-        print("DUNE Hub: Detected Blade Ball game universe. Loading Blade Ball loader...")
+        print("DUNE Hub: Detected Blade Ball game. Loading Blade Ball loader...")
     else
-        -- Get game name using MarketplaceService
-        local gameName = ""
-        local success, info = pcall(function()
-            return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
-        end)
-        if success and info and info.Name then
-            gameName = string.upper(info.Name)
-        end
-
         -- Check if this is a prospecting/mining game
         local isProspectingGame = false
         -- First check if it's the specific prospecting game ID
