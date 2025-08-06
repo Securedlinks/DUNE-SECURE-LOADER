@@ -220,10 +220,21 @@ local function main()
     -- Validate key with server
     if validateKeyWithServer(userKey) then
         print("DUNE Hub: Key validated successfully!")
-        
-        -- Show success notification for prospecting games
-        createNotification("✅ Key Valid", "Loading DUNE Prospecting Hub...", false)
-        
+
+        -- Show correct notification for the detected game
+        local gameName = ""
+        local success, info = pcall(function()
+            return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+        end)
+        if success and info and info.Name then
+            gameName = string.upper(info.Name)
+        end
+        if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
+            createNotification("✅ Key Valid", "Loading DUNE Blade Ball Hub...", false)
+        else
+            createNotification("✅ Key Valid", "Loading DUNE Prospecting Hub...", false)
+        end
+
         executeScript(userKey)
     else
         print("DUNE Hub: Invalid key!")
