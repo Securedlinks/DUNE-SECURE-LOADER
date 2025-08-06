@@ -130,7 +130,7 @@ local function executeScript(validatedKey)
 
     -- Blade Ball detection (use GameId for all places in the universe or name detection)
     if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
-        scriptUrl = "https://dunora.me/raw/BladeBall/BladeBallLoader.lua?key=" .. serverKey
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/BLADEBALL/BladeBallLoader.lua?key=" .. serverKey
         scriptName = "DUNE Blade Ball Hub"
         print("DUNE Hub: Detected Blade Ball game. Loading Blade Ball loader...")
     else
