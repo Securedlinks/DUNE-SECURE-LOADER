@@ -356,6 +356,169 @@
             left: 100%;
         }
 
+        /* Games Supported Section */
+        .games-section {
+            margin-top: 40px;
+            text-align: center;
+        }
+
+        .games-title {
+            font-size: 2.2rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #ffffff 0%, #a1a1aa 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 30px;
+            letter-spacing: -0.5px;
+        }
+
+        .games-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 24px;
+            margin-top: 30px;
+        }
+
+        .game-card {
+            background: linear-gradient(135deg, 
+                rgba(99, 102, 241, 0.15) 0%, 
+                rgba(139, 92, 246, 0.1) 50%, 
+                rgba(59, 130, 246, 0.15) 100%);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 20px;
+            padding: 32px 24px;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s ease;
+            box-shadow: 
+                0 20px 40px rgba(0, 0, 0, 0.3),
+                0 0 20px rgba(99, 102, 241, 0.2),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+
+        .game-card:hover {
+            transform: translateY(-12px) scale(1.02);
+            border-color: rgba(99, 102, 241, 0.5);
+            box-shadow: 
+                0 32px 64px rgba(0, 0, 0, 0.4),
+                0 0 40px rgba(99, 102, 241, 0.4),
+                inset 0 1px 0 rgba(255, 255, 255, 0.15);
+            background: linear-gradient(135deg, 
+                rgba(99, 102, 241, 0.2) 0%, 
+                rgba(139, 92, 246, 0.15) 50%, 
+                rgba(59, 130, 246, 0.2) 100%);
+        }
+
+        .game-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, 
+                rgba(99, 102, 241, 0.8), 
+                rgba(139, 92, 246, 0.9),
+                rgba(59, 130, 246, 0.8));
+            border-radius: 20px 20px 0 0;
+            animation: gradientPulse 3s ease-in-out infinite;
+        }
+
+        @keyframes gradientPulse {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 1; }
+        }
+
+        .game-card::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, 
+                transparent, 
+                rgba(255, 255, 255, 0.1), 
+                transparent);
+            transition: left 0.8s;
+        }
+
+        .game-card:hover::after {
+            left: 100%;
+        }
+
+        .game-icon {
+            font-size: 3rem;
+            margin-bottom: 20px;
+            background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            filter: drop-shadow(0 4px 8px rgba(99, 102, 241, 0.3));
+        }
+
+        .game-name {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 12px;
+            letter-spacing: 0.5px;
+        }
+
+        .game-description {
+            color: #a1a1aa;
+            font-size: 0.95rem;
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+
+        .game-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: rgba(34, 197, 94, 0.15);
+            border: 1px solid rgba(34, 197, 94, 0.3);
+            border-radius: 12px;
+            color: #86efac;
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
+            animation: statusPulse 2s infinite;
+        }
+
+        @keyframes statusPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.2); }
+        }
+
+        /* Responsive adjustments for games section */
+        @media (max-width: 768px) {
+            .games-grid {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+            
+            .games-title {
+                font-size: 1.8rem;
+            }
+            
+            .game-card {
+                padding: 24px 20px;
+            }
+        }
+
         /* Code example */
         .code-block {
             background: rgba(15, 15, 20, 0.9);
@@ -557,6 +720,44 @@
                         <i class="fab fa-discord"></i>
                         Join Discord Server
                     </a>
+                </div>
+            </div>
+            
+            <!-- Games Supported Section -->
+            <div class="games-section">
+                <h2 class="games-title">
+                    <i class="fas fa-gamepad" style="margin-right: 12px; color: #6366f1;"></i>
+                    Games Supported
+                </h2>
+                
+                <div class="games-grid">
+                    <div class="game-card">
+                        <div class="game-icon">
+                            <i class="fas fa-futbol"></i>
+                        </div>
+                        <div class="game-name">BladeBall</div>
+                        <div class="game-description">
+                            Advanced scripting support for BladeBall with enhanced features, auto-parry, and competitive advantages.
+                        </div>
+                        <div class="game-status">
+                            <div class="status-dot"></div>
+                            Fully Supported
+                        </div>
+                    </div>
+                    
+                    <div class="game-card">
+                        <div class="game-icon">
+                            <i class="fas fa-gem"></i>
+                        </div>
+                        <div class="game-name">PROSPECTING</div>
+                        <div class="game-description">
+                            Complete automation and optimization tools for PROSPECTING with advanced mining algorithms and resource management.
+                        </div>
+                        <div class="game-status">
+                            <div class="status-dot"></div>
+                            Fully Supported
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
