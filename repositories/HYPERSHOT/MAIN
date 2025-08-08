@@ -1,0 +1,1615 @@
+local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/yarrosvault/syde/refs/heads/main/source", true))()
+
+function gradient(text, startColor, endColor)
+    local result = ""
+    local length = #text
+
+    for i = 1, length do
+        local t = (i - 1) / math.max(length - 1, 1)
+        local r = math.floor((startColor.R + (endColor.R - startColor.R) * t) * 255)
+        local g = math.floor((startColor.G + (endColor.G - startColor.G) * t) * 255)
+        local b = math.floor((startColor.B + (endColor.B - startColor.B) * t) * 255)
+
+        local char = text:sub(i, i)
+        result = result .. "<font color=\"rgb(" .. r ..", " .. g .. ", " .. b .. ")\">" .. char .. "</font>"
+    end
+
+    return result
+end
+
+
+syde:Load({
+    Logo = '87460959880302',
+    Name = gradient("DUNE", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("HYPERSHOT", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
+    Status = 'Stable',
+    Accent = Color3.fromHex("#00FF87"),
+    HitBox =  Color3.fromHex("#00FF87"),
+    AutoLoad = false,
+    Socials = {
+        {
+            Name = 'Discord',
+            Style = 'Discord',
+            Size = "Large",
+            CopyToClip = true
+        }
+    },
+    ConfigurationSaving = {
+        Enabled = false,
+    },
+    AutoJoinDiscord = {
+        Enabled = false,
+    }
+})
+
+local Window = syde:Init({
+    Title = 'DUNE';
+    SubText = ''
+})
+
+local CombatTab = Window:InitTab('COMBAT')
+local VisualTab = Window:InitTab('VISUAL')
+
+-- Aimbot Module Integration (Internal)
+local game, workspace = game, workspace
+local getrawmetatable, getmetatable, setmetatable, pcall, getgenv, next, tick = getrawmetatable, getmetatable, setmetatable, pcall, getgenv, next, tick
+local Vector2new, Vector3zero, CFramenew, Color3fromRGB, Color3fromHSV, Drawingnew, TweenInfonew = Vector2.new, Vector3.zero, CFrame.new, Color3.fromRGB, Color3.fromHSV, Drawing.new, TweenInfo.new
+local getupvalue, mousemoverel, tablefind, tableremove, stringlower, stringsub, mathclamp = debug.getupvalue, mousemoverel or (Input and Input.MouseMove), table.find, table.remove, string.lower, string.sub, math.clamp
+
+local GameMetatable = getrawmetatable and getrawmetatable(game) or {
+    __index = function(self, Index)
+        return self[Index]
+    end,
+    __newindex = function(self, Index, Value)
+        self[Index] = Value
+    end
+}
+
+local __index = GameMetatable.__index
+local __newindex = GameMetatable.__newindex
+local getrenderproperty, setrenderproperty = getrenderproperty or __index, setrenderproperty or __newindex
+local GetService = __index(game, "GetService")
+
+-- Services
+local RunService = GetService(game, "RunService")
+local UserInputService = GetService(game, "UserInputService")
+local TweenService = GetService(game, "TweenService")
+local Players = GetService(game, "Players")
+
+-- Service Methods
+local LocalPlayer = __index(Players, "LocalPlayer")
+local Camera = __index(workspace, "CurrentCamera")
+local FindFirstChild, FindFirstChildOfClass = __index(game, "FindFirstChild"), __index(game, "FindFirstChildOfClass")
+local GetDescendants = __index(game, "GetDescendants")
+local WorldToViewportPoint = __index(Camera, "WorldToViewportPoint")
+local GetPartsObscuringTarget = __index(Camera, "GetPartsObscuringTarget")
+local GetMouseLocation = __index(UserInputService, "GetMouseLocation")
+local GetPlayers = __index(Players, "GetPlayers")
+
+-- Variables
+local RequiredDistance, Typing, Running, ServiceConnections, Animation, OriginalSensitivity = 2000, false, false, {}
+local Connect, Disconnect = __index(game, "DescendantAdded").Connect
+
+-- Aimbot Environment
+local AimbotEnvironment = {
+    DeveloperSettings = {
+        UpdateMode = "RenderStepped",
+        TeamCheckOption = "TeamColor",
+        RainbowSpeed = 1
+    },
+    Settings = {
+        Enabled = false,
+        TeamCheck = false,
+        AliveCheck = true,
+        WallCheck = false,
+        OffsetToMoveDirection = false,
+        OffsetIncrement = 15,
+        Sensitivity = 0,
+        Sensitivity2 = 3.5,
+        LockMode = 1,
+        LockPart = "Head",
+        TriggerKey = Enum.UserInputType.MouseButton2,
+        Toggle = false,
+        StickyLock = true
+    },
+    FOVSettings = {
+        Enabled = true,
+        Visible = true,
+        Radius = 90,
+        NumSides = 60,
+        Thickness = 1,
+        Transparency = 1,
+        Filled = false,
+        RainbowColor = false,
+        RainbowOutlineColor = false,
+        Color = Color3fromRGB(255, 255, 255),
+        OutlineColor = Color3fromRGB(0, 0, 0),
+        LockedColor = Color3fromRGB(255, 150, 150)
+    },
+    Blacklisted = {},
+    FOVCircleOutline = Drawingnew("Circle"),
+    FOVCircle = Drawingnew("Circle")
+}
+
+setrenderproperty(AimbotEnvironment.FOVCircle, "Visible", false)
+setrenderproperty(AimbotEnvironment.FOVCircleOutline, "Visible", false)
+
+-- Core Aimbot Functions
+local FixUsername = function(String)
+    local Result
+    for _, Value in next, GetPlayers(Players) do
+        local Name = __index(Value, "Name")
+        if stringsub(stringlower(Name), 1, #String) == stringlower(String) then
+            Result = Name
+        end
+    end
+    return Result
+end
+
+local GetRainbowColor = function()
+    local RainbowSpeed = AimbotEnvironment.DeveloperSettings.RainbowSpeed
+    return Color3fromHSV(tick() % RainbowSpeed / RainbowSpeed, 1, 1)
+end
+
+local ConvertVector = function(Vector)
+    return Vector2new(Vector.X, Vector.Y)
+end
+
+local CancelLock = function()
+    AimbotEnvironment.Locked = nil
+    local FOVCircle = AimbotEnvironment.FOVCircle
+    setrenderproperty(FOVCircle, "Color", AimbotEnvironment.FOVSettings.Color)
+    __newindex(UserInputService, "MouseDeltaSensitivity", OriginalSensitivity)
+    if Animation then
+        Animation:Cancel()
+    end
+end
+
+local GetClosestPlayer = function()
+    local Settings = AimbotEnvironment.Settings
+    local LockPart = Settings.LockPart
+
+    if not AimbotEnvironment.Locked then
+        RequiredDistance = AimbotEnvironment.FOVSettings.Enabled and AimbotEnvironment.FOVSettings.Radius or 2000
+
+        -- Check real players
+        for _, Value in next, GetPlayers(Players) do
+            local Character = __index(Value, "Character")
+            local Humanoid = Character and FindFirstChildOfClass(Character, "Humanoid")
+
+            if Value ~= LocalPlayer and not tablefind(AimbotEnvironment.Blacklisted, __index(Value, "Name")) and Character and FindFirstChild(Character, LockPart) and Humanoid then
+                local PartPosition = __index(Character[LockPart], "Position")
+
+                -- Custom team check using GetAttribute("Team")
+                if Settings.TeamCheck then
+                    local localTeam = LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")
+                    local targetTeam = Character:GetAttribute("Team")
+                    if localTeam and targetTeam and localTeam == targetTeam and localTeam ~= -1 then
+                        continue
+                    end
+                end
+
+                if Settings.AliveCheck and __index(Humanoid, "Health") <= 0 then
+                    continue
+                end
+
+                if Settings.WallCheck then
+                    local BlacklistTable = GetDescendants(__index(LocalPlayer, "Character"))
+                    for _, Value in next, GetDescendants(Character) do
+                        BlacklistTable[#BlacklistTable + 1] = Value
+                    end
+                    if #GetPartsObscuringTarget(Camera, {PartPosition}, BlacklistTable) > 0 then
+                        continue
+                    end
+                end
+
+                local Vector, OnScreen, Distance = WorldToViewportPoint(Camera, PartPosition)
+                Vector = ConvertVector(Vector)
+                Distance = (GetMouseLocation(UserInputService) - Vector).Magnitude
+
+                if Distance < RequiredDistance and OnScreen then
+                    RequiredDistance, AimbotEnvironment.Locked = Distance, Value
+                end
+            end
+        end
+
+        -- Check bots in workspace.Mobs
+        local Mobs = FindFirstChild(workspace, "Mobs")
+        if Mobs then
+            for _, Bot in next, GetDescendants(Mobs) do
+                if Bot.Name == "Humanoid" and Bot.Parent then
+                    local Character = Bot.Parent
+                    local LockPartBot = FindFirstChild(Character, LockPart)
+                    
+                    if LockPartBot and not tablefind(AimbotEnvironment.Blacklisted, Character.Name or "Bot") then
+                        local PartPosition = __index(LockPartBot, "Position")
+
+                        -- Custom team check for bots using GetAttribute("Team")
+                        if Settings.TeamCheck then
+                            local localTeam = LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")
+                            local botTeam = Character:GetAttribute("Team")
+                            if localTeam and botTeam and localTeam == botTeam and localTeam ~= -1 then
+                                continue
+                            end
+                        end
+
+                        if Settings.AliveCheck and __index(Bot, "Health") <= 0 then
+                            continue
+                        end
+
+                        if Settings.WallCheck then
+                            local BlacklistTable = GetDescendants(__index(LocalPlayer, "Character"))
+                            for _, Value in next, GetDescendants(Character) do
+                                BlacklistTable[#BlacklistTable + 1] = Value
+                            end
+                            if #GetPartsObscuringTarget(Camera, {PartPosition}, BlacklistTable) > 0 then
+                                continue
+                            end
+                        end
+
+                        local Vector, OnScreen, Distance = WorldToViewportPoint(Camera, PartPosition)
+                        Vector = ConvertVector(Vector)
+                        Distance = (GetMouseLocation(UserInputService) - Vector).Magnitude
+
+                        if Distance < RequiredDistance and OnScreen then
+                            RequiredDistance, AimbotEnvironment.Locked = Distance, {Character = Character, Name = Character.Name or "Bot"}
+                        end
+                    end
+                end
+            end
+        end
+    elseif AimbotEnvironment.Locked then
+        -- Sticky Lock: Only check if target still exists and is alive, ignore FOV distance
+        local LockedCharacter = AimbotEnvironment.Locked.Character or AimbotEnvironment.Locked:FindFirstChild("Character")
+        if LockedCharacter and FindFirstChild(LockedCharacter, LockPart) then
+            -- Check if target is still alive (if alive check is enabled)
+            if Settings.AliveCheck then
+                local Humanoid = FindFirstChildOfClass(LockedCharacter, "Humanoid")
+                if Humanoid and __index(Humanoid, "Health") <= 0 then
+                    CancelLock()
+                    return
+                end
+            end
+            
+            -- If sticky lock is disabled, check FOV distance
+            if not Settings.StickyLock then
+                local Distance = (GetMouseLocation(UserInputService) - ConvertVector(WorldToViewportPoint(Camera, __index(FindFirstChild(LockedCharacter, LockPart), "Position")))).Magnitude
+                if Distance > RequiredDistance then
+                    CancelLock()
+                end
+            end
+            -- If sticky lock is enabled, stay locked regardless of distance
+        else
+            -- Target no longer exists, cancel lock
+            CancelLock()
+        end
+    end
+end
+
+local LoadAimbot = function()
+    OriginalSensitivity = __index(UserInputService, "MouseDeltaSensitivity")
+    local Settings, FOVCircle, FOVCircleOutline, FOVSettings, Offset = AimbotEnvironment.Settings, AimbotEnvironment.FOVCircle, AimbotEnvironment.FOVCircleOutline, AimbotEnvironment.FOVSettings
+
+    ServiceConnections.RenderSteppedConnection = Connect(__index(RunService, AimbotEnvironment.DeveloperSettings.UpdateMode), function()
+        local OffsetToMoveDirection, LockPart = Settings.OffsetToMoveDirection, Settings.LockPart
+
+        if FOVSettings.Enabled and Settings.Enabled then
+            for Index, Value in next, FOVSettings do
+                if Index == "Color" then
+                    continue
+                end
+                if pcall(getrenderproperty, FOVCircle, Index) then
+                    setrenderproperty(FOVCircle, Index, Value)
+                    setrenderproperty(FOVCircleOutline, Index, Value)
+                end
+            end
+
+            setrenderproperty(FOVCircle, "Color", (AimbotEnvironment.Locked and FOVSettings.LockedColor) or FOVSettings.RainbowColor and GetRainbowColor() or FOVSettings.Color)
+            setrenderproperty(FOVCircleOutline, "Color", FOVSettings.RainbowOutlineColor and GetRainbowColor() or FOVSettings.OutlineColor)
+
+            setrenderproperty(FOVCircleOutline, "Thickness", FOVSettings.Thickness + 1)
+            setrenderproperty(FOVCircle, "Position", GetMouseLocation(UserInputService))
+            setrenderproperty(FOVCircleOutline, "Position", GetMouseLocation(UserInputService))
+        else
+            setrenderproperty(FOVCircle, "Visible", false)
+            setrenderproperty(FOVCircleOutline, "Visible", false)
+        end
+
+        if Running and Settings.Enabled then
+            GetClosestPlayer()
+            Offset = OffsetToMoveDirection and __index(FindFirstChildOfClass(__index(AimbotEnvironment.Locked, "Character"), "Humanoid"), "MoveDirection") * (mathclamp(Settings.OffsetIncrement, 1, 30) / 10) or Vector3zero
+
+            if AimbotEnvironment.Locked then
+                local LockedCharacter = AimbotEnvironment.Locked.Character or AimbotEnvironment.Locked:FindFirstChild("Character")
+                local LockPartTarget = LockedCharacter and FindFirstChild(LockedCharacter, LockPart)
+                
+                if LockPartTarget then
+                    local LockedPosition_Vector3 = __index(LockPartTarget, "Position")
+                    local LockedPosition = WorldToViewportPoint(Camera, LockedPosition_Vector3 + Offset)
+
+                    if AimbotEnvironment.Settings.LockMode == 2 then
+                        mousemoverel((LockedPosition.X - GetMouseLocation(UserInputService).X) / Settings.Sensitivity2, (LockedPosition.Y - GetMouseLocation(UserInputService).Y) / Settings.Sensitivity2)
+                    else
+                        if Settings.Sensitivity > 0 then
+                            Animation = TweenService:Create(Camera, TweenInfonew(AimbotEnvironment.Settings.Sensitivity, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {CFrame = CFramenew(Camera.CFrame.Position, LockedPosition_Vector3)})
+                            Animation:Play()
+                        else
+                            __newindex(Camera, "CFrame", CFramenew(Camera.CFrame.Position, LockedPosition_Vector3 + Offset))
+                        end
+                        __newindex(UserInputService, "MouseDeltaSensitivity", 0)
+                    end
+                    setrenderproperty(FOVCircle, "Color", FOVSettings.LockedColor)
+                end
+            end
+        end
+    end)
+
+    ServiceConnections.InputBeganConnection = Connect(__index(UserInputService, "InputBegan"), function(Input)
+        local TriggerKey, Toggle = Settings.TriggerKey, Settings.Toggle
+        if Typing then
+            return
+        end
+        if Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode == TriggerKey or Input.UserInputType == TriggerKey then
+            if Toggle then
+                Running = not Running
+                if not Running then
+                    CancelLock()
+                end
+            else
+                Running = true
+            end
+        end
+    end)
+
+    ServiceConnections.InputEndedConnection = Connect(__index(UserInputService, "InputEnded"), function(Input)
+        local TriggerKey, Toggle = Settings.TriggerKey, Settings.Toggle
+        if Toggle or Typing then
+            return
+        end
+        if Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode == TriggerKey or Input.UserInputType == TriggerKey then
+            Running = false
+            CancelLock()
+        end
+    end)
+end
+
+-- Typing Check
+ServiceConnections.TypingStartedConnection = Connect(__index(UserInputService, "TextBoxFocused"), function()
+    Typing = true
+end)
+
+ServiceConnections.TypingEndedConnection = Connect(__index(UserInputService, "TextBoxFocusReleased"), function()
+    Typing = false
+end)
+
+-- Initialize Aimbot
+LoadAimbot()
+
+-- Combat Tab UI Elements
+CombatTab:Section('Aimbot Settings')
+
+CombatTab:Toggle({
+    Title = 'Enable Aimbot',
+    Description = 'Toggles the aimbot on/off',
+    Value = false,
+    CallBack = function(Value)
+        AimbotEnvironment.Settings.Enabled = Value
+        syde:Notify({
+            Title = 'Aimbot',
+            Content = 'Aimbot ' .. (Value and 'Enabled' or 'Disabled'),
+            Duration = 2
+        })
+    end,
+})
+
+CombatTab:Toggle({
+    Title = 'Team Check',
+    Description = 'Prevents targeting teammates',
+    Value = false,
+    CallBack = function(Value)
+        AimbotEnvironment.Settings.TeamCheck = Value
+    end,
+})
+
+CombatTab:Toggle({
+    Title = 'Wall Check',
+    Description = 'Prevents targeting through walls',
+    Value = false,
+    CallBack = function(Value)
+        AimbotEnvironment.Settings.WallCheck = Value
+    end,
+})
+
+CombatTab:Toggle({
+    Title = 'Alive Check',
+    Description = 'Only targets alive players',
+    Value = true,
+    CallBack = function(Value)
+        AimbotEnvironment.Settings.AliveCheck = Value
+    end,
+})
+
+CombatTab:Toggle({
+    Title = 'Sticky Lock',
+    Description = 'Keeps target locked even when they move outside FOV',
+    Value = true,
+    CallBack = function(Value)
+        AimbotEnvironment.Settings.StickyLock = Value
+        syde:Notify({
+            Title = 'Sticky Lock',
+            Content = 'Sticky Lock ' .. (Value and 'Enabled' or 'Disabled'),
+            Duration = 2
+        })
+    end,
+})
+
+CombatTab:Dropdown({
+    Title = 'Lock Part',
+    Options = {'Head', 'Torso', 'HumanoidRootPart'},
+    PlaceHolder = 'Select body part to target...',
+    CallBack = function(Value)
+        AimbotEnvironment.Settings.LockPart = Value
+        syde:Notify({
+            Title = 'Lock Part',
+            Content = 'Now targeting: ' .. Value,
+            Duration = 2
+        })
+    end,
+})
+
+CombatTab:Dropdown({
+    Title = 'Lock Mode',
+    Options = {'CFrame', 'MouseMove'},
+    PlaceHolder = 'Select lock mode...',
+    CallBack = function(Value)
+        AimbotEnvironment.Settings.LockMode = Value == 'CFrame' and 1 or 2
+        syde:Notify({
+            Title = 'Lock Mode',
+            Content = 'Mode set to: ' .. Value,
+            Duration = 2
+        })
+    end,
+})
+
+CombatTab:CreateSlider({
+    Title = 'Aimbot Settings',
+    Description = 'Adjust aimbot sensitivity and responsiveness',
+    Sliders = {
+        {
+            Title = 'Sensitivity',
+            Range = {0, 5},
+            Increment = 0.1,
+            StarterValue = 0,
+            CallBack = function(Value)
+                AimbotEnvironment.Settings.Sensitivity = Value
+            end,
+        },
+        {
+            Title = 'Mouse Sensitivity',
+            Range = {1, 10},
+            Increment = 0.1,
+            StarterValue = 3.5,
+            CallBack = function(Value)
+                AimbotEnvironment.Settings.Sensitivity2 = Value
+            end,
+        }
+    }
+})
+
+CombatTab:Section('FOV Settings')
+
+CombatTab:Toggle({
+    Title = 'Show FOV Circle',
+    Description = 'Displays the field of view circle',
+    Value = true,
+    CallBack = function(Value)
+        AimbotEnvironment.FOVSettings.Enabled = Value
+        AimbotEnvironment.FOVSettings.Visible = Value
+    end,
+})
+
+CombatTab:Toggle({
+    Title = 'Rainbow FOV',
+    Description = 'Makes the FOV circle rainbow colored',
+    Value = false,
+    CallBack = function(Value)
+        AimbotEnvironment.FOVSettings.RainbowColor = Value
+    end,
+})
+
+CombatTab:CreateSlider({
+    Title = 'FOV Circle Settings',
+    Description = 'Customize the appearance of the FOV circle',
+    Sliders = {
+        {
+            Title = 'FOV Radius',
+            Range = {10, 500},
+            Increment = 5,
+            StarterValue = 90,
+            CallBack = function(Value)
+                AimbotEnvironment.FOVSettings.Radius = Value
+            end,
+        },
+        {
+            Title = 'FOV Thickness',
+            Range = {1, 10},
+            Increment = 1,
+            StarterValue = 1,
+            CallBack = function(Value)
+                AimbotEnvironment.FOVSettings.Thickness = Value
+            end,
+        }
+    }
+})
+
+CombatTab:ColorPicker({
+    Title = 'FOV Color',
+    Description = 'Color of the FOV circle when not locked',
+    Color = Color3.fromRGB(255, 255, 255),
+    CallBack = function(Color)
+        AimbotEnvironment.FOVSettings.Color = Color
+    end,
+})
+
+CombatTab:ColorPicker({
+    Title = 'Locked Color',
+    Description = 'Color of the FOV circle when locked onto target',
+    Color = Color3.fromRGB(255, 150, 150),
+    CallBack = function(Color)
+        AimbotEnvironment.FOVSettings.LockedColor = Color
+    end,
+})
+
+CombatTab:Section('MISC COMBAT')
+local BigHeadsEnabled = false
+local BIG_HEAD_SIZE = 6 -- Default big head size
+local NORMAL_HEAD_SIZE = Vector3.new(1, 1, 1)
+
+local function setHeadSize(character, size)
+    local head = character and character:FindFirstChild("Head")
+    if head and head:IsA("BasePart") then
+        head.Size = size
+    end
+end
+
+
+local function processBigHeads()
+    -- Bots
+    local mobs = workspace:FindFirstChild("Mobs")
+    if mobs then
+        for _, npc in pairs(mobs:GetChildren()) do
+            if npc:IsA("Model") and npc ~= LocalPlayer.Character then
+                if npc:GetAttribute("Team") ~= (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")) then
+                    setHeadSize(npc, BigHeadsEnabled and Vector3.new(BIG_HEAD_SIZE, BIG_HEAD_SIZE, BIG_HEAD_SIZE) or NORMAL_HEAD_SIZE)
+                end
+            end
+        end
+    end
+    -- Players
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            if player.Character:GetAttribute("Team") ~= (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")) then
+                setHeadSize(player.Character, BigHeadsEnabled and Vector3.new(BIG_HEAD_SIZE, BIG_HEAD_SIZE, BIG_HEAD_SIZE) or NORMAL_HEAD_SIZE)
+            end
+        end
+    end
+end
+
+-- Always apply to new player characters
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function(char)
+        if BigHeadsEnabled then
+            -- Delay to ensure head exists
+            repeat wait() until char:FindFirstChild("Head")
+            if char:GetAttribute("Team") ~= (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")) then
+                setHeadSize(char, Vector3.new(BIG_HEAD_SIZE, BIG_HEAD_SIZE, BIG_HEAD_SIZE))
+            end
+        end
+    end)
+end)
+
+-- Always apply to new bots
+local mobs = workspace:FindFirstChild("Mobs")
+if mobs then
+    mobs.ChildAdded:Connect(function(npc)
+        if npc:IsA("Model") and npc ~= LocalPlayer.Character then
+            npc:GetPropertyChangedSignal("Parent"):Connect(function()
+                if not npc.Parent then return end
+                if BigHeadsEnabled then
+                    repeat wait() until npc:FindFirstChild("Head")
+                    if npc:GetAttribute("Team") ~= (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")) then
+                        setHeadSize(npc, Vector3.new(BIG_HEAD_SIZE, BIG_HEAD_SIZE, BIG_HEAD_SIZE))
+                    end
+                end
+            end)
+        end
+    end)
+end
+
+-- Update head sizes every frame if enabled
+game:GetService("RunService").RenderStepped:Connect(function()
+    if BigHeadsEnabled then
+        processBigHeads()
+    end
+end)
+
+CombatTab:Toggle({
+    Title = 'BIG HEADS',
+    Description = 'Makes all enemy heads big',
+    Value = false,
+    CallBack = function(Value)
+        BigHeadsEnabled = Value
+        if not Value then
+            -- Restore all heads to normal size
+            processBigHeads()
+        end
+        syde:Notify({
+            Title = 'BIG HEADS',
+            Content = 'BIG HEADS ' .. (Value and 'Enabled' or 'Disabled'),
+            Duration = 2
+        })
+    end,
+})
+
+-- Silent Aim Toggle (as requested, using provided script)
+local SilentAimEnabled = false
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+local WorldToScreenPoint = Camera.WorldToScreenPoint
+local GetPlayers = Players.GetPlayers
+local FindFirstChild = game.FindFirstChild
+local function GetOnScreenPosition(V3)
+    local Position, IsVisible = WorldToScreenPoint(Camera, V3)
+    return Vector2.new(Position.X, Position.Y), IsVisible
+end
+local function GetDirection(Origin, Position)
+    return (Position - Origin).Unit * (Origin - Position).Magnitude
+end
+local function GetMousePosition()
+    return Vector2.new(Mouse.X, Mouse.Y)
+end
+local function GetClosestPlayer()
+    local Closest, Distance = nil, 10000
+    for _, Player in next, GetPlayers(Players) do
+        if Player ~= LocalPlayer then
+            local Character = Player.Character
+            local Head = Character and FindFirstChild(Character, "Head")
+            local Humanoid = Character and FindFirstChild(Character, "Humanoid")
+            if Head and (Humanoid and Humanoid.Health > 0) then
+                local ScreenPos, IsVisible = GetOnScreenPosition(Head.Position)
+                if IsVisible then
+                    local _Distance = (GetMousePosition() - ScreenPos).Magnitude
+                    if _Distance <= Distance then
+                        Closest = Head
+                        Distance = _Distance
+                    end
+                end
+            end
+        end
+    end
+    return Closest, Distance
+end
+local oldNamecall
+oldNamecall = hookmetamethod(game, "__namecall", function(...)
+    local Method = getnamecallmethod()
+    local Arguments = {...}
+    if Arguments[1] == workspace and Method == "Raycast" then
+        if typeof(Arguments[#Arguments]) ~= "RaycastParams" then
+            return oldNamecall(...)
+        end
+        if SilentAimEnabled then
+            local HitPart = GetClosestPlayer()
+            if HitPart then
+                Arguments[3] = GetDirection(Arguments[2], HitPart.Position)
+                return oldNamecall(unpack(Arguments))
+            end
+        end
+    end
+    return oldNamecall(...)
+end)
+
+CombatTab:Toggle({
+    Title = 'Silent Aim',
+    Description = 'Automatically redirects shots to nearest target',
+    Value = false,
+    CallBack = function(Value)
+        SilentAimEnabled = Value
+        syde:Notify({
+            Title = 'Silent Aim',
+            Content = 'Silent Aim ' .. (Value and 'Enabled' or 'Disabled'),
+            Duration = 2
+        })
+    end,
+})
+
+-- Bring Player functionality
+local BringPlayerConnection = nil
+
+CombatTab:Toggle({
+    Title = 'BRING PLAYER',
+    Description = 'Brings all enemy players and bots to your camera position',
+    Value = false,
+    CallBack = function(Value)
+        if Value then
+            -- Start bringing players
+            local Mobs = FindFirstChild(workspace, "Mobs")
+            if not Mobs then
+                syde:Notify({
+                    Title = 'Error',
+                    Content = 'Mobs folder not found!',
+                    Duration = 3
+                })
+                return
+            end
+            
+            BringPlayerConnection = Connect(__index(RunService, "RenderStepped"), function()
+                -- Bring bots
+                for _, v in next, GetDescendants(Mobs) do
+                    if v.Name == "Head" and v.Parent then
+                        local bot = v.Parent
+                        -- Team check for bots
+                        if LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1 then
+                            local botTeam = bot:GetAttribute("Team")
+                            local localTeam = LocalPlayer.Character:GetAttribute("Team")
+                            if botTeam == localTeam then
+                                continue
+                            end
+                        end
+                        
+                        -- Bring bot to camera position
+                        v.CFrame = Camera.CFrame + Camera.CFrame.lookVector * 7
+                    end
+                end
+                
+                -- Bring real players
+                for _, v in next, GetPlayers(Players) do
+                    if v == LocalPlayer then
+                        continue
+                    end
+                    
+                    -- Team check for players
+                    if LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1 then
+                        if v.Character and v.Character:GetAttribute("Team") then
+                            local playerTeam = v.Character:GetAttribute("Team")
+                            local localTeam = LocalPlayer.Character:GetAttribute("Team")
+                            if playerTeam == localTeam then
+                                continue
+                            end
+                        end
+                    end
+                    
+                    local head = v.Character and FindFirstChild(v.Character, "Head")
+                    if head then
+                        -- Bring player to camera position
+                        head.CFrame = Camera.CFrame + Camera.CFrame.lookVector * 7
+                    end
+                end
+            end)
+            
+            syde:Notify({
+                Title = 'BRING PLAYER',
+                Content = 'Bringing all enemies to your position!',
+                Duration = 2
+            })
+        else
+            -- Stop bringing players
+            if BringPlayerConnection then
+                Disconnect(BringPlayerConnection)
+                BringPlayerConnection = nil
+            end
+            
+            syde:Notify({
+                Title = 'BRING PLAYER',
+                Content = 'Stopped bringing players',
+                Duration = 2
+            })
+        end
+    end,
+})
+
+CombatTab:Toggle({
+    Title = 'No Ability Cooldown',
+    Description = 'Removes cooldown from all abilities',
+    Value = false,
+    CallBack = function(Value)
+        if Value then
+            -- Remove ability cooldowns
+            for _, v in next, getgc(true) do
+                if typeof(v) == 'table' and rawget(v, 'CD') then
+                    rawset(v, 'CD', 0)
+                end
+            end
+            
+            syde:Notify({
+                Title = 'No Ability Cooldown',
+                Content = 'Ability cooldowns removed!',
+                Duration = 2
+            })
+        else
+            syde:Notify({
+                Title = 'No Ability Cooldown',
+                Content = 'Ability cooldown removal disabled',
+                Duration = 2
+            })
+        end
+    end,
+})
+
+-- No Recoil System
+local NoRecoilSettings = {
+    Enabled = false,
+}
+
+local originalRecoilData = {}
+
+local function ApplyNoRecoil()
+    for _, v in next, getgc(true) do
+        if typeof(v) == 'table' and rawget(v, 'Spread') then
+            if not originalRecoilData[v] then
+                originalRecoilData[v] = {
+                    Spread = v.Spread,
+                    BaseSpread = v.BaseSpread,
+                    MinCamRecoil = v.MinCamRecoil,
+                    MaxCamRecoil = v.MaxCamRecoil,
+                    MinRotRecoil = v.MinRotRecoil,
+                    MaxRotRecoil = v.MaxRotRecoil,
+                    MinTransRecoil = v.MinTransRecoil,
+                    MaxTransRecoil = v.MaxTransRecoil,
+                    ScopeSpeed = v.ScopeSpeed,
+                }
+            end
+            
+            rawset(v, 'Spread', 0)
+            rawset(v, 'BaseSpread', 0)
+            rawset(v, 'MinCamRecoil', Vector3.new())
+            rawset(v, 'MaxCamRecoil', Vector3.new())
+            rawset(v, 'MinRotRecoil', Vector3.new())
+            rawset(v, 'MaxRotRecoil', Vector3.new())
+            rawset(v, 'MinTransRecoil', Vector3.new())
+            rawset(v, 'MaxTransRecoil', Vector3.new())
+            rawset(v, 'ScopeSpeed', 100)
+        end
+    end
+end
+
+local function RemoveNoRecoil()
+    for v, data in pairs(originalRecoilData) do
+        if typeof(v) == 'table' then
+            for key, value in pairs(data) do
+                rawset(v, key, value)
+            end
+        end
+    end
+    originalRecoilData = {} -- reset cache
+end
+
+CombatTab:Toggle({
+    Title = 'No Recoil',
+    Description = 'Removes weapon recoil and spread',
+    Value = false,
+    CallBack = function(Value)
+        NoRecoilSettings.Enabled = Value
+        
+        if Value then
+            ApplyNoRecoil()
+            syde:Notify({
+                Title = 'No Recoil',
+                Content = 'Weapon recoil removed!',
+                Duration = 2
+            })
+        else
+            RemoveNoRecoil()
+            syde:Notify({
+                Title = 'No Recoil',
+                Content = 'Weapon recoil restored',
+                Duration = 2
+            })
+        end
+    end,
+})
+
+
+
+-- ESP System (Internal)
+local ESPLib = {
+    box = {
+        enabled = false,
+        type = "normal", -- normal, corner
+        padding = 1.15,
+        fill = Color3.new(1,1,1),
+        outline = Color3.new(0,0,0),
+    },
+    healthbar = {
+        enabled = false,
+        fill = Color3.new(0,1,0),
+        outline = Color3.new(0,0,0),
+    },
+    name = {
+        enabled = false,
+        fill = Color3.new(1,1,1),
+        size = 13,
+    },
+    distance = {
+        enabled = false,
+        fill = Color3.new(1,1,1),
+        size = 13,
+    },
+    tracer = {
+        enabled = false,
+        fill = Color3.new(1,1,1),
+        outline = Color3.new(0,0,0),
+        from = "bottom", -- mouse, head, top, bottom, center
+    },
+}
+
+local ESPInstances = {}
+local ESPConnection = nil
+
+local function GetBoundingBox(instance)
+    local min, max = Vector2.new(math.huge, math.huge), Vector2.new(-math.huge, -math.huge)
+    local onscreen = false
+
+    if instance:IsA("Model") then
+        for _, p in ipairs(instance:GetChildren()) do
+            if p:IsA("BasePart") then
+                local size = (p.Size / 2) * ESPLib.box.padding
+                local cf = p.CFrame
+                for _, offset in ipairs({
+                    Vector3.new( size.X,  size.Y,  size.Z),
+                    Vector3.new(-size.X,  size.Y,  size.Z),
+                    Vector3.new( size.X, -size.Y,  size.Z),
+                    Vector3.new(-size.X, -size.Y,  size.Z),
+                    Vector3.new( size.X,  size.Y, -size.Z),
+                    Vector3.new(-size.X,  size.Y, -size.Z),
+                    Vector3.new( size.X, -size.Y, -size.Z),
+                    Vector3.new(-size.X, -size.Y, -size.Z),
+                }) do
+                    local pos, visible = Camera:WorldToViewportPoint(cf:PointToWorldSpace(offset))
+                    if visible then
+                        local v2 = Vector2.new(pos.X, pos.Y)
+                        min = min:Min(v2)
+                        max = max:Max(v2)
+                        onscreen = true
+                    end
+                end
+            elseif p:IsA("Accessory") then
+                local handle = p:FindFirstChild("Handle")
+                if handle and handle:IsA("BasePart") then
+                    local size = (handle.Size / 2) * ESPLib.box.padding
+                    local cf = handle.CFrame
+                    for _, offset in ipairs({
+                        Vector3.new( size.X,  size.Y,  size.Z),
+                        Vector3.new(-size.X,  size.Y,  size.Z),
+                        Vector3.new( size.X, -size.Y,  size.Z),
+                        Vector3.new(-size.X, -size.Y,  size.Z),
+                        Vector3.new( size.X,  size.Y, -size.Z),
+                        Vector3.new(-size.X,  size.Y, -size.Z),
+                        Vector3.new( size.X, -size.Y, -size.Z),
+                        Vector3.new(-size.X, -size.Y, -size.Z),
+                    }) do
+                        local pos, visible = Camera:WorldToViewportPoint(cf:PointToWorldSpace(offset))
+                        if visible then
+                            local v2 = Vector2.new(pos.X, pos.Y)
+                            min = min:Min(v2)
+                            max = max:Max(v2)
+                            onscreen = true
+                        end
+                    end
+                end
+            end
+        end
+    elseif instance:IsA("BasePart") then
+        local size = (instance.Size / 2)
+        local cf = instance.CFrame
+        for _, offset in ipairs({
+            Vector3.new( size.X,  size.Y,  size.Z),
+            Vector3.new(-size.X,  size.Y,  size.Z),
+            Vector3.new( size.X, -size.Y,  size.Z),
+            Vector3.new(-size.X, -size.Y,  size.Z),
+            Vector3.new( size.X,  size.Y, -size.Z),
+            Vector3.new(-size.X,  size.Y, -size.Z),
+            Vector3.new( size.X, -size.Y, -size.Z),
+            Vector3.new(-size.X, -size.Y, -size.Z),
+        }) do
+            local pos, visible = Camera:WorldToViewportPoint(cf:PointToWorldSpace(offset))
+            if visible then
+                local v2 = Vector2.new(pos.X, pos.Y)
+                min = min:Min(v2)
+                max = max:Max(v2)
+                onscreen = true
+            end
+        end
+    end
+
+    return min, max, onscreen
+end
+
+local function AddBox(instance)
+    if not instance or ESPInstances[instance] and ESPInstances[instance].box then return end
+
+    local box = {}
+
+    local outline = Drawing.new("Square")
+    outline.Thickness = 3
+    outline.Filled = false
+    outline.Transparency = 1
+    outline.Visible = false
+
+    local fill = Drawing.new("Square")
+    fill.Thickness = 1
+    fill.Filled = false
+    fill.Transparency = 1
+    fill.Visible = false
+
+    box.outline = outline
+    box.fill = fill
+
+    box.corner_fill = {}
+    box.corner_outline = {}
+    for i = 1, 8 do
+        local outline = Drawing.new("Line")
+        outline.Thickness = 3
+        outline.Transparency = 1
+        outline.Visible = false
+
+        local fill = Drawing.new("Line")
+        fill.Thickness = 1
+        fill.Transparency = 1
+        fill.Visible = false
+        table.insert(box.corner_fill, fill)
+
+        table.insert(box.corner_outline, outline)
+    end
+
+    ESPInstances[instance] = ESPInstances[instance] or {}
+    ESPInstances[instance].box = box
+end
+
+local function AddHealthbar(instance)
+    if not instance or ESPInstances[instance] and ESPInstances[instance].healthbar then return end
+    local outline = Drawing.new("Square")
+    outline.Thickness = 1
+    outline.Filled = true
+    outline.Transparency = 1
+
+    local fill = Drawing.new("Square")
+    fill.Filled = true
+    fill.Transparency = 1
+
+    ESPInstances[instance] = ESPInstances[instance] or {}
+    ESPInstances[instance].healthbar = {
+        outline = outline,
+        fill = fill,
+    }
+end
+
+local function AddName(instance)
+    if not instance or ESPInstances[instance] and ESPInstances[instance].name then return end
+    local text = Drawing.new("Text")
+    text.Center = true
+    text.Outline = true
+    text.Font = 1
+    text.Transparency = 1
+
+    ESPInstances[instance] = ESPInstances[instance] or {}
+    ESPInstances[instance].name = text
+end
+
+local function AddDistance(instance)
+    if not instance or ESPInstances[instance] and ESPInstances[instance].distance then return end
+    local text = Drawing.new("Text")
+    text.Center = true
+    text.Outline = true
+    text.Font = 1
+    text.Transparency = 1
+
+    ESPInstances[instance] = ESPInstances[instance] or {}
+    ESPInstances[instance].distance = text
+end
+
+local function AddTracer(instance)
+    if not instance or ESPInstances[instance] and ESPInstances[instance].tracer then return end
+    local outline = Drawing.new("Line")
+    outline.Thickness = 3
+    outline.Transparency = 1
+
+    local fill = Drawing.new("Line")
+    fill.Thickness = 1
+    fill.Transparency = 1
+
+    ESPInstances[instance] = ESPInstances[instance] or {}
+    ESPInstances[instance].tracer = {
+        outline = outline,
+        fill = fill,
+    }
+end
+
+local function UpdateESP()
+    -- Add ESP to players
+    for _, player in next, GetPlayers(Players) do
+        if player ~= LocalPlayer and player.Character then
+            local character = player.Character
+            
+            -- Team check
+            if LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1 then
+                local playerTeam = character:GetAttribute("Team")
+                local localTeam = LocalPlayer.Character:GetAttribute("Team")
+                if playerTeam == localTeam then
+                    continue
+                end
+            end
+            
+            if ESPLib.box.enabled then AddBox(character) end
+            if ESPLib.healthbar.enabled then AddHealthbar(character) end
+            if ESPLib.name.enabled then AddName(character) end
+            if ESPLib.distance.enabled then AddDistance(character) end
+            if ESPLib.tracer.enabled then AddTracer(character) end
+        end
+    end
+    
+    -- Add ESP to bots
+    local Mobs = FindFirstChild(workspace, "Mobs")
+    if Mobs then
+        for _, bot in next, GetDescendants(Mobs) do
+            if bot.Name == "Humanoid" and bot.Parent then
+                local character = bot.Parent
+                
+                -- Team check for bots
+                if LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1 then
+                    local botTeam = character:GetAttribute("Team")
+                    local localTeam = LocalPlayer.Character:GetAttribute("Team")
+                    if botTeam == localTeam then
+                        continue
+                    end
+                end
+                
+                if ESPLib.box.enabled then AddBox(character) end
+                if ESPLib.healthbar.enabled then AddHealthbar(character) end
+                if ESPLib.name.enabled then AddName(character) end
+                if ESPLib.distance.enabled then AddDistance(character) end
+                if ESPLib.tracer.enabled then AddTracer(character) end
+            end
+        end
+    end
+end
+
+local function StartESP()
+    if ESPConnection then return end
+    
+    ESPConnection = Connect(__index(RunService, "RenderStepped"), function()
+        UpdateESP()
+        
+        for instance, data in pairs(ESPInstances) do
+            if not instance or not instance.Parent then
+                if data.box then
+                    data.box.outline:Remove()
+                    data.box.fill:Remove()
+                    for _, line in ipairs(data.box.corner_fill) do
+                        line:Remove()
+                    end
+                    for _, line in ipairs(data.box.corner_outline) do
+                        line:Remove()
+                    end
+                end
+                if data.healthbar then
+                    data.healthbar.outline:Remove()
+                    data.healthbar.fill:Remove()
+                end
+                if data.name then
+                    data.name:Remove()
+                end
+                if data.distance then
+                    data.distance:Remove()
+                end
+                if data.tracer then
+                    data.tracer.outline:Remove()
+                    data.tracer.fill:Remove()
+                end
+                ESPInstances[instance] = nil
+                continue
+            end
+
+            if instance:IsA("Model") and not instance.PrimaryPart then
+                continue
+            end
+
+            local min, max, onscreen = GetBoundingBox(instance)
+
+            if data.box then
+                local box = data.box
+
+                if ESPLib.box.enabled and onscreen then
+                    local x, y = min.X, min.Y
+                    local w, h = (max - min).X, (max - min).Y
+                    local len = math.min(w, h) * 0.25
+
+                    if ESPLib.box.type == "normal" then
+                        box.outline.Position = min
+                        box.outline.Size = max - min
+                        box.outline.Color = ESPLib.box.outline
+                        box.outline.Visible = true
+
+                        box.fill.Position = min
+                        box.fill.Size = max - min
+                        box.fill.Color = ESPLib.box.fill
+                        box.fill.Visible = true
+
+                        for _, line in ipairs(box.corner_fill) do
+                            line.Visible = false
+                        end
+                        for _, line in ipairs(box.corner_outline) do
+                            line.Visible = false
+                        end
+
+                    elseif ESPLib.box.type == "corner" then
+                        local fill_lines = box.corner_fill
+                        local outline_lines = box.corner_outline
+                        local fill_color = ESPLib.box.fill
+                        local outline_color = ESPLib.box.outline
+
+                        local corners = {
+                            { Vector2.new(x, y), Vector2.new(x + len, y) },
+                            { Vector2.new(x, y), Vector2.new(x, y + len) },
+
+                            { Vector2.new(x + w - len, y), Vector2.new(x + w, y) },
+                            { Vector2.new(x + w, y), Vector2.new(x + w, y + len) },
+
+                            { Vector2.new(x, y + h), Vector2.new(x + len, y + h) },
+                            { Vector2.new(x, y + h - len), Vector2.new(x, y + h) },
+
+                            { Vector2.new(x + w - len, y + h), Vector2.new(x + w, y + h) },
+                            { Vector2.new(x + w, y + h - len), Vector2.new(x + w, y + h) },
+                        }
+
+                        for i = 1, 8 do
+                            local from, to = corners[i][1], corners[i][2]
+                            local dir = (to - from).Unit
+                            local oFrom = from - dir
+                            local oTo = to + dir
+
+                            local o = outline_lines[i]
+                            o.From = oFrom
+                            o.To = oTo
+                            o.Color = outline_color
+                            o.Visible = true
+
+                            local f = fill_lines[i]
+                            f.From = from
+                            f.To = to
+                            f.Color = fill_color
+                            f.Visible = true
+                        end
+
+                        box.outline.Visible = false
+                        box.fill.Visible = false
+                    end
+                else
+                    box.outline.Visible = false
+                    box.fill.Visible = false
+                    for _, line in ipairs(box.corner_fill) do
+                        line.Visible = false
+                    end
+                    for _, line in ipairs(box.corner_outline) do
+                        line.Visible = false
+                    end
+                end
+            end
+
+            if data.healthbar then
+                local outline, fill = data.healthbar.outline, data.healthbar.fill
+
+                if not ESPLib.healthbar.enabled or not onscreen then
+                    outline.Visible = false
+                    fill.Visible = false
+                else
+                    local humanoid = instance:FindFirstChildOfClass("Humanoid")
+                    if humanoid then
+                        local height = max.Y - min.Y
+                        local padding = 1
+                        local x = min.X - 3 - 1 - padding
+                        local y = min.Y - padding
+                        local health = math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1)
+                        local fillheight = height * health
+
+                        outline.Color = ESPLib.healthbar.outline
+                        outline.Position = Vector2.new(x, y)
+                        outline.Size = Vector2.new(1 + 2 * padding, height + 2 * padding)
+                        outline.Visible = true
+
+                        fill.Color = ESPLib.healthbar.fill
+                        fill.Position = Vector2.new(x + padding, y + (height + padding) - fillheight)
+                        fill.Size = Vector2.new(1, fillheight)
+                        fill.Visible = true
+                    else
+                        outline.Visible = false
+                        fill.Visible = false
+                    end
+                end
+            end
+
+            if data.name then
+                if ESPLib.name.enabled and onscreen then
+                    local text = data.name
+                    local center_x = (min.X + max.X) / 2
+                    local y = min.Y - 15
+
+                    local name_str = instance.Name
+                    local humanoid = instance:FindFirstChildOfClass("Humanoid")
+                    if humanoid then
+                        local player = Players:GetPlayerFromCharacter(instance)
+                        if player then
+                            name_str = player.Name
+                        end
+                    end
+
+                    text.Text = name_str
+                    text.Size = ESPLib.name.size
+                    text.Color = ESPLib.name.fill
+                    text.Position = Vector2.new(center_x, y)
+                    text.Visible = true
+                else
+                    data.name.Visible = false
+                end
+            end
+
+            if data.distance then
+                if ESPLib.distance.enabled and onscreen then
+                    local text = data.distance
+                    local center_x = (min.X + max.X) / 2
+                    local y = max.Y + 5
+                    local dist
+                    if instance:IsA("Model") then
+                        if instance.PrimaryPart then
+                            dist = (Camera.CFrame.Position - instance.PrimaryPart.Position).Magnitude
+                        else
+                            local part = instance:FindFirstChildWhichIsA("BasePart")
+                            if part then
+                                dist = (Camera.CFrame.Position - part.Position).Magnitude
+                            else
+                                dist = 999
+                            end
+                        end
+                    else
+                        dist = (Camera.CFrame.Position - instance.Position).Magnitude
+                    end
+                    text.Text = tostring(math.floor(dist)) .. "m"
+                    text.Size = ESPLib.distance.size
+                    text.Color = ESPLib.distance.fill
+                    text.Position = Vector2.new(center_x, y)
+                    text.Visible = true
+                else
+                    data.distance.Visible = false
+                end
+            end
+
+            if data.tracer then
+                if ESPLib.tracer.enabled and onscreen then
+                    local outline, fill = data.tracer.outline, data.tracer.fill
+
+                    local from_pos = Vector2.new()
+                    local to_pos = Vector2.new()
+
+                    if ESPLib.tracer.from == "mouse" then
+                        local mouse_location = UserInputService:GetMouseLocation()
+                        from_pos = Vector2.new(mouse_location.X, mouse_location.Y)
+                    elseif ESPLib.tracer.from == "head" then
+                        local head = instance:FindFirstChild("Head")
+                        if head then
+                            local pos, visible = Camera:WorldToViewportPoint(head.Position)
+                            if visible then
+                                from_pos = Vector2.new(pos.X, pos.Y)
+                            else
+                                from_pos = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y)
+                            end
+                        else
+                            from_pos = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y)
+                        end
+                    elseif ESPLib.tracer.from == "bottom" then
+                        from_pos = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y)
+                    elseif ESPLib.tracer.from == "center" then
+                        from_pos = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+                    else
+                        from_pos = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y)
+                    end
+
+                    to_pos = (min + max) / 2
+
+                    outline.From = from_pos
+                    outline.To = to_pos
+                    outline.Color = ESPLib.tracer.outline
+                    outline.Visible = true
+
+                    fill.From = from_pos
+                    fill.To = to_pos
+                    fill.Color = ESPLib.tracer.fill
+                    fill.Visible = true
+                else
+                    data.tracer.outline.Visible = false
+                    data.tracer.fill.Visible = false
+                end
+            end
+        end
+    end)
+end
+
+local function StopESP()
+    if ESPConnection then
+        Disconnect(ESPConnection)
+        ESPConnection = nil
+    end
+    
+    -- Clean up all ESP instances
+    for instance, data in pairs(ESPInstances) do
+        if data.box then
+            data.box.outline:Remove()
+            data.box.fill:Remove()
+            for _, line in ipairs(data.box.corner_fill) do
+                line:Remove()
+            end
+            for _, line in ipairs(data.box.corner_outline) do
+                line:Remove()
+            end
+        end
+        if data.healthbar then
+            data.healthbar.outline:Remove()
+            data.healthbar.fill:Remove()
+        end
+        if data.name then
+            data.name:Remove()
+        end
+        if data.distance then
+            data.distance:Remove()
+        end
+        if data.tracer then
+            data.tracer.outline:Remove()
+            data.tracer.fill:Remove()
+        end
+    end
+    ESPInstances = {}
+end
+
+-- Visual Tab UI Elements
+VisualTab:Section('ESP')
+
+VisualTab:Toggle({
+    Title = 'Enable ESP',
+    Description = 'Toggles the ESP system on/off',
+    Value = false,
+    CallBack = function(Value)
+        if Value then
+            StartESP()
+            syde:Notify({
+                Title = 'ESP',
+                Content = 'ESP System Enabled',
+                Duration = 2
+            })
+        else
+            StopESP()
+            syde:Notify({
+                Title = 'ESP',
+                Content = 'ESP System Disabled',
+                Duration = 2
+            })
+        end
+    end,
+})
+
+VisualTab:Toggle({
+    Title = 'ESP Boxes',
+    Description = 'Shows boxes around players and bots',
+    Value = false,
+    CallBack = function(Value)
+        ESPLib.box.enabled = Value
+    end,
+})
+
+VisualTab:Dropdown({
+    Title = 'Box Type',
+    Options = {'normal', 'corner'},
+    PlaceHolder = 'Select box type...',
+    CallBack = function(Value)
+        ESPLib.box.type = Value
+    end,
+})
+
+VisualTab:Toggle({
+    Title = 'ESP Names',
+    Description = 'Shows names above players and bots',
+    Value = false,
+    CallBack = function(Value)
+        ESPLib.name.enabled = Value
+    end,
+})
+
+VisualTab:Toggle({
+    Title = 'ESP Distance',
+    Description = 'Shows distance to players and bots',
+    Value = false,
+    CallBack = function(Value)
+        ESPLib.distance.enabled = Value
+    end,
+})
+
+VisualTab:Toggle({
+    Title = 'ESP Health Bars',
+    Description = 'Shows health bars for players and bots',
+    Value = false,
+    CallBack = function(Value)
+        ESPLib.healthbar.enabled = Value
+    end,
+})
+
+VisualTab:Toggle({
+    Title = 'ESP Tracers',
+    Description = 'Shows lines pointing to players and bots',
+    Value = false,
+    CallBack = function(Value)
+        ESPLib.tracer.enabled = Value
+    end,
+})
+
+VisualTab:Dropdown({
+    Title = 'Tracer Origin',
+    Options = {'bottom', 'center', 'mouse', 'head'},
+    PlaceHolder = 'Select tracer origin...',
+    CallBack = function(Value)
+        ESPLib.tracer.from = Value
+    end,
+})
+
+VisualTab:ColorPicker({
+    Title = 'Box Color',
+    Description = 'Color of the ESP boxes',
+    Color = Color3.fromRGB(255, 255, 255),
+    CallBack = function(Color)
+        ESPLib.box.fill = Color
+    end,
+})
+
+VisualTab:ColorPicker({
+    Title = 'Box Outline Color',
+    Description = 'Outline color of the ESP boxes',
+    Color = Color3.fromRGB(0, 0, 0),
+    CallBack = function(Color)
+        ESPLib.box.outline = Color
+    end,
+})
+
+VisualTab:ColorPicker({
+    Title = 'Name Color',
+    Description = 'Color of the ESP names',
+    Color = Color3.fromRGB(255, 255, 255),
+    CallBack = function(Color)
+        ESPLib.name.fill = Color
+    end,
+})
+
+VisualTab:ColorPicker({
+    Title = 'Distance Color',
+    Description = 'Color of the ESP distance text',
+    Color = Color3.fromRGB(255, 255, 255),
+    CallBack = function(Color)
+        ESPLib.distance.fill = Color
+    end,
+})
+
+VisualTab:ColorPicker({
+    Title = 'Health Bar Color',
+    Description = 'Color of the ESP health bars',
+    Color = Color3.fromRGB(0, 255, 0),
+    CallBack = function(Color)
+        ESPLib.healthbar.fill = Color
+    end,
+})
+
+VisualTab:ColorPicker({
+    Title = 'Tracer Color',
+    Description = 'Color of the ESP tracers',
+    Color = Color3.fromRGB(255, 255, 255),
+    CallBack = function(Color)
+        ESPLib.tracer.fill = Color
+    end,
+})
+
+

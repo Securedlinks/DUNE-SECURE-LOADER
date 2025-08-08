@@ -96,6 +96,7 @@ local gameGameId = game.GameId
 local gameIds = {
     prospecting = 129827112113663, -- Main prospecting game ID (PlaceId)
     bladeball = 7202951671, -- Blade Ball game universe ID (GameId)
+    hypershot = 17516596118, -- HYPERSHOT main place ID
     -- Add more game IDs here if needed
 }
 
@@ -133,6 +134,29 @@ local function executeScript(validatedKey)
         scriptUrl = "https://dune-secure-loader.onrender.com/raw/BladeBall/BladeBallLoader.lua?key=" .. serverKey
         scriptName = "DUNE Blade Ball Hub"
         print("DUNE Hub: Detected Blade Ball game. Loading Blade Ball loader...")
+    -- HYPERSHOT detection (handle teleport like Blade Ball)
+    elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/HYPERSHOT/XLOADER.lua?key=" .. serverKey
+        scriptName = "DUNE HYPERSHOT Hub"
+        print("DUNE Hub: Detected HYPERSHOT game. Loading HYPERSHOT loader...")
+        -- Listen for teleport and re-execute loader after teleport
+        local TeleportService = game:GetService("TeleportService")
+        TeleportService.TeleportInitFailed:Connect(function(_, err)
+            warn("DUNE Hub: Teleport failed - ", err)
+        end)
+        TeleportService.TeleportStarted:Connect(function()
+            print("DUNE Hub: Teleport started, will reload loader after teleport...")
+        end)
+        TeleportService.TeleportArrived:Connect(function()
+            print("DUNE Hub: Teleport arrived, reloading loader...")
+            spawn(function()
+                local ok, err = pcall(function()
+                    local scriptContent = game:HttpGet(scriptUrl)
+                    loadstring(scriptContent)()
+                end)
+                if not ok then warn("DUNE Hub: Failed to reload HYPERSHOT loader after teleport", err) end
+            end)
+        end)
     else
         -- Check if this is a prospecting/mining game
         local isProspectingGame = false
@@ -229,8 +253,11 @@ local function main()
         if success and info and info.Name then
             gameName = string.upper(info.Name)
         end
+
         if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
             createNotification("✅ Key Valid", "Loading DUNE Blade Ball Hub...", false)
+        elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
+            createNotification("✅ Key Valid", "Loading DUNE HYPERSHOT Hub...", false)
         else
             createNotification("✅ Key Valid", "Loading DUNE Prospecting Hub...", false)
         end
