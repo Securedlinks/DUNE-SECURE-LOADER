@@ -144,18 +144,21 @@ local function executeScript(validatedKey)
         TeleportService.TeleportInitFailed:Connect(function(_, err)
             warn("DUNE Hub: Teleport failed - ", err)
         end)
-        TeleportService.TeleportStarted:Connect(function()
-            print("DUNE Hub: Teleport started, will reload loader after teleport...")
-        end)
-        TeleportService.TeleportArrived:Connect(function()
-            print("DUNE Hub: Teleport arrived, reloading loader...")
-            spawn(function()
-                local ok, err = pcall(function()
-                    local scriptContent = game:HttpGet(scriptUrl)
-                    loadstring(scriptContent)()
+        TeleportService.TeleportStateChanged:Connect(function(player, state, _)
+            if player == Players.LocalPlayer and state == Enum.TeleportState.InProgress then
+                print("DUNE Hub: Teleport in progress...")
+            elseif player == Players.LocalPlayer and state == Enum.TeleportState.Failed then
+                warn("DUNE Hub: Teleport failed!")
+            elseif player == Players.LocalPlayer and state == Enum.TeleportState.Finished then
+                print("DUNE Hub: Teleport finished, reloading loader...")
+                spawn(function()
+                    local ok, err = pcall(function()
+                        local scriptContent = game:HttpGet(scriptUrl)
+                        loadstring(scriptContent)()
+                    end)
+                    if not ok then warn("DUNE Hub: Failed to reload HYPERSHOT loader after teleport", err) end
                 end)
-                if not ok then warn("DUNE Hub: Failed to reload HYPERSHOT loader after teleport", err) end
-            end)
+            end
         end)
     else
         -- Check if this is a prospecting/mining game
