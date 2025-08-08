@@ -1,4 +1,4 @@
-local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/yarrosvault/syde/refs/heads/main/source", true))()
+local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBailey/REAIMAGINE/refs/heads/main/source", true))()
 
 function gradient(text, startColor, endColor)
     local result = ""
