@@ -144,20 +144,21 @@ local function executeScript(validatedKey)
         TeleportService.TeleportInitFailed:Connect(function(_, err)
             warn("DUNE Hub: Teleport failed - ", err)
         end)
-        TeleportService.TeleportStateChanged:Connect(function(player, state, _)
-            if player == Players.LocalPlayer and state == Enum.TeleportState.InProgress then
-                print("DUNE Hub: Teleport in progress...")
-            elseif player == Players.LocalPlayer and state == Enum.TeleportState.Failed then
-                warn("DUNE Hub: Teleport failed!")
-            elseif player == Players.LocalPlayer and state == Enum.TeleportState.Finished then
-                print("DUNE Hub: Teleport finished, reloading loader...")
-                spawn(function()
+        -- Use LocalTeleportData to detect teleports instead of deprecated TeleportStateChanged
+        spawn(function()
+            while true do
+                wait(1)
+                local teleportData = TeleportService:GetLocalPlayerTeleportData()
+                if teleportData then
+                    print("DUNE Hub: Teleport detected, reloading loader...")
+                    wait(2) -- Wait for game to fully load
                     local ok, err = pcall(function()
                         local scriptContent = game:HttpGet(scriptUrl)
                         loadstring(scriptContent)()
                     end)
                     if not ok then warn("DUNE Hub: Failed to reload HYPERSHOT loader after teleport", err) end
-                end)
+                    break
+                end
             end
         end)
     else
