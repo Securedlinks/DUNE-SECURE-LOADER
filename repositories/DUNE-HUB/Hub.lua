@@ -3,6 +3,9 @@
 -- Version 4.0 - Prospecting Game Only
 -- Updated: 2025-08-02 - Focused on Prospecting/Mining Games
 
+-- Configuration
+local KEYLESS_MODE = true -- Set to true to run without key validation
+
 -- Services
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -223,6 +226,31 @@ end
 
 -- Main execution
 local function main()
+    -- Check if keyless mode is enabled
+    if KEYLESS_MODE then
+        print("DUNE Hub: Running in keyless mode...")
+        
+        -- Show notification for keyless execution
+        local gameName = ""
+        local success, info = pcall(function()
+            return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+        end)
+        if success and info and info.Name then
+            gameName = string.upper(info.Name)
+        end
+
+        if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
+            createNotification("🔓 Keyless Mode", "Loading DUNE Blade Ball Hub...", false)
+        elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
+            createNotification("🔓 Keyless Mode", "Loading DUNE HYPERSHOT Hub...", false)
+        else
+            createNotification("🔓 Keyless Mode", "Loading DUNE Prospecting Hub...", false)
+        end
+
+        executeScript("keyless")
+        return
+    end
+    
     -- Get the key from global variables (script_key should be set by user before loading this script)
     local userKey = script_key or _G.script_key
     

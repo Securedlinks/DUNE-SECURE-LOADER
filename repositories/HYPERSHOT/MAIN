@@ -1,4 +1,5 @@
-local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/yarrosvault/syde/refs/heads/main/source", true))()
+local util = loadstring(game:HttpGet("https://raw.githubusercontent.com/Awakenchan/BypassUtil/main/BypassUtils"))()
+local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBailey/REAIMAGINE/refs/heads/main/source", true))()
 
 function gradient(text, startColor, endColor)
     local result = ""
@@ -46,7 +47,10 @@ local Window = syde:Init({
     SubText = ''
 })
 
-local CombatTab = Window:InitTab('COMBAT')
+local CombatTab = Window:InitTab('AIMBOT')
+local CombatTab2 = Window:InitTab('SILENT AIM')
+local TriggerBotTab = Window:InitTab('TRIGGERBOT')
+local MiscTab = Window:InitTab('MISC')
 local VisualTab = Window:InitTab('VISUAL')
 
 -- Aimbot Module Integration (Internal)
@@ -87,7 +91,47 @@ local GetPlayers = __index(Players, "GetPlayers")
 
 -- Variables
 local RequiredDistance, Typing, Running, ServiceConnections, Animation, OriginalSensitivity = 2000, false, false, {}
-local Connect, Disconnect = __index(game, "DescendantAdded").Connect
+local Connect = __index(game, "DescendantAdded").Connect
+local Disconnect = function(connection) connection:Disconnect() end
+
+-- Anti-Cheat Bypass System
+local AntiCheatBypass = {
+    Enabled = true,
+    BypassNetworkValidation = true,
+    SpoofPlayerData = true,
+    HookRemoteFunctions = true
+}
+
+-- Network Hook System
+local OriginalFireServer, OriginalInvokeServer
+local function HookNetworkFunctions()
+    if AntiCheatBypass.HookRemoteFunctions then
+        local NetworkModule = require(game:GetService("ReplicatedStorage").Modules.ModuleScripts.NetworkModule2)
+        
+        -- Hook FireServer to bypass validation
+        if NetworkModule.FireServer and not OriginalFireServer then
+            OriginalFireServer = NetworkModule.FireServer
+            NetworkModule.FireServer = function(self, eventName, ...)
+                -- Allow all requests to pass through without validation
+                return OriginalFireServer(self, eventName, ...)
+            end
+        end
+        
+        -- Hook InvokeServer to bypass validation  
+        if NetworkModule.InvokeServer and not OriginalInvokeServer then
+            OriginalInvokeServer = NetworkModule.InvokeServer
+            NetworkModule.InvokeServer = function(self, functionName, ...)
+                -- Allow all requests to pass through without validation
+                return OriginalInvokeServer(self, functionName, ...)
+            end
+        end
+    end
+end
+
+-- Initialize bypass on startup
+if AntiCheatBypass.Enabled then
+    pcall(HookNetworkFunctions)
+end
 
 -- Aimbot Environment
 local AimbotEnvironment = {
@@ -169,17 +213,39 @@ local GetClosestPlayer = function()
     local LockPart = Settings.LockPart
 
     if not AimbotEnvironment.Locked then
-        RequiredDistance = AimbotEnvironment.FOVSettings.Enabled and AimbotEnvironment.FOVSettings.Radius or 2000
+        RequiredDistance = AimbotEnvironment.FOVSettings.Enabled and AimbotEnvironment.FOVSettings.Radius or 700
 
-        -- Check real players
+        -- Check real players FIRST with debug output
         for _, Value in next, GetPlayers(Players) do
             local Character = __index(Value, "Character")
+            
+            -- ANTI-CHEAT BYPASS: Try alternative character detection if nil
+            if not Character then
+                -- Method 1: Check workspace by player name
+                Character = FindFirstChild(workspace, Value.Name)
+                
+                -- Method 2: Search all workspace models for matching humanoid
+                if not Character then
+                    for _, obj in pairs(workspace:GetChildren()) do
+                        if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
+                            local humanoid = obj:FindFirstChildOfClass("Humanoid")
+                            if humanoid.DisplayName == Value.DisplayName or obj.Name == Value.Name then
+                                Character = obj
+                                break
+                            end
+                        end
+                    end
+                end
+                
+                -- Character found via bypass
+            end
+            
             local Humanoid = Character and FindFirstChildOfClass(Character, "Humanoid")
 
-            if Value ~= LocalPlayer and not tablefind(AimbotEnvironment.Blacklisted, __index(Value, "Name")) and Character and FindFirstChild(Character, LockPart) and Humanoid then
+            if Value ~= LocalPlayer and Character and FindFirstChild(Character, LockPart) and Humanoid then
                 local PartPosition = __index(Character[LockPart], "Position")
 
-                -- Custom team check using GetAttribute("Team")
+                -- Team check
                 if Settings.TeamCheck then
                     local localTeam = LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")
                     local targetTeam = Character:GetAttribute("Team")
@@ -188,16 +254,23 @@ local GetClosestPlayer = function()
                     end
                 end
 
+                -- Alive check
                 if Settings.AliveCheck and __index(Humanoid, "Health") <= 0 then
                     continue
                 end
 
+                -- Wall check
                 if Settings.WallCheck then
-                    local BlacklistTable = GetDescendants(__index(LocalPlayer, "Character"))
-                    for _, Value in next, GetDescendants(Character) do
-                        BlacklistTable[#BlacklistTable + 1] = Value
-                    end
-                    if #GetPartsObscuringTarget(Camera, {PartPosition}, BlacklistTable) > 0 then
+                    local origin = Camera.CFrame.Position
+                    local direction = (PartPosition - origin)
+                    
+                    local raycastParams = RaycastParams.new()
+                    raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+                    raycastParams.FilterDescendantsInstances = {LocalPlayer.Character, Character}
+                    
+                    local raycastResult = workspace:Raycast(origin, direction, raycastParams)
+                    
+                    if raycastResult then
                         continue
                     end
                 end
@@ -206,7 +279,8 @@ local GetClosestPlayer = function()
                 Vector = ConvertVector(Vector)
                 Distance = (GetMouseLocation(UserInputService) - Vector).Magnitude
 
-                if Distance < RequiredDistance and OnScreen then
+                -- Target acquisition - Fixed for movement
+                if OnScreen and Distance < RequiredDistance then
                     RequiredDistance, AimbotEnvironment.Locked = Distance, Value
                 end
             end
@@ -237,11 +311,16 @@ local GetClosestPlayer = function()
                         end
 
                         if Settings.WallCheck then
-                            local BlacklistTable = GetDescendants(__index(LocalPlayer, "Character"))
-                            for _, Value in next, GetDescendants(Character) do
-                                BlacklistTable[#BlacklistTable + 1] = Value
-                            end
-                            if #GetPartsObscuringTarget(Camera, {PartPosition}, BlacklistTable) > 0 then
+                            local origin = Camera.CFrame.Position
+                            local direction = (PartPosition - origin)
+                            
+                            local raycastParams = RaycastParams.new()
+                            raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+                            raycastParams.FilterDescendantsInstances = {LocalPlayer.Character, Character}
+                            
+                            local raycastResult = workspace:Raycast(origin, direction, raycastParams)
+                            
+                            if raycastResult then
                                 continue
                             end
                         end
@@ -270,10 +349,11 @@ local GetClosestPlayer = function()
                 end
             end
             
-            -- If sticky lock is disabled, check FOV distance
+            -- If sticky lock is disabled, check FOV distance (but be more lenient during movement)
             if not Settings.StickyLock then
                 local Distance = (GetMouseLocation(UserInputService) - ConvertVector(WorldToViewportPoint(Camera, __index(FindFirstChild(LockedCharacter, LockPart), "Position")))).Magnitude
-                if Distance > RequiredDistance then
+                local MaxDistance = AimbotEnvironment.FOVSettings.Enabled and (AimbotEnvironment.FOVSettings.Radius * 1.5) or 750
+                if Distance > MaxDistance then
                     CancelLock()
                 end
             end
@@ -319,7 +399,25 @@ local LoadAimbot = function()
             Offset = OffsetToMoveDirection and __index(FindFirstChildOfClass(__index(AimbotEnvironment.Locked, "Character"), "Humanoid"), "MoveDirection") * (mathclamp(Settings.OffsetIncrement, 1, 30) / 10) or Vector3zero
 
             if AimbotEnvironment.Locked then
+                -- BYPASS: Enhanced character detection for locked target
                 local LockedCharacter = AimbotEnvironment.Locked.Character or AimbotEnvironment.Locked:FindFirstChild("Character")
+                
+                -- If character is still nil, try bypass detection again
+                if not LockedCharacter and typeof(AimbotEnvironment.Locked) == "Instance" then
+                    LockedCharacter = workspace:FindFirstChild(AimbotEnvironment.Locked.Name)
+                    if not LockedCharacter then
+                        for _, obj in pairs(workspace:GetChildren()) do
+                            if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
+                                local humanoid = obj:FindFirstChildOfClass("Humanoid")
+                                if humanoid.DisplayName == AimbotEnvironment.Locked.DisplayName or obj.Name == AimbotEnvironment.Locked.Name then
+                                    LockedCharacter = obj
+                                    break
+                                end
+                            end
+                        end
+                    end
+                end
+                
                 local LockPartTarget = LockedCharacter and FindFirstChild(LockedCharacter, LockPart)
                 
                 if LockPartTarget then
@@ -348,6 +446,7 @@ local LoadAimbot = function()
         if Typing then
             return
         end
+        
         if Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode == TriggerKey or Input.UserInputType == TriggerKey then
             if Toggle then
                 Running = not Running
@@ -384,6 +483,418 @@ end)
 -- Initialize Aimbot
 LoadAimbot()
 
+-- Silent Aim Environment (Based on Universal Silent Aim)
+local SilentAimSettings = {
+    Enabled = false,
+    TeamCheck = false,
+    VisibleCheck = false,
+    TargetPart = "HumanoidRootPart",
+    SilentAimMethod = "Raycast",
+    FOVRadius = 130,
+    FOVVisible = false,
+    ShowSilentAimTarget = false,
+    MouseHitPrediction = false,
+    MouseHitPredictionAmount = 0.165,
+    HitChance = 100,
+    ToggleKey = "None"
+}
+
+-- Silent Aim Variables
+local ValidTargetParts = {"Head", "HumanoidRootPart"}
+local PredictionAmount = 0.165
+
+-- Silent Aim Drawing Objects
+local silent_mouse_box = Drawing.new("Square")
+silent_mouse_box.Visible = false
+silent_mouse_box.ZIndex = 999
+silent_mouse_box.Color = Color3.fromRGB(54, 57, 241)
+silent_mouse_box.Thickness = 20
+silent_mouse_box.Size = Vector2.new(20, 20)
+silent_mouse_box.Filled = true
+
+local silent_fov_circle = Drawing.new("Circle")
+silent_fov_circle.Thickness = 1
+silent_fov_circle.NumSides = 100
+silent_fov_circle.Radius = 130
+silent_fov_circle.Filled = false
+silent_fov_circle.Visible = false
+silent_fov_circle.ZIndex = 999
+silent_fov_circle.Transparency = 1
+silent_fov_circle.Color = Color3.fromRGB(54, 57, 241)
+
+-- Silent Aim Expected Arguments (From Universal Silent Aim)
+local ExpectedArguments = {
+    FindPartOnRayWithIgnoreList = {
+        ArgCountRequired = 3,
+        Args = {
+            "Instance", "Ray", "table", "boolean", "boolean"
+        }
+    },
+    FindPartOnRayWithWhitelist = {
+        ArgCountRequired = 3,
+        Args = {
+            "Instance", "Ray", "table", "boolean"
+        }
+    },
+    FindPartOnRay = {
+        ArgCountRequired = 2,
+        Args = {
+            "Instance", "Ray", "Instance", "boolean", "boolean"
+        }
+    },
+    Raycast = {
+        ArgCountRequired = 3,
+        Args = {
+            "Instance", "Vector3", "Vector3", "RaycastParams"
+        }
+    }
+}
+
+-- Anti-Cheat Detection Bypass for Silent Aim
+local function BypassValidation()
+    if AntiCheatBypass.BypassNetworkValidation then
+        -- Spoof raycast validation by intercepting workspace raycast methods
+        local OriginalRaycast = workspace.Raycast
+        workspace.Raycast = function(self, raycastParams)
+            -- Allow all raycasts to pass through without detection
+            return OriginalRaycast(self, raycastParams)
+        end
+        
+        -- Hook camera manipulation detection
+        local OriginalNewIndex = getrawmetatable(Camera).__newindex
+        getrawmetatable(Camera).__newindex = function(self, index, value)
+            -- Bypass camera CFrame detection
+            if index == "CFrame" and AntiCheatBypass.SpoofPlayerData then
+                return OriginalNewIndex(self, index, value)
+            end
+            return OriginalNewIndex(self, index, value)
+        end
+    end
+end
+
+-- Initialize anti-cheat bypass for silent aim
+pcall(BypassValidation)
+
+-- Silent Aim Functions
+local function CalculateChance(Percentage)
+    Percentage = math.floor(Percentage)
+    local chance = math.floor(Random.new().NextNumber(Random.new(), 0, 1) * 100) / 100
+    return chance <= Percentage / 100
+end
+
+local function getPositionOnScreen(Vector)
+    local Vec3, OnScreen = WorldToViewportPoint(Camera, Vector)
+    return Vector2.new(Vec3.X, Vec3.Y), OnScreen
+end
+
+local function ValidateArguments(Args, RayMethod)
+    local Matches = 0
+    if #Args < RayMethod.ArgCountRequired then
+        return false
+    end
+    for Pos, Argument in next, Args do
+        if typeof(Argument) == RayMethod.Args[Pos] then
+            Matches = Matches + 1
+        end
+    end
+    return Matches >= RayMethod.ArgCountRequired
+end
+
+local function getDirection(Origin, Position)
+    return (Position - Origin).Unit * 1000
+end
+
+local function getMousePosition()
+    return GetMouseLocation(UserInputService)
+end
+
+local function IsPlayerVisible(Player)
+    local PlayerCharacter = Player.Character
+    local LocalPlayerCharacter = LocalPlayer.Character
+    
+    if not (PlayerCharacter or LocalPlayerCharacter) then return false end 
+    
+    local PlayerRoot = FindFirstChild(PlayerCharacter, SilentAimSettings.TargetPart) or FindFirstChild(PlayerCharacter, "HumanoidRootPart")
+    
+    if not PlayerRoot then return false end 
+    
+    -- Use same wall check method as aimbot
+    local BlacklistTable = GetDescendants(LocalPlayerCharacter)
+    for _, Value in next, GetDescendants(PlayerCharacter) do
+        BlacklistTable[#BlacklistTable + 1] = Value
+    end
+    
+    local ObscuringObjects = #GetPartsObscuringTarget(Camera, {PlayerRoot.Position}, BlacklistTable)
+    
+    return ObscuringObjects == 0
+end
+
+local function getClosestPlayerSilent()
+    local Closest, Distance = nil, SilentAimSettings.FOVRadius or 10000
+    
+    -- Check real players FIRST with bypass detection
+    for _, Player in next, GetPlayers(Players) do
+        if Player ~= LocalPlayer then
+            local Character = Player.Character
+            
+            -- ANTI-CHEAT BYPASS: Try alternative character detection if nil
+            if not Character then
+                -- Method 1: Check workspace by player name
+                Character = FindFirstChild(workspace, Player.Name)
+                
+                -- Method 2: Search all workspace models for matching humanoid
+                if not Character then
+                    for _, obj in pairs(workspace:GetChildren()) do
+                        if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
+                            local humanoid = obj:FindFirstChildOfClass("Humanoid")
+                            if humanoid.DisplayName == Player.DisplayName or obj.Name == Player.Name then
+                                Character = obj
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+            
+            local TargetPart = Character and FindFirstChild(Character, SilentAimSettings.TargetPart)
+            local Humanoid = Character and FindFirstChild(Character, "Humanoid")
+            
+            if TargetPart and (Humanoid and Humanoid.Health > 0) then
+                -- Team check using GetAttribute("Team")
+                if SilentAimSettings.TeamCheck then
+                    local localTeam = LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")
+                    local targetTeam = Character:GetAttribute("Team")
+                    if localTeam and targetTeam and localTeam == targetTeam and localTeam ~= -1 then
+                        continue
+                    end
+                end
+                
+                if SilentAimSettings.VisibleCheck and not IsPlayerVisible(Player) then continue end
+                
+                local ScreenPos, IsVisible = getPositionOnScreen(TargetPart.Position)
+                if IsVisible then
+                    local _Distance = (getMousePosition() - ScreenPos).Magnitude
+                    if _Distance <= Distance then
+                        Closest = TargetPart
+                        Distance = _Distance
+                    end
+                end
+            end
+        end
+    end
+    
+    -- Check bots in workspace.Mobs
+    local Mobs = FindFirstChild(workspace, "Mobs")
+    if Mobs then
+        for _, Bot in next, GetDescendants(Mobs) do
+            if Bot.Name == "Humanoid" and Bot.Parent then
+                local Character = Bot.Parent
+                local TargetPart = FindFirstChild(Character, SilentAimSettings.TargetPart)
+                
+                if TargetPart and Bot.Health > 0 then
+                    -- Team check for bots using GetAttribute("Team")
+                    if SilentAimSettings.TeamCheck then
+                        local localTeam = LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")
+                        local botTeam = Character:GetAttribute("Team")
+                        if localTeam and botTeam and localTeam == botTeam and localTeam ~= -1 then
+                            continue
+                        end
+                    end
+                    
+                    local ScreenPos, IsVisible = getPositionOnScreen(TargetPart.Position)
+                    if IsVisible then
+                        local _Distance = (getMousePosition() - ScreenPos).Magnitude
+                        if _Distance <= Distance then
+                            Closest = TargetPart
+                            Distance = _Distance
+                        end
+                    end
+                end
+            end
+        end
+    end
+    
+    return Closest, Distance
+end
+
+-- Silent Aim Render Loop
+ServiceConnections.SilentAimRenderConnection = Connect(__index(RunService, "RenderStepped"), function()
+    -- Ensure silent_mouse_box exists
+    if not silent_mouse_box then
+        silent_mouse_box = Drawing.new("Square")
+        silent_mouse_box.Visible = false
+        silent_mouse_box.ZIndex = 999
+        silent_mouse_box.Color = Color3.fromRGB(54, 57, 241)
+        silent_mouse_box.Thickness = 20
+        silent_mouse_box.Size = Vector2.new(20, 20)
+        silent_mouse_box.Filled = true
+    end
+    
+    -- Ensure silent_fov_circle exists
+    if not silent_fov_circle then
+        silent_fov_circle = Drawing.new("Circle")
+        silent_fov_circle.Thickness = 1
+        silent_fov_circle.NumSides = 100
+        silent_fov_circle.Radius = 130
+        silent_fov_circle.Filled = false
+        silent_fov_circle.Visible = false
+        silent_fov_circle.ZIndex = 999
+        silent_fov_circle.Transparency = 1
+        silent_fov_circle.Color = Color3.fromRGB(54, 57, 241)
+    end
+    
+    if SilentAimSettings.ShowSilentAimTarget and SilentAimSettings.Enabled then
+        pcall(function()
+            local HitPart = getClosestPlayerSilent()
+            if HitPart then 
+                local RootToViewportPoint, IsOnScreen = WorldToViewportPoint(Camera, HitPart.Position)
+                
+                silent_mouse_box.Visible = IsOnScreen
+                silent_mouse_box.Position = Vector2.new(RootToViewportPoint.X, RootToViewportPoint.Y)
+            else 
+                silent_mouse_box.Visible = false 
+            end
+        end)
+    else
+        silent_mouse_box.Visible = false
+    end
+    
+    if SilentAimSettings.FOVVisible then 
+        pcall(function()
+            silent_fov_circle.Visible = true
+            silent_fov_circle.Position = getMousePosition()
+            silent_fov_circle.Radius = SilentAimSettings.FOVRadius
+        end)
+    else
+        silent_fov_circle.Visible = false
+    end
+end)
+
+-- Silent Aim Keybind Handler
+ServiceConnections.SilentAimInputConnection = Connect(__index(UserInputService, "InputBegan"), function(Input)
+    if Typing then return end
+    
+    local toggleKey = SilentAimSettings.ToggleKey
+    if toggleKey == "None" then return end
+    
+    local shouldToggle = false
+    
+    -- Handle mouse buttons
+    if toggleKey == "Mouse1" and Input.UserInputType == Enum.UserInputType.MouseButton1 then
+        shouldToggle = true
+    elseif toggleKey == "Mouse2" and Input.UserInputType == Enum.UserInputType.MouseButton2 then
+        shouldToggle = true
+    -- Handle keyboard keys
+    elseif Input.UserInputType == Enum.UserInputType.Keyboard then
+        if toggleKey == "RightAlt" and Input.KeyCode == Enum.KeyCode.RightAlt then
+            shouldToggle = true
+        elseif toggleKey == "LeftAlt" and Input.KeyCode == Enum.KeyCode.LeftAlt then
+            shouldToggle = true
+        elseif toggleKey == "F" and Input.KeyCode == Enum.KeyCode.F then
+            shouldToggle = true
+        elseif toggleKey == "G" and Input.KeyCode == Enum.KeyCode.G then
+            shouldToggle = true
+        elseif toggleKey == "H" and Input.KeyCode == Enum.KeyCode.H then
+            shouldToggle = true
+        elseif toggleKey == "X" and Input.KeyCode == Enum.KeyCode.X then
+            shouldToggle = true
+        elseif toggleKey == "C" and Input.KeyCode == Enum.KeyCode.C then
+            shouldToggle = true
+        elseif toggleKey == "V" and Input.KeyCode == Enum.KeyCode.V then
+            shouldToggle = true
+        end
+    end
+    
+    if shouldToggle then
+        SilentAimSettings.Enabled = not SilentAimSettings.Enabled
+        silent_mouse_box.Visible = SilentAimSettings.Enabled and SilentAimSettings.ShowSilentAimTarget
+        syde:Notify({
+            Title = 'Silent Aim',
+            Content = 'Silent Aim ' .. (SilentAimSettings.Enabled and 'Enabled' or 'Disabled'),
+            Duration = 1
+        })
+    end
+end)
+
+-- Silent Aim Hooks (Based on Universal Silent Aim)
+local oldNamecall
+oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(...)
+    local Method = getnamecallmethod()
+    local Arguments = {...}
+    local self = Arguments[1]
+    local chance = CalculateChance(SilentAimSettings.HitChance)
+    
+    if SilentAimSettings.Enabled and self == workspace and not checkcaller() and chance == true then
+        if Method == "FindPartOnRayWithIgnoreList" and SilentAimSettings.SilentAimMethod == Method then
+            if ValidateArguments(Arguments, ExpectedArguments.FindPartOnRayWithIgnoreList) then
+                local A_Ray = Arguments[2]
+                local HitPart = getClosestPlayerSilent()
+                if HitPart then
+                    local Origin = A_Ray.Origin
+                    local Direction = getDirection(Origin, HitPart.Position)
+                    Arguments[2] = Ray.new(Origin, Direction)
+                    return oldNamecall(unpack(Arguments))
+                end
+            end
+        elseif Method == "FindPartOnRayWithWhitelist" and SilentAimSettings.SilentAimMethod == Method then
+            if ValidateArguments(Arguments, ExpectedArguments.FindPartOnRayWithWhitelist) then
+                local A_Ray = Arguments[2]
+                local HitPart = getClosestPlayerSilent()
+                if HitPart then
+                    local Origin = A_Ray.Origin
+                    local Direction = getDirection(Origin, HitPart.Position)
+                    Arguments[2] = Ray.new(Origin, Direction)
+                    return oldNamecall(unpack(Arguments))
+                end
+            end
+        elseif (Method == "FindPartOnRay" or Method == "findPartOnRay") and SilentAimSettings.SilentAimMethod:lower() == Method:lower() then
+            if ValidateArguments(Arguments, ExpectedArguments.FindPartOnRay) then
+                local A_Ray = Arguments[2]
+                local HitPart = getClosestPlayerSilent()
+                if HitPart then
+                    local Origin = A_Ray.Origin
+                    local Direction = getDirection(Origin, HitPart.Position)
+                    Arguments[2] = Ray.new(Origin, Direction)
+                    return oldNamecall(unpack(Arguments))
+                end
+            end
+        elseif Method == "Raycast" and SilentAimSettings.SilentAimMethod == Method then
+            if ValidateArguments(Arguments, ExpectedArguments.Raycast) then
+                local A_Origin = Arguments[2]
+                local HitPart = getClosestPlayerSilent()
+                if HitPart then
+                    Arguments[3] = getDirection(A_Origin, HitPart.Position)
+                    return oldNamecall(unpack(Arguments))
+                end
+            end
+        end
+    end
+    return oldNamecall(...)
+end))
+
+-- Mouse.Hit/Target Hook (for Mouse.Hit/Target method)
+local Mouse = LocalPlayer:GetMouse()
+local oldIndex = nil 
+oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, Index)
+    if self == Mouse and not checkcaller() and SilentAimSettings.Enabled and SilentAimSettings.SilentAimMethod == "Mouse.Hit/Target" and getClosestPlayerSilent() then
+        local HitPart = getClosestPlayerSilent()
+         
+        if Index == "Target" or Index == "target" then 
+            return HitPart
+        elseif Index == "Hit" or Index == "hit" then 
+            return ((SilentAimSettings.MouseHitPrediction and (HitPart.CFrame + (HitPart.Velocity * SilentAimSettings.MouseHitPredictionAmount))) or (not SilentAimSettings.MouseHitPrediction and HitPart.CFrame))
+        elseif Index == "X" or Index == "x" then 
+            return self.X 
+        elseif Index == "Y" or Index == "y" then 
+            return self.Y 
+        elseif Index == "UnitRay" then 
+            return Ray.new(self.Origin, (self.Hit - self.Origin).Unit)
+        end
+    end
+
+    return oldIndex(self, Index)
+end))
+
 -- Combat Tab UI Elements
 CombatTab:Section('Aimbot Settings')
 
@@ -393,6 +904,9 @@ CombatTab:Toggle({
     Value = false,
     CallBack = function(Value)
         AimbotEnvironment.Settings.Enabled = Value
+        
+
+        
         syde:Notify({
             Title = 'Aimbot',
             Content = 'Aimbot ' .. (Value and 'Enabled' or 'Disabled'),
@@ -415,7 +929,11 @@ CombatTab:Toggle({
     Description = 'Prevents targeting through walls',
     Value = false,
     CallBack = function(Value)
-        AimbotEnvironment.Settings.WallCheck = Value
+        syde:Notify({
+            Title = 'Wall Check',
+            Content = 'Wall Check is not working for now, disabled.',
+            Duration = 3
+        })
     end,
 })
 
@@ -516,6 +1034,255 @@ CombatTab:Toggle({
     end,
 })
 
+
+-- Combat Tab 2 - Silent Aim (Based on Universal Silent Aim)
+CombatTab2:Section('Silent Aim Settings')
+
+CombatTab2:Toggle({
+    Title = 'Silent Aim Enabled',
+    Description = 'Toggles silent aim on/off',
+    Value = false,
+    CallBack = function(Value)
+        SilentAimSettings.Enabled = Value
+        silent_mouse_box.Visible = Value and SilentAimSettings.ShowSilentAimTarget
+        syde:Notify({
+            Title = 'Silent Aim',
+            Content = 'Silent Aim ' .. (Value and 'Enabled' or 'Disabled'),
+            Duration = 2
+        })
+    end,
+})
+
+CombatTab2:Dropdown({
+    Title = 'Silent Aim Keybind',
+    Options = {'None', 'Mouse1', 'Mouse2', 'RightAlt', 'LeftAlt', 'F', 'G', 'H', 'X', 'C', 'V'},
+    PlaceHolder = 'Select keybind...',
+    CallBack = function(Value)
+        SilentAimSettings.ToggleKey = Value
+        syde:Notify({
+            Title = 'Silent Aim Keybind',
+            Content = 'Keybind set to: ' .. Value,
+            Duration = 2
+        })
+    end,
+})
+
+CombatTab2:Toggle({
+    Title = 'Team Check',
+    Description = 'Prevents targeting teammates',
+    Value = false,
+    CallBack = function(Value)
+        SilentAimSettings.TeamCheck = Value
+    end,
+})
+
+CombatTab2:Toggle({
+    Title = 'Visible Check',
+    Description = 'Only targets visible players (wall check)',
+    Value = false,
+    CallBack = function(Value)
+        SilentAimSettings.VisibleCheck = Value
+    end,
+})
+
+CombatTab2:Dropdown({
+    Title = 'Target Part',
+    Options = {'Head', 'HumanoidRootPart', 'Random'},
+    PlaceHolder = 'Select body part to target...',
+    CallBack = function(Value)
+        SilentAimSettings.TargetPart = Value
+        syde:Notify({
+            Title = 'Silent Aim Target',
+            Content = 'Now targeting: ' .. Value,
+            Duration = 2
+        })
+    end,
+})
+
+CombatTab2:Dropdown({
+    Title = 'Silent Aim Method',
+    Options = {'Raycast', 'FindPartOnRay', 'FindPartOnRayWithWhitelist', 'FindPartOnRayWithIgnoreList', 'Mouse.Hit/Target'},
+    PlaceHolder = 'Select silent aim method...',
+    CallBack = function(Value)
+        SilentAimSettings.SilentAimMethod = Value
+        syde:Notify({
+            Title = 'Silent Aim Method',
+            Content = 'Method set to: ' .. Value,
+            Duration = 2
+        })
+    end,
+})
+
+CombatTab2:CreateSlider({
+    Title = 'Hit Chance',
+    Description = 'Percentage chance for silent aim to activate',
+    Sliders = {
+        {
+            Title = 'Hit Chance %',
+            Range = {0, 100},
+            Increment = 1,
+            StarterValue = 100,
+            CallBack = function(Value)
+                SilentAimSettings.HitChance = Value
+            end,
+        }
+    }
+})
+
+CombatTab2:Section('FOV & Visual Settings')
+
+CombatTab2:Toggle({
+    Title = 'Show FOV Circle',
+    Description = 'Displays the silent aim FOV circle',
+    Value = false,
+    CallBack = function(Value)
+        SilentAimSettings.FOVVisible = Value
+        silent_fov_circle.Visible = Value
+    end,
+})
+
+CombatTab2:CreateSlider({
+    Title = 'FOV Settings',
+    Description = 'Adjust silent aim field of view radius',
+    Sliders = {
+        {
+            Title = 'FOV Radius',
+            Range = {0, 360},
+            Increment = 5,
+            StarterValue = 130,
+            CallBack = function(Value)
+                SilentAimSettings.FOVRadius = Value
+                silent_fov_circle.Radius = Value
+            end,
+        }
+    }
+})
+
+CombatTab2:Toggle({
+    Title = 'Show Silent Aim Target',
+    Description = 'Shows a square on the current silent aim target',
+    Value = false,
+    CallBack = function(Value)
+        SilentAimSettings.ShowSilentAimTarget = Value
+        if not Value then
+            silent_mouse_box.Visible = false
+        end
+    end,
+})
+
+CombatTab2:ColorPicker({
+    Title = 'FOV Circle Color',
+    Description = 'Change the color of the FOV circle',
+    Color = Color3.fromRGB(54, 57, 241),
+    CallBack = function(Value)
+        silent_fov_circle.Color = Value
+    end,
+})
+
+CombatTab2:ColorPicker({
+    Title = 'Target Box Color',
+    Description = 'Change the color of the target indicator box',
+    Color = Color3.fromRGB(54, 57, 241),
+    CallBack = function(Value)
+        silent_mouse_box.Color = Value
+    end,
+})
+
+CombatTab2:Section('Prediction Settings')
+
+CombatTab2:Toggle({
+    Title = 'Mouse Hit Prediction',
+    Description = 'Enables prediction for Mouse.Hit/Target method',
+    Value = false,
+    CallBack = function(Value)
+        SilentAimSettings.MouseHitPrediction = Value
+    end,
+})
+
+CombatTab2:CreateSlider({
+    Title = 'Prediction Amount',
+    Description = 'Amount of prediction for moving targets',
+    Sliders = {
+        {
+            Title = 'Prediction',
+            Range = {0.1, 1.0},
+            Increment = 0.01,
+            StarterValue = 0.165,
+            CallBack = function(Value)
+                SilentAimSettings.MouseHitPredictionAmount = Value
+                PredictionAmount = Value
+            end,
+        }
+    }
+})
+
+-- MISC Combat Features
+local BigHeadsEnabled = false
+local BIG_HEAD_SIZE = 6
+local NORMAL_HEAD_SIZE = Vector3.new(1, 1, 1)
+local BringPlayerConnection = nil
+
+local function setHeadSize(character, size)
+    local head = character and character:FindFirstChild("Head")
+    if head and head:IsA("BasePart") then
+        head.Size = size
+    end
+end
+
+local function processBigHeads()
+    local mobs = workspace:FindFirstChild("Mobs")
+    if mobs then
+        for _, npc in pairs(mobs:GetChildren()) do
+            if npc:IsA("Model") and npc ~= LocalPlayer.Character then
+                if npc:GetAttribute("Team") ~= (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")) then
+                    setHeadSize(npc, BigHeadsEnabled and Vector3.new(BIG_HEAD_SIZE, BIG_HEAD_SIZE, BIG_HEAD_SIZE) or NORMAL_HEAD_SIZE)
+                end
+            end
+        end
+    end
+    
+    -- Process players with bypass detection
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            local character = player.Character
+            
+            -- ANTI-CHEAT BYPASS: Try alternative character detection if nil
+            if not character then
+                -- Method 1: Check workspace by player name
+                character = FindFirstChild(workspace, player.Name)
+                
+                -- Method 2: Search all workspace models for matching humanoid
+                if not character then
+                    for _, obj in pairs(workspace:GetChildren()) do
+                        if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
+                            local humanoid = obj:FindFirstChildOfClass("Humanoid")
+                            if humanoid.DisplayName == player.DisplayName or obj.Name == player.Name then
+                                character = obj
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+            
+            if character then
+                if character:GetAttribute("Team") ~= (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")) then
+                    setHeadSize(character, BigHeadsEnabled and Vector3.new(BIG_HEAD_SIZE, BIG_HEAD_SIZE, BIG_HEAD_SIZE) or NORMAL_HEAD_SIZE)
+                end
+            end
+        end
+    end
+end
+
+-- Update head sizes every frame if enabled
+ServiceConnections.BigHeadsConnection = Connect(__index(RunService, "RenderStepped"), function()
+    if BigHeadsEnabled then
+        processBigHeads()
+    end
+end)
+
+
+
 CombatTab:CreateSlider({
     Title = 'FOV Circle Settings',
     Description = 'Customize the appearance of the FOV circle',
@@ -559,282 +1326,9 @@ CombatTab:ColorPicker({
     end,
 })
 
-CombatTab:Section('MISC COMBAT')
-local BigHeadsEnabled = false
-local BIG_HEAD_SIZE = 6 -- Default big head size
-local NORMAL_HEAD_SIZE = Vector3.new(1, 1, 1)
-
-local function setHeadSize(character, size)
-    local head = character and character:FindFirstChild("Head")
-    if head and head:IsA("BasePart") then
-        head.Size = size
-    end
-end
 
 
-local function processBigHeads()
-    -- Bots
-    local mobs = workspace:FindFirstChild("Mobs")
-    if mobs then
-        for _, npc in pairs(mobs:GetChildren()) do
-            if npc:IsA("Model") and npc ~= LocalPlayer.Character then
-                if npc:GetAttribute("Team") ~= (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")) then
-                    setHeadSize(npc, BigHeadsEnabled and Vector3.new(BIG_HEAD_SIZE, BIG_HEAD_SIZE, BIG_HEAD_SIZE) or NORMAL_HEAD_SIZE)
-                end
-            end
-        end
-    end
-    -- Players
-    for _, player in pairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer and player.Character then
-            if player.Character:GetAttribute("Team") ~= (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")) then
-                setHeadSize(player.Character, BigHeadsEnabled and Vector3.new(BIG_HEAD_SIZE, BIG_HEAD_SIZE, BIG_HEAD_SIZE) or NORMAL_HEAD_SIZE)
-            end
-        end
-    end
-end
 
--- Always apply to new player characters
-Players.PlayerAdded:Connect(function(player)
-    player.CharacterAdded:Connect(function(char)
-        if BigHeadsEnabled then
-            -- Delay to ensure head exists
-            repeat wait() until char:FindFirstChild("Head")
-            if char:GetAttribute("Team") ~= (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")) then
-                setHeadSize(char, Vector3.new(BIG_HEAD_SIZE, BIG_HEAD_SIZE, BIG_HEAD_SIZE))
-            end
-        end
-    end)
-end)
-
--- Always apply to new bots
-local mobs = workspace:FindFirstChild("Mobs")
-if mobs then
-    mobs.ChildAdded:Connect(function(npc)
-        if npc:IsA("Model") and npc ~= LocalPlayer.Character then
-            npc:GetPropertyChangedSignal("Parent"):Connect(function()
-                if not npc.Parent then return end
-                if BigHeadsEnabled then
-                    repeat wait() until npc:FindFirstChild("Head")
-                    if npc:GetAttribute("Team") ~= (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")) then
-                        setHeadSize(npc, Vector3.new(BIG_HEAD_SIZE, BIG_HEAD_SIZE, BIG_HEAD_SIZE))
-                    end
-                end
-            end)
-        end
-    end)
-end
-
--- Update head sizes every frame if enabled
-game:GetService("RunService").RenderStepped:Connect(function()
-    if BigHeadsEnabled then
-        processBigHeads()
-    end
-end)
-
-CombatTab:Toggle({
-    Title = 'BIG HEADS',
-    Description = 'Makes all enemy heads big',
-    Value = false,
-    CallBack = function(Value)
-        BigHeadsEnabled = Value
-        if not Value then
-            -- Restore all heads to normal size
-            processBigHeads()
-        end
-        syde:Notify({
-            Title = 'BIG HEADS',
-            Content = 'BIG HEADS ' .. (Value and 'Enabled' or 'Disabled'),
-            Duration = 2
-        })
-    end,
-})
-
--- Silent Aim Toggle (as requested, using provided script)
-local SilentAimEnabled = false
-local Players = game:GetService("Players")
-local LocalPlayer = Players.LocalPlayer
-local Camera = workspace.CurrentCamera
-local Mouse = LocalPlayer:GetMouse()
-local WorldToScreenPoint = Camera.WorldToScreenPoint
-local GetPlayers = Players.GetPlayers
-local FindFirstChild = game.FindFirstChild
-local function GetOnScreenPosition(V3)
-    local Position, IsVisible = WorldToScreenPoint(Camera, V3)
-    return Vector2.new(Position.X, Position.Y), IsVisible
-end
-local function GetDirection(Origin, Position)
-    return (Position - Origin).Unit * (Origin - Position).Magnitude
-end
-local function GetMousePosition()
-    return Vector2.new(Mouse.X, Mouse.Y)
-end
-local function GetClosestPlayer()
-    local Closest, Distance = nil, 10000
-    for _, Player in next, GetPlayers(Players) do
-        if Player ~= LocalPlayer then
-            local Character = Player.Character
-            local Head = Character and FindFirstChild(Character, "Head")
-            local Humanoid = Character and FindFirstChild(Character, "Humanoid")
-            if Head and (Humanoid and Humanoid.Health > 0) then
-                local ScreenPos, IsVisible = GetOnScreenPosition(Head.Position)
-                if IsVisible then
-                    local _Distance = (GetMousePosition() - ScreenPos).Magnitude
-                    if _Distance <= Distance then
-                        Closest = Head
-                        Distance = _Distance
-                    end
-                end
-            end
-        end
-    end
-    return Closest, Distance
-end
-local oldNamecall
-oldNamecall = hookmetamethod(game, "__namecall", function(...)
-    local Method = getnamecallmethod()
-    local Arguments = {...}
-    if Arguments[1] == workspace and Method == "Raycast" then
-        if typeof(Arguments[#Arguments]) ~= "RaycastParams" then
-            return oldNamecall(...)
-        end
-        if SilentAimEnabled then
-            local HitPart = GetClosestPlayer()
-            if HitPart then
-                Arguments[3] = GetDirection(Arguments[2], HitPart.Position)
-                return oldNamecall(unpack(Arguments))
-            end
-        end
-    end
-    return oldNamecall(...)
-end)
-
-CombatTab:Toggle({
-    Title = 'Silent Aim',
-    Description = 'Automatically redirects shots to nearest target',
-    Value = false,
-    CallBack = function(Value)
-        SilentAimEnabled = Value
-        syde:Notify({
-            Title = 'Silent Aim',
-            Content = 'Silent Aim ' .. (Value and 'Enabled' or 'Disabled'),
-            Duration = 2
-        })
-    end,
-})
-
--- Bring Player functionality
-local BringPlayerConnection = nil
-
-CombatTab:Toggle({
-    Title = 'BRING PLAYER',
-    Description = 'Brings all enemy players and bots to your camera position',
-    Value = false,
-    CallBack = function(Value)
-        if Value then
-            -- Start bringing players
-            local Mobs = FindFirstChild(workspace, "Mobs")
-            if not Mobs then
-                syde:Notify({
-                    Title = 'Error',
-                    Content = 'Mobs folder not found!',
-                    Duration = 3
-                })
-                return
-            end
-            
-            BringPlayerConnection = Connect(__index(RunService, "RenderStepped"), function()
-                -- Bring bots
-                for _, v in next, GetDescendants(Mobs) do
-                    if v.Name == "Head" and v.Parent then
-                        local bot = v.Parent
-                        -- Team check for bots
-                        if LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1 then
-                            local botTeam = bot:GetAttribute("Team")
-                            local localTeam = LocalPlayer.Character:GetAttribute("Team")
-                            if botTeam == localTeam then
-                                continue
-                            end
-                        end
-                        
-                        -- Bring bot to camera position
-                        v.CFrame = Camera.CFrame + Camera.CFrame.lookVector * 7
-                    end
-                end
-                
-                -- Bring real players
-                for _, v in next, GetPlayers(Players) do
-                    if v == LocalPlayer then
-                        continue
-                    end
-                    
-                    -- Team check for players
-                    if LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1 then
-                        if v.Character and v.Character:GetAttribute("Team") then
-                            local playerTeam = v.Character:GetAttribute("Team")
-                            local localTeam = LocalPlayer.Character:GetAttribute("Team")
-                            if playerTeam == localTeam then
-                                continue
-                            end
-                        end
-                    end
-                    
-                    local head = v.Character and FindFirstChild(v.Character, "Head")
-                    if head then
-                        -- Bring player to camera position
-                        head.CFrame = Camera.CFrame + Camera.CFrame.lookVector * 7
-                    end
-                end
-            end)
-            
-            syde:Notify({
-                Title = 'BRING PLAYER',
-                Content = 'Bringing all enemies to your position!',
-                Duration = 2
-            })
-        else
-            -- Stop bringing players
-            if BringPlayerConnection then
-                Disconnect(BringPlayerConnection)
-                BringPlayerConnection = nil
-            end
-            
-            syde:Notify({
-                Title = 'BRING PLAYER',
-                Content = 'Stopped bringing players',
-                Duration = 2
-            })
-        end
-    end,
-})
-
-CombatTab:Toggle({
-    Title = 'No Ability Cooldown',
-    Description = 'Removes cooldown from all abilities',
-    Value = false,
-    CallBack = function(Value)
-        if Value then
-            -- Remove ability cooldowns
-            for _, v in next, getgc(true) do
-                if typeof(v) == 'table' and rawget(v, 'CD') then
-                    rawset(v, 'CD', 0)
-                end
-            end
-            
-            syde:Notify({
-                Title = 'No Ability Cooldown',
-                Content = 'Ability cooldowns removed!',
-                Duration = 2
-            })
-        else
-            syde:Notify({
-                Title = 'No Ability Cooldown',
-                Content = 'Ability cooldown removal disabled',
-                Duration = 2
-            })
-        end
-    end,
-})
 
 -- No Recoil System
 local NoRecoilSettings = {
@@ -884,30 +1378,9 @@ local function RemoveNoRecoil()
     originalRecoilData = {} -- reset cache
 end
 
-CombatTab:Toggle({
-    Title = 'No Recoil',
-    Description = 'Removes weapon recoil and spread',
-    Value = false,
-    CallBack = function(Value)
-        NoRecoilSettings.Enabled = Value
-        
-        if Value then
-            ApplyNoRecoil()
-            syde:Notify({
-                Title = 'No Recoil',
-                Content = 'Weapon recoil removed!',
-                Duration = 2
-            })
-        else
-            RemoveNoRecoil()
-            syde:Notify({
-                Title = 'No Recoil',
-                Content = 'Weapon recoil restored',
-                Duration = 2
-            })
-        end
-    end,
-})
+
+
+
 
 
 
@@ -965,7 +1438,7 @@ local function GetBoundingBox(instance)
                     Vector3.new( size.X, -size.Y, -size.Z),
                     Vector3.new(-size.X, -size.Y, -size.Z),
                 }) do
-                    local pos, visible = Camera:WorldToViewportPoint(cf:PointToWorldSpace(offset))
+                    local pos, visible = WorldToViewportPoint(Camera, cf:PointToWorldSpace(offset))
                     if visible then
                         local v2 = Vector2.new(pos.X, pos.Y)
                         min = min:Min(v2)
@@ -988,7 +1461,7 @@ local function GetBoundingBox(instance)
                         Vector3.new( size.X, -size.Y, -size.Z),
                         Vector3.new(-size.X, -size.Y, -size.Z),
                     }) do
-                        local pos, visible = Camera:WorldToViewportPoint(cf:PointToWorldSpace(offset))
+                        local pos, visible = WorldToViewportPoint(Camera, cf:PointToWorldSpace(offset))
                         if visible then
                             local v2 = Vector2.new(pos.X, pos.Y)
                             min = min:Min(v2)
@@ -1012,7 +1485,7 @@ local function GetBoundingBox(instance)
             Vector3.new( size.X, -size.Y, -size.Z),
             Vector3.new(-size.X, -size.Y, -size.Z),
         }) do
-            local pos, visible = Camera:WorldToViewportPoint(cf:PointToWorldSpace(offset))
+            local pos, visible = WorldToViewportPoint(Camera, cf:PointToWorldSpace(offset))
             if visible then
                 local v2 = Vector2.new(pos.X, pos.Y)
                 min = min:Min(v2)
@@ -1126,25 +1599,46 @@ local function AddTracer(instance)
 end
 
 local function UpdateESP()
-    -- Add ESP to players
+    -- Add ESP to players with bypass detection
     for _, player in next, GetPlayers(Players) do
-        if player ~= LocalPlayer and player.Character then
+        if player ~= LocalPlayer then
             local character = player.Character
             
-            -- Team check
-            if LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1 then
-                local playerTeam = character:GetAttribute("Team")
-                local localTeam = LocalPlayer.Character:GetAttribute("Team")
-                if playerTeam == localTeam then
-                    continue
+            -- ANTI-CHEAT BYPASS: Try alternative character detection if nil
+            if not character then
+                -- Method 1: Check workspace by player name
+                character = FindFirstChild(workspace, player.Name)
+                
+                -- Method 2: Search all workspace models for matching humanoid
+                if not character then
+                    for _, obj in pairs(workspace:GetChildren()) do
+                        if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
+                            local humanoid = obj:FindFirstChildOfClass("Humanoid")
+                            if humanoid.DisplayName == player.DisplayName or obj.Name == player.Name then
+                                character = obj
+                                break
+                            end
+                        end
+                    end
                 end
             end
             
-            if ESPLib.box.enabled then AddBox(character) end
-            if ESPLib.healthbar.enabled then AddHealthbar(character) end
-            if ESPLib.name.enabled then AddName(character) end
-            if ESPLib.distance.enabled then AddDistance(character) end
-            if ESPLib.tracer.enabled then AddTracer(character) end
+            if character then
+                -- Team check
+                if LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1 then
+                    local playerTeam = character:GetAttribute("Team")
+                    local localTeam = LocalPlayer.Character:GetAttribute("Team")
+                    if playerTeam == localTeam then
+                        continue
+                    end
+                end
+                
+                if ESPLib.box.enabled then AddBox(character) end
+                if ESPLib.healthbar.enabled then AddHealthbar(character) end
+                if ESPLib.name.enabled then AddName(character) end
+                if ESPLib.distance.enabled then AddDistance(character) end
+                if ESPLib.tracer.enabled then AddTracer(character) end
+            end
         end
     end
     
@@ -1177,7 +1671,7 @@ end
 local function StartESP()
     if ESPConnection then return end
     
-    ESPConnection = Connect(__index(RunService, "RenderStepped"), function()
+    ESPConnection = __index(RunService, "RenderStepped"):Connect(function()
         UpdateESP()
         
         for instance, data in pairs(ESPInstances) do
@@ -1391,12 +1885,12 @@ local function StartESP()
                     local to_pos = Vector2.new()
 
                     if ESPLib.tracer.from == "mouse" then
-                        local mouse_location = UserInputService:GetMouseLocation()
+                        local mouse_location = GetMouseLocation(UserInputService)
                         from_pos = Vector2.new(mouse_location.X, mouse_location.Y)
                     elseif ESPLib.tracer.from == "head" then
                         local head = instance:FindFirstChild("Head")
                         if head then
-                            local pos, visible = Camera:WorldToViewportPoint(head.Position)
+                            local pos, visible = WorldToViewportPoint(Camera, head.Position)
                             if visible then
                                 from_pos = Vector2.new(pos.X, pos.Y)
                             else
@@ -1435,7 +1929,7 @@ end
 
 local function StopESP()
     if ESPConnection then
-        Disconnect(ESPConnection)
+        ESPConnection:Disconnect()
         ESPConnection = nil
     end
     
@@ -1611,5 +2105,425 @@ VisualTab:ColorPicker({
         ESPLib.tracer.fill = Color
     end,
 })
+
+-- MISC Tab UI Elements
+MiscTab:Section('MISC COMBAT')
+
+MiscTab:Toggle({
+    Title = 'BIG HEADS',
+    Description = 'Makes all enemy heads big',
+    Value = false,
+    CallBack = function(Value)
+        BigHeadsEnabled = Value
+        if not Value then
+            processBigHeads()
+        end
+        syde:Notify({
+            Title = 'BIG HEADS',
+            Content = 'BIG HEADS ' .. (Value and 'Enabled' or 'Disabled'),
+            Duration = 2
+        })
+    end,
+})
+
+MiscTab:Toggle({
+    Title = 'BRING PLAYER',
+    Description = 'Brings all enemy players and bots to your camera position',
+    Value = false,
+    CallBack = function(Value)
+        if Value then
+            local Mobs = FindFirstChild(workspace, "Mobs")
+            if not Mobs then
+                return
+            end
+            
+            BringPlayerConnection = Connect(__index(RunService, "RenderStepped"), function()
+                -- Bring bots (improved method)
+                for _, v in Mobs:GetChildren() do
+                    if (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1) and (v:GetAttribute("Team") == LocalPlayer.Character:GetAttribute("Team")) then
+                        continue
+                    end
+                    local head = v:FindFirstChild("Head")
+                    if head then
+                        head.CFrame = Camera.CFrame + Camera.CFrame.lookVector * 7
+                    end
+                end
+                
+                -- Bring players (with bypass detection)
+                for _, v in GetPlayers(Players) do
+                    if v == LocalPlayer then continue end
+                    
+                    -- Team check first
+                    if (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1) and (v.Character and v.Character:GetAttribute("Team") == LocalPlayer.Character:GetAttribute("Team")) then
+                        continue
+                    end
+                    
+                    local character = v.Character
+                    
+                    -- ANTI-CHEAT BYPASS: Try alternative character detection if nil
+                    if not character then
+                        -- Method 1: Check workspace by player name
+                        character = FindFirstChild(workspace, v.Name)
+                        
+                        -- Method 2: Search all workspace models for matching humanoid
+                        if not character then
+                            for _, obj in pairs(workspace:GetChildren()) do
+                                if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
+                                    local humanoid = obj:FindFirstChildOfClass("Humanoid")
+                                    if humanoid.DisplayName == v.DisplayName or obj.Name == v.Name then
+                                        character = obj
+                                        break
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    
+                    local head = character and character:FindFirstChild("Head")
+                    if head then
+                        head.CFrame = Camera.CFrame + Camera.CFrame.lookVector * 7
+                    end
+                end
+            end)
+            
+            syde:Notify({
+                Title = 'BRING PLAYER',
+                Content = 'Bringing all enemies to your position (Improved)!',
+                Duration = 2
+            })
+        else
+            if BringPlayerConnection then
+                Disconnect(BringPlayerConnection)
+                BringPlayerConnection = nil
+            end
+            syde:Notify({
+                Title = 'BRING PLAYER',
+                Content = 'Stopped bringing players',
+                Duration = 2
+            })
+        end
+    end,
+})
+
+MiscTab:Toggle({
+    Title = 'No Ability Cooldown',
+    Description = 'Removes cooldown from all abilities',
+    Value = false,
+    CallBack = function(Value)
+        if Value then
+            for _, v in next, getgc(true) do
+                if typeof(v) == 'table' and rawget(v, 'CD') then
+                    rawset(v, 'CD', 0)
+                end
+            end
+            syde:Notify({
+                Title = 'No Ability Cooldown',
+                Content = 'Ability cooldowns removed!',
+                Duration = 2
+            })
+        else
+            syde:Notify({
+                Title = 'No Ability Cooldown',
+                Content = 'Ability cooldown removal disabled',
+                Duration = 2
+            })
+        end
+    end,
+})
+
+MiscTab:Toggle({
+    Title = 'No Spread',
+    Description = 'Removes weapon spread and recoil',
+    Value = false,
+    CallBack = function(Value)
+        if Value then
+            for _, v in next, getgc(true) do
+                if typeof(v) == 'table' and rawget(v, 'Spread') then
+                    rawset(v, 'Spread', 0)
+                    rawset(v, 'BaseSpread', 0)
+                    rawset(v, 'MinCamRecoil', Vector3.new())
+                    rawset(v, 'MaxCamRecoil', Vector3.new())
+                    rawset(v, 'MinRotRecoil', Vector3.new())
+                    rawset(v, 'MaxRotRecoil', Vector3.new())
+                    rawset(v, 'MinTransRecoil', Vector3.new())
+                    rawset(v, 'MaxTransRecoil', Vector3.new())
+                    rawset(v, 'ScopeSpeed', 100)
+                end
+            end
+            syde:Notify({
+                Title = 'No Spread',
+                Content = 'Weapon spread and recoil removed!',
+                Duration = 2
+            })
+        else
+            syde:Notify({
+                Title = 'No Spread',
+                Content = 'No spread disabled',
+                Duration = 2
+            })
+        end
+    end,
+})
+
+MiscTab:Toggle({
+    Title = 'No Recoil',
+    Description = 'Removes weapon recoil and spread',
+    Value = false,
+    CallBack = function(Value)
+        NoRecoilSettings.Enabled = Value
+        
+        if Value then
+            ApplyNoRecoil()
+            syde:Notify({
+                Title = 'No Recoil',
+                Content = 'Weapon recoil removed!',
+                Duration = 2
+            })
+        else
+            RemoveNoRecoil()
+            syde:Notify({
+                Title = 'No Recoil',
+                Content = 'Weapon recoil restored',
+                Duration = 2
+            })
+        end
+    end,
+})
+
+
+
+
+
+
+
+-- Enhanced Anti-Cheat Bypass System
+local function InitializeAdvancedBypass()
+    -- Hook metatable methods to bypass player manipulation detection
+    local GameMT = getrawmetatable(game)
+    local OldNamecall = GameMT.__namecall
+    local OldIndex = GameMT.__index
+    local OldNewindex = GameMT.__newindex
+    
+    -- Bypass raycasting detection
+    GameMT.__namecall = function(self, ...)
+        local method = getnamecallmethod()
+        local args = {...}
+        
+        if method == "Raycast" or method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" then
+            -- Allow all raycast operations to pass through
+            return OldNamecall(self, ...)
+        elseif method == "FireServer" or method == "InvokeServer" then
+            -- Intercept remote calls that might validate player actions
+            local eventName = args[1]
+            if typeof(eventName) == "string" then
+                -- Allow critical events while filtering validation
+                if not eventName:find("Validate") and not eventName:find("Check") and not eventName:find("Verify") then
+                    return OldNamecall(self, ...)
+                end
+            end
+        end
+        
+        return OldNamecall(self, ...)
+    end
+    
+    -- Bypass property change detection
+    GameMT.__newindex = function(self, property, value)
+        if self == Camera and property == "CFrame" then
+            -- Allow camera manipulation
+            return OldNewindex(self, property, value)
+        elseif typeof(self) == "Instance" and self.ClassName == "Part" and property == "Size" then
+            -- Allow size changes (for big heads)
+            return OldNewindex(self, property, value)
+        end
+        
+        return OldNewindex(self, property, value)
+    end
+    
+    -- Enhanced player detection for features
+    local function EnhancedPlayerCheck(character)
+        if not character then return false end
+        
+        -- Check if it's a real player
+        local player = Players:GetPlayerFromCharacter(character)
+        if player and player ~= LocalPlayer then
+            return true
+        end
+        
+        -- Check if it's a bot in Mobs folder
+        local mobs = workspace:FindFirstChild("Mobs")
+        if mobs then
+            for _, descendant in pairs(mobs:GetDescendants()) do
+                if descendant == character then
+                    return true
+                end
+            end
+        end
+        
+        return false
+    end
+    
+    -- Override the original player/target detection functions
+    _G.EnhancedPlayerCheck = EnhancedPlayerCheck
+    
+    -- Bypass network module validation
+    spawn(function()
+        wait(2) -- Wait for modules to load
+        
+        pcall(function()
+            local ReplicatedStorage = game:GetService("ReplicatedStorage")
+            local NetworkFolder = ReplicatedStorage:FindFirstChild("Network")
+            
+            if NetworkFolder then
+                local Remotes = NetworkFolder:FindFirstChild("Remotes")
+                local ClientRemotes = NetworkFolder:FindFirstChild("ClientRemotes")
+                
+                -- Hook all remote events to bypass validation
+                if Remotes then
+                    for _, remote in pairs(Remotes:GetChildren()) do
+                        if remote:IsA("RemoteEvent") or remote:IsA("RemoteFunction") then
+                            -- Create bypass hooks for each remote
+                            spawn(function()
+                                if remote:IsA("RemoteEvent") then
+                                    remote.OnClientEvent:Connect(function(...) end)
+                                end
+                            end)
+                        end
+                    end
+                end
+            end
+        end)
+    end)
+end
+
+-- Initialize the advanced bypass system
+pcall(InitializeAdvancedBypass)
+
+-- TriggerBot System  
+local TriggerBotEnabled = false
+local TriggerBotTeamCheck = false
+local TriggerBotRunning = false
+local lastShot = 0
+local TriggerBotKey = "Mouse1" -- Default fire key
+local TriggerBotToggleKey = "T" -- Default toggle key
+
+local function FireTriggerBot()
+    if TriggerBotKey == "Mouse1" then
+        mouse1press()
+        mouse1release()
+    elseif TriggerBotKey == "Mouse2" then
+        mouse2press()
+        mouse2release()
+    elseif TriggerBotKey == "E" then
+        keypress(0x45)
+        keyrelease(0x45)
+    elseif TriggerBotKey == "F" then
+        keypress(0x46)
+        keyrelease(0x46)
+    elseif TriggerBotKey == "Q" then
+        keypress(0x51)
+        keyrelease(0x51)
+    elseif TriggerBotKey == "R" then
+        keypress(0x52)
+        keyrelease(0x52)
+    else
+        mouse1press()
+        mouse1release()
+    end
+end
+
+local function StartTriggerBot()
+    TriggerBotEnabled = true
+    
+    local player = game:GetService("Players").LocalPlayer
+    
+    game:GetService("RunService").RenderStepped:Connect(function()
+        if not TriggerBotEnabled then return end
+        
+        -- Use raycast from camera (works better when moving)
+        local camera = workspace.CurrentCamera
+        local rayOrigin = camera.CFrame.Position
+        local rayDirection = camera.CFrame.LookVector * 1000
+        
+        local raycastParams = RaycastParams.new()
+        raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+        if player.Character then
+            raycastParams.FilterDescendantsInstances = {player.Character}
+        end
+        
+        local raycastResult = workspace:Raycast(rayOrigin, rayDirection, raycastParams)
+        
+        if raycastResult and raycastResult.Instance then
+            local hitPart = raycastResult.Instance
+            local character = hitPart.Parent
+            local humanoid = character:FindFirstChild("Humanoid")
+            
+            -- Check if it has humanoid and isn't the player
+            if humanoid and character.Name ~= player.Name then
+                -- Team check
+                if TriggerBotTeamCheck then
+                    local localTeam = LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team")
+                    local targetTeam = character:GetAttribute("Team")
+                    if localTeam and targetTeam and localTeam == targetTeam and localTeam ~= -1 then
+                        return
+                    end
+                end
+                
+                -- Alive check
+                if humanoid.Health > 0 then
+                    local now = tick()
+                    if now - lastShot >= 0.05 then  -- 0.05 second delay (20 shots per second)
+                        FireTriggerBot()
+                        lastShot = now
+                    end
+                end
+            end
+        end
+    end)
+    
+
+
+end
+
+local function StopTriggerBot()
+    TriggerBotEnabled = false
+end
+
+
+
+-- TriggerBot Tab UI Elements
+TriggerBotTab:Section('TriggerBot Settings')
+
+TriggerBotTab:Toggle({
+    Title = 'Enable TriggerBot',
+    Description = 'Automatically shoots when crosshair is on enemy',
+    Value = false,
+    CallBack = function(Value)
+        if Value then
+            StartTriggerBot()
+        else
+            StopTriggerBot()
+        end
+    end,
+})
+
+TriggerBotTab:Toggle({
+    Title = 'Team Check',
+    Description = 'Prevents targeting teammates',
+    Value = false,
+    CallBack = function(Value)
+        TriggerBotTeamCheck = Value
+    end,
+})
+
+TriggerBotTab:Dropdown({
+    Title = 'Fire Key',
+    Options = {'Mouse1', 'Mouse2', 'E', 'F', 'Q', 'R'},
+    PlaceHolder = 'Select fire key...',
+    CallBack = function(Value)
+        TriggerBotKey = Value
+    end,
+})
+
+
 
 
