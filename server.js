@@ -31,6 +31,7 @@ let systemSettings = {
     keyUpdateMode: false, // When true, users can't generate keys
     maintenanceMode: false, // When true, all script access is blocked
     logRequests: false, // When true, log all requests
+    keylessMode: false, // When true, no keys are required (public access)
     poolSize: 25, // Number of keys to maintain
     keyExpiry: 8 * 60 * 60 * 1000, // Key expiry time in milliseconds
     lastSettingsUpdate: Date.now()
@@ -973,7 +974,7 @@ app.get('/api/key-status', (req, res) => {
     const basicResponse = {
         success: true,
         system: {
-            status: systemSettings.keyUpdateMode ? 'UPDATING' : 'OPERATIONAL',
+            status: systemSettings.keyUpdateMode ? 'UPDATING' : (systemSettings.keylessMode ? 'KEYLESS' : 'OPERATIONAL'),
             activeKeys: stats.active.total,
             expiredKeys: stats.expired.total,
             totalGenerated: stats.system.totalGenerated,
@@ -981,7 +982,8 @@ app.get('/api/key-status', (req, res) => {
             keyExpiry: `${KEY_CONFIG.EXPIRY_TIME / (60 * 60 * 1000)} hours`,
             rotationInterval: `${KEY_CONFIG.ROTATION_INTERVAL / (60 * 1000)} minutes`,
             lastCleanup: new Date(stats.system.lastCleanup).toISOString(),
-            keyUpdateMode: systemSettings.keyUpdateMode
+            keyUpdateMode: systemSettings.keyUpdateMode,
+            keylessMode: systemSettings.keylessMode
         },
         usage: {
             averageUsage: stats.active.avgUsage,
@@ -1139,7 +1141,7 @@ app.get('/api/system/settings', requireAuth, (req, res) => {
 
 app.post('/api/system/settings', requireAuth, (req, res) => {
     try {
-        const { keyUpdateMode, maintenanceMode, logRequests, poolSize, keyExpiry } = req.body;
+        const { keyUpdateMode, maintenanceMode, logRequests, keylessMode, poolSize, keyExpiry } = req.body;
         
         let updated = false;
         let changes = [];
@@ -1162,6 +1164,13 @@ app.post('/api/system/settings', requireAuth, (req, res) => {
             const oldMode = systemSettings.logRequests;
             systemSettings.logRequests = logRequests;
             changes.push(`Request logging: ${oldMode} → ${logRequests}`);
+            updated = true;
+        }
+        
+        if (typeof keylessMode === 'boolean' && keylessMode !== systemSettings.keylessMode) {
+            const oldMode = systemSettings.keylessMode;
+            systemSettings.keylessMode = keylessMode;
+            changes.push(`Keyless mode: ${oldMode} → ${keylessMode}`);
             updated = true;
         }
         

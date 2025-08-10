@@ -124,6 +124,24 @@
                             <span class="status-text">Key generation is currently enabled</span>
                         </div>
                         
+                        <div class="setting-item">
+                            <div class="setting-info">
+                                <label for="keylessToggle">Keyless Mode</label>
+                                <p class="setting-description">Enable keyless access - allows users to access scripts without keys (shows prominent notification)</p>
+                            </div>
+                            <div class="toggle-switch">
+                                <input type="checkbox" id="keylessToggle" onchange="toggleKeylessMode()">
+                                <label for="keylessToggle" class="toggle-label">
+                                    <span class="toggle-inner"></span>
+                                    <span class="toggle-switch-handle"></span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="setting-status" id="keylessStatus">
+                            <span class="status-indicator"></span>
+                            <span class="status-text">Keyless mode is currently disabled</span>
+                        </div>
+                        
                         <div class="settings-actions-row">
                             <button class="btn btn-primary" onclick="forceRotateKeys()">🔄 Force Rotate All Keys</button>
                             <button class="btn btn-secondary" onclick="showKeyStats()">📊 View Key Statistics</button>

@@ -533,8 +533,8 @@ function updateSettingsUI() {
     if (!currentSettings) return;
     
     const keyUpdateToggle = document.getElementById('keyUpdateToggle');
-    const statusIndicator = document.querySelector('.status-indicator');
-    const statusText = document.querySelector('.status-text');
+    const statusIndicator = document.querySelector('#keyUpdateStatus .status-indicator');
+    const statusText = document.querySelector('#keyUpdateStatus .status-text');
     
     keyUpdateToggle.checked = currentSettings.keyUpdateMode;
     
@@ -544,6 +544,21 @@ function updateSettingsUI() {
     } else {
         statusIndicator.classList.remove('disabled');
         statusText.textContent = 'Key generation is currently enabled';
+    }
+    
+    // Update keyless mode status
+    const keylessToggle = document.getElementById('keylessToggle');
+    const keylessStatusIndicator = document.querySelector('#keylessStatus .status-indicator');
+    const keylessStatusText = document.querySelector('#keylessStatus .status-text');
+    
+    keylessToggle.checked = currentSettings.keylessMode || false;
+    
+    if (currentSettings.keylessMode) {
+        keylessStatusIndicator.classList.add('enabled');
+        keylessStatusText.textContent = 'Keyless mode is currently ENABLED (No keys required)';
+    } else {
+        keylessStatusIndicator.classList.remove('enabled');
+        keylessStatusText.textContent = 'Keyless mode is currently disabled';
     }
     
     // Update other toggles based on extended settings
@@ -637,6 +652,43 @@ async function toggleKeyUpdate() {
         // Revert toggle state on error
         if (currentSettings) {
             document.getElementById('keyUpdateToggle').checked = currentSettings.keyUpdateMode;
+        }
+    }
+}
+
+async function toggleKeylessMode() {
+    try {
+        const keylessToggle = document.getElementById('keylessToggle');
+        const newMode = keylessToggle.checked;
+        
+        const response = await fetch('/api/system/settings', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                keylessMode: newMode
+            })
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            currentSettings = data.settings;
+            updateSettingsUI();
+            showSuccess(data.message);
+            
+            console.log(`Settings updated: Keyless mode = ${newMode}`);
+        } else {
+            const errorData = await response.json();
+            throw new Error(errorData.message || 'Failed to update settings');
+        }
+    } catch (error) {
+        console.error('Error updating keyless mode:', error);
+        showError('Failed to update keyless mode: ' + error.message);
+        
+        // Revert toggle state on error
+        if (currentSettings) {
+            document.getElementById('keylessToggle').checked = currentSettings.keylessMode;
         }
     }
 }
