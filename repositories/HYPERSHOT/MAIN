@@ -2134,31 +2134,29 @@ MiscTab:Toggle({
         if Value then
             local Mobs = FindFirstChild(workspace, "Mobs")
             if not Mobs then
-                syde:Notify({
-                    Title = 'Error',
-                    Content = 'Mobs folder not found!',
-                    Duration = 3
-                })
                 return
             end
             
             BringPlayerConnection = Connect(__index(RunService, "RenderStepped"), function()
-                for _, v in next, GetDescendants(Mobs) do
-                    if v.Name == "Head" and v.Parent then
-                        local bot = v.Parent
-                        if LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1 then
-                            local botTeam = bot:GetAttribute("Team")
-                            local localTeam = LocalPlayer.Character:GetAttribute("Team")
-                            if botTeam == localTeam then
-                                continue
-                            end
-                        end
-                        v.CFrame = Camera.CFrame + Camera.CFrame.lookVector * 7
+                -- Bring bots (improved method)
+                for _, v in Mobs:GetChildren() do
+                    if (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1) and (v:GetAttribute("Team") == LocalPlayer.Character:GetAttribute("Team")) then
+                        continue
+                    end
+                    local head = v:FindFirstChild("Head")
+                    if head then
+                        head.CFrame = Camera.CFrame + Camera.CFrame.lookVector * 7
                     end
                 end
                 
-                for _, v in next, GetPlayers(Players) do
+                -- Bring players (with bypass detection)
+                for _, v in GetPlayers(Players) do
                     if v == LocalPlayer then continue end
+                    
+                    -- Team check first
+                    if (LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1) and (v.Character and v.Character:GetAttribute("Team") == LocalPlayer.Character:GetAttribute("Team")) then
+                        continue
+                    end
                     
                     local character = v.Character
                     
@@ -2181,24 +2179,16 @@ MiscTab:Toggle({
                         end
                     end
                     
-                    if character then
-                        if LocalPlayer.Character and LocalPlayer.Character:GetAttribute("Team") ~= -1 then
-                            local playerTeam = character:GetAttribute("Team")
-                            local localTeam = LocalPlayer.Character:GetAttribute("Team")
-                            if playerTeam == localTeam then continue end
-                        end
-                        
-                        local head = FindFirstChild(character, "Head")
-                        if head then
-                            head.CFrame = Camera.CFrame + Camera.CFrame.lookVector * 7
-                        end
+                    local head = character and character:FindFirstChild("Head")
+                    if head then
+                        head.CFrame = Camera.CFrame + Camera.CFrame.lookVector * 7
                     end
                 end
             end)
             
             syde:Notify({
                 Title = 'BRING PLAYER',
-                Content = 'Bringing all enemies to your position!',
+                Content = 'Bringing all enemies to your position (Improved)!',
                 Duration = 2
             })
         else
@@ -2299,6 +2289,8 @@ MiscTab:Toggle({
         end
     end,
 })
+
+
 
 
 
@@ -2409,8 +2401,10 @@ pcall(InitializeAdvancedBypass)
 -- TriggerBot System  
 local TriggerBotEnabled = false
 local TriggerBotTeamCheck = false
+local TriggerBotRunning = false
 local lastShot = 0
 local TriggerBotKey = "Mouse1" -- Default fire key
+local TriggerBotToggleKey = "T" -- Default toggle key
 
 local function FireTriggerBot()
     if TriggerBotKey == "Mouse1" then
@@ -2486,21 +2480,12 @@ local function StartTriggerBot()
         end
     end)
     
-    syde:Notify({
-        Title = 'TriggerBot',
-        Content = 'TriggerBot Enabled (Raycast)',
-        Duration = 2
-    })
+
+
 end
 
 local function StopTriggerBot()
     TriggerBotEnabled = false
-    
-    syde:Notify({
-        Title = 'TriggerBot',
-        Content = 'TriggerBot Disabled',
-        Duration = 2
-    })
 end
 
 
@@ -2536,18 +2521,9 @@ TriggerBotTab:Dropdown({
     PlaceHolder = 'Select fire key...',
     CallBack = function(Value)
         TriggerBotKey = Value
-        syde:Notify({
-            Title = 'TriggerBot',
-            Content = 'Fire key set to: ' .. Value,
-            Duration = 2
-        })
     end,
 })
 
 
--- Success notification
-syde:Notify({
-    Title = 'DUNE HYPERSHOT',
-    Content = 'All systems loaded with anti-cheat bypass!',
-    Duration = 3
-})
+
+
