@@ -1,5 +1,5 @@
 local util = loadstring(game:HttpGet("https://raw.githubusercontent.com/Awakenchan/BypassUtil/main/BypassUtils"))()
-local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBailey/REAIMAGINE/refs/heads/main/source", true))()
+local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/essencejs/syde/refs/heads/main/source", true))()
 
 function gradient(text, startColor, endColor)
     local result = ""
