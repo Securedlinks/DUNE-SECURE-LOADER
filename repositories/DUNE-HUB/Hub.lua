@@ -4,7 +4,7 @@
 -- Updated: 2025-08-02 - Focused on Prospecting/Mining Games
 
 -- Configuration
-local KEYLESS_MODE = true -- Set to true to run without key validation
+local KEYLESS_MODE = false -- Set to true to run without key validation
 
 -- Services
 local Players = game:GetService("Players")
