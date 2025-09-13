@@ -364,7 +364,7 @@ end
 
 syde:Load({
     Logo = '87460959880302',
-    Name = gradient("DUNE", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("FISH GO", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
+    Name = gradient("DUNE", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("FISH IT", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
     Status = 'Stable',
     Accent = Color3.fromHex("#00FF87"),
     HitBox =  Color3.fromHex("#00FF87"),
