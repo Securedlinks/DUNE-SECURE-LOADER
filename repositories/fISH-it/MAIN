@@ -23,6 +23,7 @@ end
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local player = Players.LocalPlayer
@@ -56,6 +57,8 @@ local sellRemote = game:GetService("ReplicatedStorage"):WaitForChild("Packages")
 -- Misc Variables
 local infiniteOxygenEnabled = false
 local originalBlockOxygenLoss = nil
+local instantCatchEnabled = false
+local autoEquipRodEnabled = false
 
 -- Shop Variables
 local selectedRod = nil
@@ -117,39 +120,60 @@ end
 
 -- Function to check if fishing rod is equipped
 local function isFishingRodEquipped()
-    -- Try to use replion if available
+    -- Try to use replion if available (most reliable method)
     if replion then
-        local equippedType = replion:GetExpect("EquippedType")
-        if equippedType == "Fishing Rods" then
+        local success, equippedType = pcall(function()
+            return replion:GetExpected("EquippedType")
+        end)
+        if success and equippedType == "Fishing Rods" then
+            return true
+        end
+        
+        -- Also try checking the equipped rod ID
+        local success2, equippedRodId = pcall(function()
+            return replion:GetExpected("EquippedRodId")
+        end)
+        if success2 and equippedRodId and equippedRodId > 0 then
             return true
         end
     end
     
-    -- Fallback method 1 - check for fishing rod tool tag
+    -- Fallback method 1 - check for fishing rod tool in character
     local character = player.Character
     if character then
         for _, child in pairs(character:GetChildren()) do
-            if child:IsA("Model") and child.Name == "!!!EQUIPPED_TOOL!!!" and (child:HasTag("FishingRod") or string.find(string.lower(child.Name), "rod")) then
+            if child:IsA("Model") and child.Name == "!!!EQUIPPED_TOOL!!!" then
+                -- Check if it has FishingRod tag or contains "rod" in name
+                if child:HasTag("FishingRod") or string.find(string.lower(child.Name), "rod") then
+                    return true
+                end
+            end
+        end
+        
+        -- Check for any tool with "Rod" in the name
+        for _, child in pairs(character:GetChildren()) do
+            if child:IsA("Tool") and string.find(child.Name, "Rod") then
                 return true
             end
         end
     end
     
-    -- Fallback method 2 - check for ChargeGui being present, which indicates fishing ability
+    -- Fallback method 2 - check for ChargeGui being present and enabled
     local chargeGui = playerGui:FindFirstChild("Charge")
-    if chargeGui and chargeGui.Enabled then
-        return true
+    if chargeGui then
+        return true -- If charge GUI exists, we likely have fishing capability
     end
     
-    -- Try to check if we can start charging (another indicator of fishing rod)
-    if isIdle() then
-        -- If we're in a fishing state but not actively charging/fishing, likely we have a rod
-        local fishing = playerGui:FindFirstChild("Fishing")
-        if fishing then
+    -- Fallback method 3 - check if HUD fishing button is visible
+    local hudGui = playerGui:FindFirstChild("HUD")
+    if hudGui then
+        local mobileButton = hudGui:FindFirstChild("MobileFishingButton")
+        if mobileButton and mobileButton.Visible then
             return true
         end
     end
     
+    -- If all methods fail, assume no rod is equipped
     return false
 end
 
@@ -176,7 +200,6 @@ pcall(function()
                             enablePerfectThrow()
                             pendingAutoFish = false
                             
-                            print("AUTO FISH ENABLED AFTER ROD EQUIPPED!")
                             syde:Notify({
                                 Title = 'Auto Fish Started',
                                 Content = 'Fishing rod detected! Auto fishing activated.',
@@ -207,7 +230,6 @@ task.spawn(function()
                     enablePerfectThrow()
                     pendingAutoFish = false
                     
-                    print("AUTO FISH ENABLED AFTER ROD EQUIPPED (Periodic Check)!")
                     syde:Notify({
                         Title = 'Auto Fish Started',
                         Content = 'Fishing rod detected! Auto fishing activated.',
@@ -362,6 +384,41 @@ local function stopAutoSell()
     end
 end
 
+-- Function to auto equip fishing rod from slot 1
+local function autoEquipRod()
+    if not autoEquipRodEnabled then 
+        return false
+    end
+    
+    -- Use slot 1 to equip rod
+    local success = pcall(function()
+        local args = {1}
+        local equipRemote = game:GetService("ReplicatedStorage"):WaitForChild("Packages"):WaitForChild("_Index"):WaitForChild("sleitnick_net@0.2.0"):WaitForChild("net"):WaitForChild("RE/EquipToolFromHotbar")
+        equipRemote:FireServer(unpack(args))
+    end)
+    
+    if success then
+        -- Notify user
+        syde:Notify({
+            Title = 'Rod Auto-Equipped',
+            Content = 'Equipped fishing rod from slot 1',
+            Duration = 2
+        })
+    else
+        syde:Notify({
+            Title = 'Auto Equip Failed',
+            Content = 'Could not find or fire equip remote',
+            Duration = 2
+        })
+    end
+    
+    -- Wait a moment for the equip to register
+    task.wait(0.2)
+    
+    -- Return if the equip was successful
+    return success
+end
+
 syde:Load({
     Logo = '87460959880302',
     Name = gradient("DUNE", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("FISH IT", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
@@ -390,9 +447,13 @@ local Window = syde:Init({
     SubText = ''
 })
 
-local MainTab = Window:InitTab('MAIN')
-local TeleportTab = Window:InitTab('TELEPORT')
-local ShopTab = Window:InitTab('SHOP')
+local HomeTab = Window:InitTab('Home')
+local MainTab = Window:InitTab('Main')
+local InventoryTab = Window:InitTab('Inventory')
+local TeleportTab = Window:InitTab('Teleport')
+local ShopTab = Window:InitTab('Shop')
+local WebhookTab = Window:InitTab('Webhook')
+local MiscTab = Window:InitTab('Misc')
 
 -- Teleport function
 local function teleportToLocation(cframe)
@@ -663,81 +724,168 @@ local function disablePerfectThrow()
     end
 end
 
--- Main auto fish loop
-local function startAutoFish()
-    if loopConnection then
-        loopConnection:Disconnect()
+-- === REMOTE EVENT FISHING REMOTES ===
+local RFChargeFishingRod = RS.Packages._Index["sleitnick_net@0.2.0"].net["RF/ChargeFishingRod"]
+local RFRequestMinigame = RS.Packages._Index["sleitnick_net@0.2.0"].net["RF/RequestFishingMinigameStarted"]  
+local REFishingCompleted = RS.Packages._Index["sleitnick_net@0.2.0"].net["RE/FishingCompleted"]
+local REFishCaught = RS.Packages._Index["sleitnick_net@0.2.0"].net["RE/FishCaught"]
+
+-- Remote event auto fish variables
+local remoteFishing = false
+local remoteFishingConnection = nil
+local inputBlockConnection = nil
+
+-- Block manual input while auto fishing
+local function blockManualInputs()
+    if inputBlockConnection then
+        inputBlockConnection:Disconnect()
     end
     
-    loopConnection = RunService.Heartbeat:Connect(function()
-        if not autoFishEnabled then return end
+    inputBlockConnection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if gameProcessed then return end
         
-        -- Check if fishing rod is equipped, if not notify and enable pending state
-        if not isFishingRodEquipped() then
-            autoFishEnabled = false
-            disablePerfectThrow()
-            
-            -- Set pending state so it auto-enables when rod is equipped
-            pendingAutoFish = true
-            autoFishPendingTime = tick()
-            
-            -- Stop the auto fish loop but don't call stopAutoFish which would clear the connection
-            if loopConnection then
-                loopConnection:Disconnect()
-                loopConnection = nil
-            end
-            if holding then
-                releaseHolding()
-            end
-            
-            syde:Notify({
-                Title = 'Auto Fish Paused',
-                Content = 'Fishing rod was unequipped. Auto fishing will resume when you equip a rod.',
-                Duration = 4
-            })
-            return
+        -- Block mouse clicks that could interfere with fishing
+        if input.UserInputType == Enum.UserInputType.MouseButton1 and autoFishEnabled then
+            return -- Block the input
         end
-        
-        local power = getPower()
-        local charging = isCharging()
-        local fishing = isFishing()
-        local idle = isIdle()
-        
-        if charging then
-            -- Charging - release immediately for instant perfect throw
-            if not holding then
-                startHolding()
-            elseif power > 0.05 then
-                releaseHolding()
-            end
+    end)
+end
+
+local function unblockManualInputs()
+    if inputBlockConnection then
+        inputBlockConnection:Disconnect()
+        inputBlockConnection = nil
+    end
+end
+
+-- Reset fishing state function
+local function resetFishingState()
+    remoteFishing = false
+    if holding then
+        releaseHolding()
+    end
+    
+    -- Cancel any ongoing fishing on the server
+    pcall(function()
+        local CancelFishingInputs = RS.Packages._Index["sleitnick_net@0.2.0"].net["RF/CancelFishingInputs"]
+        if CancelFishingInputs then
+            CancelFishingInputs:InvokeServer()
+        end
+    end)
+    
+    -- Also try to complete any stuck fishing
+    pcall(function()
+        REFishingCompleted:FireServer()
+    end)
+end
+
+-- Remote event fishing functions (EXACT COPY of working standalone) WITH DEBUGGING
+local function startRemoteFishing()
+    if remoteFishing then 
+        return 
+    end
+    remoteFishing = true
+
+    -- Step 1: Charge cast
+    pcall(function()
+        RFChargeFishingRod:InvokeServer(workspace:GetServerTimeNow())
+    end)
+    task.wait(0.5) -- tweak this (higher = longer cast)
+
+    -- Step 2: Start minigame
+    pcall(function()
+        RFRequestMinigame:InvokeServer(-1, 0.5)
+    end)
+end
+
+local function finishRemoteFishing()
+    -- Step 3: Tell server fishing ended
+    pcall(function()
+        REFishingCompleted:FireServer()
+    end)
+
+    -- Step 4: Claim fish (fake ID + random weight)
+    pcall(function()
+        REFishCaught:FireServer(117, {Weight = math.random(1, 15)})
+    end)
+
+    remoteFishing = false
+end
+
+-- Main auto fish loop
+local function startAutoFish()
+    -- Always clean up any existing connection first
+    if loopConnection then
+        loopConnection:Disconnect()
+        loopConnection = nil
+    end
+    if remoteFishingConnection then
+        remoteFishingConnection:Disconnect()
+        remoteFishingConnection = nil
+    end
+    
+    -- Make sure auto fish is enabled
+    if not autoFishEnabled then
+        return
+    end
+    
+    -- Reset fishing state to ensure fresh start
+    remoteFishing = false
+    resetFishingState()
+    blockManualInputs()
+    
+    -- Initialize global counters if they don't exist
+    if not _G.fishCycleCount then
+        _G.fishCycleCount = 0
+    end
+    
+    -- Use RunService.Heartbeat:Connect for proper connection object
+    remoteFishingConnection = RunService.Heartbeat:Connect(function()
+        -- Only run the logic once per second
+        if not _G.lastFishCycleTime or (tick() - _G.lastFishCycleTime) >= 1 then
+            _G.lastFishCycleTime = tick()
             
-        elseif fishing then
-            -- In minigame - ULTRA FAST clicking
-            if holding then
-                releaseHolding()
-            end
-            
-            local progress = getFishingProgress()
-            local clickCount = 0
-            for i = 1, 10 do
-                if minigameClick() then
-                    clickCount = clickCount + 1
+            -- Check if auto fish was disabled
+            if not autoFishEnabled then
+                if remoteFishingConnection then
+                    resetFishingState()
+                    unblockManualInputs()
+                    remoteFishingConnection:Disconnect()
+                    remoteFishingConnection = nil
                 end
+                return
             end
             
-            -- Silent operation
+            -- Increment cycle counter
+            _G.fishCycleCount = _G.fishCycleCount + 1
             
-        elseif idle then
-            -- Completely idle - start new throw
-            if holding then
-                releaseHolding()
-            else
-                task.wait(0.3)
-                startHolding()
+            -- Main fishing logic
+            if autoFishEnabled and not remoteFishing then
+                -- Auto-equip rod if needed
+                if not isFishingRodEquipped() and autoEquipRodEnabled then
+                    autoEquipRod()
+                    task.wait(0.5)
+                end
+                
+                -- Check if still enabled after wait
+                if not autoFishEnabled then 
+                    return
+                end
+                
+                -- Start fishing cycle
+                startRemoteFishing()
+                
+                -- Use a separate task for the delayed catch completion
+                task.delay(3, function()
+                    -- Check if still enabled before finishing
+                    if autoFishEnabled then
+                        finishRemoteFishing()
+                    else
+                        remoteFishing = false -- Force reset if disabled mid-cycle
+                    end
+                end)
             end
         end
-        
-        task.wait(0.01)
     end)
 end
 
@@ -746,13 +894,49 @@ local function stopAutoFish()
         loopConnection:Disconnect()
         loopConnection = nil
     end
+    if remoteFishingConnection then
+        remoteFishingConnection:Disconnect()
+        remoteFishingConnection = nil
+    end
     if holding then
         releaseHolding()
     end
+    
+    -- Reset state and unblock inputs
+    resetFishingState()
+    unblockManualInputs()
 end
 
--- Add Syde UI Section and Toggle
-MainTab:Section('Perfect Auto Fishing', '87460959880302')
+-- Home Tab - Welcome and Info
+HomeTab:Section('Welcome to DUNE Fish IT', '87460959880302')
+
+HomeTab:Button({
+    Title = 'Script Information',
+    Description = 'Click to view script features and instructions',
+    CallBack = function()
+        syde:Notify({
+            Title = '🎣 DUNE Fish IT Features',
+            Content = 'Auto Fish • Auto Sell • Teleports • Webhooks • Shop Integration',
+            Duration = 4
+        })
+    end,
+})
+
+HomeTab:Button({
+    Title = 'Join Discord Server',
+    Description = 'Get support and updates',
+    CallBack = function()
+        setclipboard("https://discord.gg/S3MVwRZPUv")
+        syde:Notify({
+            Title = 'Discord',
+            Content = 'Discord link copied to clipboard!',
+            Duration = 3
+        })
+    end,
+})
+
+-- Main Tab - Core Fishing Features
+MainTab:Section('Auto Fishing', '87460959880302')
 
 MainTab:Toggle({
     Title = 'Auto Fish',
@@ -760,62 +944,103 @@ MainTab:Toggle({
     Value = false,
     Config = true,
     CallBack = function(value)
+        -- ALWAYS stop any existing auto fishing before doing anything else
+        -- This ensures we can always turn it off even if things go wrong
+        autoFishEnabled = false
+        pendingAutoFish = false
+        disablePerfectThrow()
+        
+        -- Force stop the loop and release any held mouse buttons
+        stopAutoFish() -- Use the unified stop function
+        
+        -- CRITICAL: Always reset remoteFishing state when toggling
+        remoteFishing = false
+        
+        -- If turning off, just return - we've already stopped everything
+        if not value then
+            return
+        end
+        
+        -- If turning on, try to equip rod if enabled
+        if autoEquipRodEnabled then
+            autoEquipRod()
+            task.wait(0.5) -- Wait for equip to register
+        end
+        
+        -- Check if rod is equipped
+        if not isFishingRodEquipped() then
+            syde:Notify({
+                Title = 'No Fishing Rod!',
+                Content = 'Please equip a fishing rod or enable auto-equip.',
+                Duration = 3
+            })
+            return
+        end
+        
+        -- Enable auto fishing with remote events
+        autoFishEnabled = true
+        enablePerfectThrow() -- Keep perfect throw for backup
+        startAutoFish() -- Start the remote fishing loop
+    end,
+})
+
+MainTab:Toggle({
+    Title = 'Auto Equip Rod',
+    Description = 'Automatically equips the best fishing rod when none is equipped',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        autoEquipRodEnabled = value
+        
         if value then
-            -- Check if fishing rod is equipped
-            if not isFishingRodEquipped() then
-                -- Set pending auto-fish state so it can auto-start when rod is equipped
-                pendingAutoFish = true
-                autoFishPendingTime = tick()
-                
-                syde:Notify({
-                    Title = 'No Fishing Rod Equipped!',
-                    Content = 'Please equip a fishing rod to start auto fishing. Auto fishing will start automatically when you equip a rod.',
-                    Duration = 5
-                })
-                return
-            end
+            -- Immediately try to equip a rod when enabled
+            autoEquipRod()
             
-            pendingAutoFish = false
-            autoFishEnabled = true
-            enablePerfectThrow()
-            startAutoFish()
+            syde:Notify({
+                Title = 'Auto Equip Rod Enabled',
+                Content = 'Will automatically equip rod now and when fishing starts!',
+                Duration = 3
+            })
         else
-            pendingAutoFish = false
-            autoFishEnabled = false
-            disablePerfectThrow()
-            
-            -- Stop the auto fish loop directly
-            if loopConnection then
-                loopConnection:Disconnect()
-                loopConnection = nil
-            end
-            if holding then
-                releaseHolding()
-            end
+            syde:Notify({
+                Title = 'Auto Equip Rod Disabled',
+                Content = 'Manual rod equipping required.',
+                Duration = 3
+            })
         end
     end,
 })
 
 MainTab:Toggle({
-    Title = 'Auto Teleport to Shark Hunt',
-    Description = 'Automatically teleports to Shark Hunt when active and returns when finished',
+    Title = 'Instant Catch',
+    Description = 'Instantly catches fish without clicking minigame',
     Value = false,
     Config = true,
     CallBack = function(value)
-        autoTeleportSharkHunt = value
+        instantCatchEnabled = value
         
         if value then
-            startSharkHuntAutoTeleport()
+            syde:Notify({
+                Title = 'Instant Catch Enabled',
+                Content = 'Fish will be caught instantly without clicking!',
+                Duration = 3
+            })
         else
-            stopSharkHuntAutoTeleport()
+            syde:Notify({
+                Title = 'Instant Catch Disabled',
+                Content = 'Normal fishing minigame restored.',
+                Duration = 3
+            })
         end
     end,
 })
 
--- Sell Section
-MainTab:Section('Auto Sell', '87460959880302')
 
-MainTab:CreateSlider({
+
+-- Inventory Tab - Auto Sell and Inventory Management
+InventoryTab:Section('Auto Sell', '87460959880302')
+
+InventoryTab:CreateSlider({
     Title = 'Sell Settings',
     Description = 'Configure automatic selling thresholds',
     Sliders = {
@@ -831,7 +1056,7 @@ MainTab:CreateSlider({
     }
 })
 
-MainTab:Toggle({
+InventoryTab:Toggle({
     Title = 'Auto Sell',
     Description = 'Automatically sells all items when inventory reaches threshold',
     Value = false,
@@ -847,10 +1072,382 @@ MainTab:Toggle({
     end,
 })
 
--- Misc Section
-MainTab:Section('Misc Features', '87460959880302')
+InventoryTab:Button({
+    Title = 'Sell All Fish Now',
+    Description = 'Manually sell all fish in inventory',
+    CallBack = function()
+        pcall(function()
+            sellRemote:InvokeServer()
+        end)
+        syde:Notify({
+            Title = 'Sold Fish',
+            Content = 'All fish have been sold!',
+            Duration = 2
+        })
+    end,
+})
 
-MainTab:Toggle({
+-- Favorite Fish Section
+InventoryTab:Section('Favorite Fish', '87460959880302')
+
+-- Variables for favoriting system
+local selectedFavFish = {}
+local selectedFavVariant = {}
+local selectedThresholdMode = "Weight"
+local weightThreshold = 0
+local autoFavoriteEnabled = false
+local autoUnfavoriteEnabled = false
+local autoUnfavoriteAllEnabled = false
+
+-- Get remote events for favoriting
+local FavoriteItemRemote = game:GetService("ReplicatedStorage"):WaitForChild("Packages"):WaitForChild("_Index"):WaitForChild("sleitnick_net@0.2.0"):WaitForChild("net"):WaitForChild("RE/FavoriteItem")
+
+-- Function to favorite/unfavorite item by UUID
+local function favoriteItem(uuid, shouldFavorite)
+    pcall(function()
+        FavoriteItemRemote:FireServer(uuid, shouldFavorite)
+    end)
+end
+
+-- Function to get all fish in inventory with their UUIDs
+local function getAllInventoryFish()
+    local fishList = {}
+    if replion then
+        local inventory = replion:GetExpect("Inventory")
+        if inventory and inventory.Fishes then
+            for uuid, fishData in pairs(inventory.Fishes) do
+                if type(fishData) == "table" then
+                    table.insert(fishList, {
+                        uuid = uuid,
+                        data = fishData
+                    })
+                end
+            end
+        end
+    end
+    return fishList
+end
+
+-- Function to check if fish matches favorite criteria
+local function shouldFavoriteFish(fishData)
+    -- Check if fish type matches selected fish
+    if #selectedFavFish > 0 then
+        local fishFound = false
+        for _, selectedFish in ipairs(selectedFavFish) do
+            if fishData.Name == selectedFish then
+                fishFound = true
+                break
+            end
+        end
+        if not fishFound then return false end
+    end
+    
+    -- Check if variant matches selected variants
+    if #selectedFavVariant > 0 and fishData.Variant then
+        local variantFound = false
+        for _, selectedVariant in ipairs(selectedFavVariant) do
+            if fishData.Variant == selectedVariant then
+                variantFound = true
+                break
+            end
+        end
+        if not variantFound then return false end
+    end
+    
+    -- Check weight threshold
+    if selectedThresholdMode == "Weight" and fishData.Weight then
+        return fishData.Weight >= weightThreshold
+    end
+    
+    return true
+end
+
+-- Auto favorite function
+local function runAutoFavorite()
+    if not autoFavoriteEnabled then return end
+    
+    local fishList = getAllInventoryFish()
+    local favoritedCount = 0
+    
+    for _, fishItem in ipairs(fishList) do
+        if not fishItem.data.Favorited and shouldFavoriteFish(fishItem.data) then
+            favoriteItem(fishItem.uuid, true)
+            favoritedCount = favoritedCount + 1
+            task.wait(0.1) -- Small delay to prevent spam
+        end
+    end
+    
+    if favoritedCount > 0 then
+        syde:Notify({
+            Title = 'Auto Favorite Complete',
+            Content = 'Favorited ' .. favoritedCount .. ' fish!',
+            Duration = 3
+        })
+    end
+end
+
+-- Auto unfavorite function
+local function runAutoUnfavorite()
+    if not autoUnfavoriteEnabled then return end
+    
+    local fishList = getAllInventoryFish()
+    local unfavoritedCount = 0
+    
+    for _, fishItem in ipairs(fishList) do
+        if fishItem.data.Favorited and not shouldFavoriteFish(fishItem.data) then
+            favoriteItem(fishItem.uuid, false)
+            unfavoritedCount = unfavoritedCount + 1
+            task.wait(0.1) -- Small delay to prevent spam
+        end
+    end
+    
+    if unfavoritedCount > 0 then
+        syde:Notify({
+            Title = 'Auto Unfavorite Complete',
+            Content = 'Unfavorited ' .. unfavoritedCount .. ' fish!',
+            Duration = 3
+        })
+    end
+end
+
+-- Auto unfavorite all function
+local function runAutoUnfavoriteAll()
+    local fishList = getAllInventoryFish()
+    local unfavoritedCount = 0
+    
+    for _, fishItem in ipairs(fishList) do
+        if fishItem.data.Favorited then
+            favoriteItem(fishItem.uuid, false)
+            unfavoritedCount = unfavoritedCount + 1
+            task.wait(0.1) -- Small delay to prevent spam
+        end
+    end
+    
+    if unfavoritedCount > 0 then
+        syde:Notify({
+            Title = 'Unfavorite All Complete',
+            Content = 'Unfavorited ' .. unfavoritedCount .. ' fish!',
+            Duration = 3
+        })
+    end
+end
+
+-- Get all available fish types (comprehensive list from game directory)
+local function getAllFishTypes()
+    -- Complete fish list extracted from ReplicatedStorage.Items.ModuleScripts
+    local fishTypes = {
+        "Abyss Seahorse", "Angler Fish", "Armor Catfish", "Ash Basslet", "Astra Damsel", 
+        "Axolotl", "Azure Damsel", "Ballina Angelfish", "Banded Butterfly", "Bandit Angelfish", 
+        "Barracuda Fish", "Blackcap Basslet", "Bleekers Damsel", "Blob Fish", "Blob Shark", 
+        "Blue Lobster", "Blue-Banded Goby", "Blueflame Ray", "Blumato Clownfish", "Boa Angelfish", 
+        "Boar Fish", "Bumblebee Grouper", "Candy Butterfly", "Candycane Lobster", "Catfish", 
+        "Charmed Tang", "Christmas Trophy 2024", "Christmastree Longnose", "Chrome Tuna", "Clownfish", 
+        "Coal Tang", "Coney Fish", "Conspi Angelfish", "Copperband Butterfly", "Corazon Damsel", 
+        "Cow Clownfish", "Crystal Crab", "Dark Eel", "Dark Tentacle", "Darwin Clownfish", 
+        "Dead Fish", "Deep Sea Crab", "Domino Damsel", "Dorhey Tang", "Dotted Stingray", 
+        "Eerie Shark", "Electric Eel", "Enchanted Angelfish", "Fade Tang", "Fangtooth", 
+        "Festive Goby", "Festive Pufferfish", "Fire Goby", "Firecoal Damsel", "Flame Angelfish", 
+        "Flat Fish", "Flying Fish", "Frog", "Frostborn Shark", "Gar Fish", "Ghost Shark", 
+        "Ghost Worm Fish", "Giant Squid", "Gingerbread Clownfish", "Gingerbread Shark", 
+        "Gingerbread Tang", "Gingerbread Turtle", "Great Christmas Whale", "Great Whale", 
+        "Greenbee Grouper", "Hammerhead Shark", "Hawks Turtle", "Hermit Crab", "Herring Fish", 
+        "Jellyfish", "Jennifer Dottyback", "Jewel Tang", "Kau Cardinal", "King Crab", 
+        "Korean Angelfish", "Lake Sturgeon", "Lava Butterfly", "Lavafin Tuna", "Lined Cardinal Fish", 
+        "Lion Fish", "Lobster", "Loggerhead Turtle", "Longnose Butterfly", "Loving Shark", 
+        "Luminous Fish", "Magic Tang", "Magma Goby", "Manta Ray", "Maroon Butterfly", 
+        "Masked Angelfish", "Maze Angelfish", "Mistletoe Damsel", "Monk Fish", "Monster Shark", 
+        "Moorish Idol", "Orange Basslet", "Orangy Goby", "Orca", "Panther Grouper", 
+        "Parrot Fish", "Patriot Tang", "Pilot Fish", "Pink Dolphin", "Pink Smith Damsel", 
+        "Plasma Shark", "Prismy Seahorse", "Pufferfish", "Pygmy Goby", "Queen Crab", 
+        "Racoon Butterfly Fish", "Red Snapper", "Reef Chromis", "Robot Kraken", "Rockfish", 
+        "Rockform Cardianl", "Sail Tang", "Salmon", "Saw Fish", "Scare", "Scissortail Dartfish", 
+        "Sheepshead Fish", "Shrimp Goby", "Silver Tuna", "Skeleton Fish", "Skunk Tilefish", 
+        "Slurpfish Chromis", "Specked Butterfly", "Spotted Lantern Fish", "Starfish", "Starjam Tang", 
+        "Strawberry Dotty", "Strippled Seahorse", "Sushi Cardinal", "Swordfish", "Synodontis", 
+        "Thin Armor Shark", "Thresher Shark", "Tricolore Butterfly", "Unicorn Tang", "Vampire Squid", 
+        "Vintage Blue Tang", "Vintage Damsel", "Viperfish", "Volcanic Basslet", "Volsail Tang", 
+        "Wahoo", "Watanabei Angelfish", "White Clownfish", "White Tang", "Worm Fish", 
+        "Yello Damselfish", "Yellowfin Tuna", "Yellowstate Angelfish", "Zoster Butterfly"
+    }
+    
+    -- Also try dynamic loading as fallback
+    local dynamicFishTypes = {}
+    local itemsFolder = ReplicatedStorage.Items:FindFirstChild("ModuleScripts")
+    if itemsFolder then
+        for _, moduleScript in pairs(itemsFolder:GetChildren()) do
+            if moduleScript:IsA("ModuleScript") and not string.find(moduleScript.Name, "!!!") then
+                local success, fishData = pcall(function()
+                    return require(moduleScript)
+                end)
+                
+                if success and fishData and fishData.Data and fishData.Data.Type == "Fishes" then
+                    local fishName = fishData.Data.Name
+                    -- Add to dynamic list if not already in static list
+                    local found = false
+                    for _, existingFish in ipairs(fishTypes) do
+                        if existingFish == fishName then
+                            found = true
+                            break
+                        end
+                    end
+                    if not found then
+                        table.insert(dynamicFishTypes, fishName)
+                    end
+                end
+            end
+        end
+    end
+    
+    -- Merge dynamic fish with static list
+    for _, dynamicFish in ipairs(dynamicFishTypes) do
+        table.insert(fishTypes, dynamicFish)
+    end
+    
+    table.sort(fishTypes)
+    return fishTypes
+end
+
+-- Get all available variants (comprehensive list from game directory)
+local function getAllVariantTypes()
+    -- Complete variant list extracted from ReplicatedStorage.Variants.ModuleScripts
+    local variantTypes = {
+        "Albino", "Corrupt", "Fairy Dust", "Festive", "Frozen", "Galaxy", 
+        "Gemstone", "Ghost", "Gold", "Holographic", "Lightning", 
+        "Midnight", "Radioactive", "Stone"
+    }
+    
+    -- Also try dynamic loading as fallback
+    local dynamicVariantTypes = {}
+    local variantsFolder = ReplicatedStorage.Variants:FindFirstChild("ModuleScripts")
+    if variantsFolder then
+        for _, moduleScript in pairs(variantsFolder:GetChildren()) do
+            if moduleScript:IsA("ModuleScript") then
+                local success, variantData = pcall(function()
+                    return require(moduleScript)
+                end)
+                
+                if success and variantData and variantData.Data and variantData.Data.Type == "Variant" then
+                    local variantName = variantData.Data.Name
+                    -- Add to dynamic list if not already in static list
+                    local found = false
+                    for _, existingVariant in ipairs(variantTypes) do
+                        if existingVariant == variantName then
+                            found = true
+                            break
+                        end
+                    end
+                    if not found then
+                        table.insert(dynamicVariantTypes, variantName)
+                    end
+                end
+            end
+        end
+    end
+    
+    -- Merge dynamic variants with static list
+    for _, dynamicVariant in ipairs(dynamicVariantTypes) do
+        table.insert(variantTypes, dynamicVariant)
+    end
+    
+    table.sort(variantTypes)
+    return variantTypes
+end
+
+-- Get all fish types for dropdown
+local fishTypes = getAllFishTypes()
+InventoryTab:Dropdown({
+    Title = 'Select Fish',
+    Options = fishTypes,
+    PlaceHolder = 'Select Fish Types...',
+    Multi = true,
+    CallBack = function(selection)
+        selectedFavFish = selection
+    end,
+})
+
+-- Get all variant types for dropdown  
+local variantTypes = getAllVariantTypes()
+InventoryTab:Dropdown({
+    Title = 'Select Variant',
+    Options = variantTypes,
+    PlaceHolder = 'Select Variants...',
+    Multi = true,
+    CallBack = function(selection)
+        selectedFavVariant = selection
+    end,
+})
+
+InventoryTab:Dropdown({
+    Title = 'Select Threshold Mode',
+    Options = {'Weight', 'None'},
+    PlaceHolder = 'Select Mode...',
+    CallBack = function(selection)
+        selectedThresholdMode = selection
+    end,
+})
+
+InventoryTab:CreateSlider({
+    Title = 'Weights Threshold',
+    Description = "If you don't want use this, just input '0'",
+    Sliders = {
+        {
+            Title = 'Weight Threshold',
+            Range = {0, 1000},
+            Increment = 1,
+            StarterValue = 0,
+            CallBack = function(value)
+                weightThreshold = value
+            end,
+        }
+    }
+})
+
+InventoryTab:Toggle({
+    Title = 'Auto Favorite Fish',
+    Description = 'Automatically favorite fish that match your criteria',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        autoFavoriteEnabled = value
+        if value then
+            runAutoFavorite()
+        end
+    end,
+})
+
+InventoryTab:Toggle({
+    Title = 'Auto UnFavorite Fish',
+    Description = 'Automatically unfavorite fish that do not match your criteria',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        autoUnfavoriteEnabled = value
+        if value then
+            runAutoUnfavorite()
+        end
+    end,
+})
+
+InventoryTab:Toggle({
+    Title = 'Auto UnFavorite All Fish',
+    Description = 'Remove all favorites from your inventory',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        autoUnfavoriteAllEnabled = value
+        if value then
+            runAutoUnfavoriteAll()
+            -- Auto-disable after running
+            task.wait(2)
+            autoUnfavoriteAllEnabled = false
+        end
+    end,
+})
+
+-- Misc Tab - Additional Features
+MiscTab:Section('Player Features', '87460959880302')
+
+MiscTab:Toggle({
     Title = 'Infinite Oxygen',
     Description = 'Never run out of oxygen underwater',
     Value = false,
@@ -894,6 +1491,24 @@ MainTab:Toggle({
             if not success then
                 warn("Failed to restore oxygen functionality: " .. tostring(err))
             end
+        end
+    end,
+})
+
+MiscTab:Section('Event Features', '87460959880302')
+
+MiscTab:Toggle({
+    Title = 'Auto Teleport to Shark Hunt',
+    Description = 'Automatically teleports to Shark Hunt when active and returns when finished',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        autoTeleportSharkHunt = value
+        
+        if value then
+            startSharkHuntAutoTeleport()
+        else
+            stopSharkHuntAutoTeleport()
         end
     end,
 })
@@ -1006,6 +1621,352 @@ ShopTab:Button({
             pcall(function()
                 PurchaseWeatherRemote:InvokeServer(selectedWeather)
             end)
+        end
+    end,
+})
+
+-- Webhook Variables
+local webhookURL = ""
+local pingMessage = ""
+local enablePingOnPing = false
+local webhookEnabled = false
+local selectedFishFilter = {}
+local selectedVariantFilter = {}
+
+-- Functions already defined above in Inventory section
+
+-- Send webhook notification
+local function sendWebhookNotification(fish, variant, weight)
+    if not webhookEnabled or webhookURL == "" then return end
+    
+    -- Check if the fish matches our filters
+    if #selectedFishFilter > 0 then
+        local fishFound = false
+        for _, selectedFish in ipairs(selectedFishFilter) do
+            if fish == selectedFish then
+                fishFound = true
+                break
+            end
+        end
+        if not fishFound then return end
+    end
+    
+    -- Check if the variant matches our filters (if we have variant filters)
+    if #selectedVariantFilter > 0 and variant then
+        local variantFound = false
+        for _, selectedVariant in ipairs(selectedVariantFilter) do
+            if variant == selectedVariant then
+                variantFound = true
+                break
+            end
+        end
+        if not variantFound then return end
+    end
+    
+    -- Format the ping message
+    local ping = ""
+    if enablePingOnPing and pingMessage ~= "" then
+        ping = pingMessage
+    end
+    
+    -- Create webhook data
+    local data = {
+        ["content"] = ping,
+        ["embeds"] = {
+            {
+                ["title"] = "Fish Caught!",
+                ["description"] = "A special fish has been caught",
+                ["color"] = 3447003,
+                ["fields"] = {
+                    {
+                        ["name"] = "Fish Type",
+                        ["value"] = fish,
+                        ["inline"] = true
+                    },
+                    {
+                        ["name"] = "Weight",
+                        ["value"] = tostring(weight or "Unknown"),
+                        ["inline"] = true
+                    }
+                },
+                ["footer"] = {
+                    ["text"] = "DUNE Fish IT"
+                },
+                ["timestamp"] = DateTime.now():ToIsoDate()
+            }
+        }
+    }
+    
+    -- Add variant if it exists
+    if variant and variant ~= "" then
+        table.insert(data["embeds"][1]["fields"], {
+            ["name"] = "Variant",
+            ["value"] = variant,
+            ["inline"] = true
+        })
+    end
+    
+    -- Convert to JSON
+    local jsonData = game:GetService("HttpService"):JSONEncode(data)
+    
+    -- Send the webhook
+    pcall(function()
+        game:GetService("HttpService"):PostAsync(webhookURL, jsonData)
+    end)
+end
+
+-- Hook the fish catch events
+local function hookFishCatching()
+    -- Hook into the REFishCaught event
+    local oldFireServer = nil
+    oldFireServer = hookmetamethod(game, "__namecall", function(Self, ...)
+        local Args = {...}
+        local Method = getnamecallmethod()
+        
+        if Self == REFishCaught and Method == "FireServer" then
+            local fishId = Args[1]
+            local fishData = Args[2]
+            
+            -- Try to get info about this fish
+            pcall(function()
+                -- First try to get the fish from the caught data
+                local itemsFolder = ReplicatedStorage.Items:FindFirstChild("ModuleScripts")
+                if itemsFolder then
+                    for _, moduleScript in pairs(itemsFolder:GetChildren()) do
+                        local success, fishInfo = pcall(function()
+                            return require(moduleScript)
+                        end)
+                        
+                        if success and fishInfo and fishInfo.Data and fishInfo.Data.Id == fishId then
+                            local fishName = fishInfo.Data.Name
+                            local fishVariant = fishData.Variant or ""
+                            local fishWeight = fishData.Weight or 0
+                            
+                            -- Send webhook notification
+                            sendWebhookNotification(fishName, fishVariant, fishWeight)
+                            break
+                        end
+                    end
+                end
+            end)
+        end
+        
+        return oldFireServer(Self, ...)
+    end)
+end
+
+-- Setup webhook UI
+WebhookTab:Section('Config Webhook', '87460959880302')
+
+-- Using TextInput component for input
+WebhookTab:TextInput({
+    Title = 'Webhook URL',
+    PlaceHolder = 'https://discord.com/api/webhooks/...',
+    CallBack = function(text)
+        webhookURL = text
+    end,
+})
+
+-- Using TextInput component for input
+WebhookTab:TextInput({
+    Title = 'Ping Message/ID',
+    PlaceHolder = '@everyone or <@123456789>',
+    CallBack = function(text)
+        pingMessage = text
+    end,
+})
+
+WebhookTab:Toggle({
+    Title = 'Allow Ping On Ping Message/ID',
+    Description = 'Enable pinging with webhook notifications',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        enablePingOnPing = value
+    end,
+})
+
+WebhookTab:Button({
+    Title = 'Test Webhook',
+    Description = 'Send a test message to verify your webhook URL works',
+    CallBack = function()
+        if webhookURL == "" then
+            syde:Notify({
+                Title = 'No Webhook URL',
+                Content = 'Please enter a webhook URL first!',
+                Duration = 3
+            })
+            return
+        end
+        
+        -- Validate webhook URL format
+        if not string.match(webhookURL, "^https://discord%.com/api/webhooks/%d+/[%w%-_]+/?$") and 
+           not string.match(webhookURL, "^https://discordapp%.com/api/webhooks/%d+/[%w%-_]+/?$") then
+            syde:Notify({
+                Title = 'Invalid Webhook URL',
+                Content = 'URL must be a valid Discord webhook format:\nhttps://discord.com/api/webhooks/ID/TOKEN',
+                Duration = 5
+            })
+            return
+        end
+        
+        -- Create test webhook data
+        local testData = {
+            ["content"] = enablePingOnPing and pingMessage or "",
+            ["embeds"] = {
+                {
+                    ["title"] = "🧪 Webhook Test",
+                    ["description"] = "This is a test message from DUNE Fish IT",
+                    ["color"] = 65280, -- Green color
+                    ["fields"] = {
+                        {
+                            ["name"] = "Status",
+                            ["value"] = "✅ Webhook is working correctly!",
+                            ["inline"] = false
+                        },
+                        {
+                            ["name"] = "Test Time",
+                            ["value"] = os.date("%H:%M:%S"),
+                            ["inline"] = true
+                        }
+                    },
+                    ["footer"] = {
+                        ["text"] = "DUNE Fish IT - Webhook Test"
+                    },
+                    ["timestamp"] = DateTime.now():ToIsoDate()
+                }
+            }
+        }
+        
+        -- Convert to JSON and send with detailed error handling
+        syde:Notify({
+            Title = '🔄 Testing Webhook...',
+            Content = 'Attempting to send test message...',
+            Duration = 2
+        })
+        
+        local jsonData
+        local jsonSuccess, jsonError = pcall(function()
+            jsonData = game:GetService("HttpService"):JSONEncode(testData)
+        end)
+        
+        if not jsonSuccess then
+            syde:Notify({
+                Title = '❌ JSON Encoding Failed',
+                Content = 'Failed to encode webhook data: ' .. tostring(jsonError),
+                Duration = 5
+            })
+            return
+        end
+        
+        -- Check if HttpService exists and is enabled
+        local httpService = game:GetService("HttpService")
+        if not httpService.HttpEnabled then
+            syde:Notify({
+                Title = '❌ HTTP Requests Disabled',
+                Content = 'HTTP requests are disabled. Enable them in your executor or game settings.',
+                Duration = 6
+            })
+            return
+        end
+        
+        local success, result = pcall(function()
+            return httpService:PostAsync(webhookURL, jsonData, Enum.HttpContentType.ApplicationJson)
+        end)
+        
+        if success then
+            syde:Notify({
+                Title = '✅ Webhook Test Sent!',
+                Content = 'Test message sent successfully! Check your Discord channel now.',
+                Duration = 5
+            })
+        else
+            -- Parse the error to give more specific feedback
+            local errorText = tostring(result)
+            local title = "❌ Webhook Test Failed"
+            local content = "Unknown error occurred"
+            
+            if string.find(errorText, "400") or string.find(errorText, "Bad Request") then
+                content = "Bad Request (400) - Check webhook URL format"
+            elseif string.find(errorText, "401") or string.find(errorText, "Unauthorized") then
+                content = "Unauthorized (401) - Webhook token is invalid or expired"
+            elseif string.find(errorText, "404") or string.find(errorText, "Not Found") then
+                content = "Not Found (404) - Webhook was deleted or URL is wrong"
+            elseif string.find(errorText, "429") or string.find(errorText, "Too Many Requests") then
+                content = "Rate Limited (429) - Wait 10 seconds and try again"
+            elseif string.find(errorText, "Http requests are not enabled") then
+                content = "HTTP Requests disabled - Enable in executor settings"
+            elseif string.find(errorText, "Trust check failed") or string.find(errorText, "blocked") then
+                content = "Request blocked by game security - Try different executor"
+            elseif string.find(errorText, "timeout") or string.find(errorText, "timed out") then
+                content = "Request timed out - Check internet connection"
+            else
+                content = "Raw Error: " .. string.sub(errorText, 1, 100) .. "..."
+            end
+            
+            syde:Notify({
+                Title = title,
+                Content = content,
+                Duration = 8
+            })
+            
+            -- Also print to console for debugging
+            print("[WEBHOOK DEBUG] Full error:", errorText)
+            print("[WEBHOOK DEBUG] URL:", webhookURL)
+            print("[WEBHOOK DEBUG] JSON length:", #jsonData)
+        end
+    end,
+})
+
+WebhookTab:Section('Webhook Caught Fish', '87460959880302')
+
+-- Get all fish types from our comprehensive function
+local webhookFishTypes = getAllFishTypes()
+WebhookTab:Dropdown({
+    Title = 'Select Whitelist Fish',
+    Options = webhookFishTypes,
+    PlaceHolder = 'Select Fish Types...',
+    Multi = true,
+    CallBack = function(selection)
+        selectedFishFilter = selection
+    end,
+})
+
+-- Get all variant types from our comprehensive function
+local webhookVariantTypes = getAllVariantTypes()
+WebhookTab:Dropdown({
+    Title = 'Select Whitelist Variant',
+    Options = webhookVariantTypes,
+    PlaceHolder = 'Select Variants...',
+    Multi = true,
+    CallBack = function(selection)
+        selectedVariantFilter = selection
+    end,
+})
+
+WebhookTab:Toggle({
+    Title = 'Webhook Caught Fish',
+    Description = 'Send webhook notifications for caught fish',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        webhookEnabled = value
+        
+        if value then
+            -- Initialize the hook when enabled
+            hookFishCatching()
+            
+            syde:Notify({
+                Title = 'Webhook Enabled',
+                Content = 'You will receive Discord notifications when catching fish that match your filters',
+                Duration = 3
+            })
+        else
+            syde:Notify({
+                Title = 'Webhook Disabled',
+                Content = 'Discord notifications have been turned off',
+                Duration = 3
+            })
         end
     end,
 })
