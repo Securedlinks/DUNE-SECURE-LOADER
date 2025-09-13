@@ -1,0 +1,1012 @@
+-- Fish IT Script - Using Syde UI Library
+local util = loadstring(game:HttpGet("https://raw.githubusercontent.com/Awakenchan/BypassUtil/main/BypassUtils"))()
+local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/essencejs/syde/refs/heads/main/source", true))()
+
+function gradient(text, startColor, endColor)
+    local result = ""
+    local length = #text
+
+    for i = 1, length do
+        local t = (i - 1) / math.max(length - 1, 1)
+        local r = math.floor((startColor.R + (endColor.R - startColor.R) * t) * 255)
+        local g = math.floor((startColor.G + (endColor.G - startColor.G) * t) * 255)
+        local b = math.floor((startColor.B + (endColor.B - startColor.B) * t) * 255)
+
+        local char = text:sub(i, i)
+        result = result .. "<font color=\"rgb(" .. r ..", " .. g .. ", " .. b .. ")\">" .. char .. "</font>"
+    end
+
+    return result
+end
+
+-- Auto Fish Variables
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local playerGui = player.PlayerGui
+local replion = nil
+
+-- Auto Fish Script Variables
+local autoFishEnabled = false
+local holding = false
+local perfectThreshold = 0.80
+local loopConnection
+local pendingAutoFish = false
+local autoFishPendingTime = 0
+local pendingCheckInterval = 0.5 -- Check every half second for equipment changes
+local lastMinigameClick = 0
+local minigameClickSpeed = 0.001 -- 1ms for ultra fast clicking
+
+-- Auto Teleport to Shark Hunt Variables
+local autoTeleportSharkHunt = false
+local sharkHuntActive = false
+local originalPosition = nil
+local sharkHuntCheckConnection = nil
+local eventsReplion = nil
+
+-- Auto Sell Variables
+local autoSellEnabled = false
+local sellThreshold = 100
+local autoSellConnection = nil
+local sellRemote = game:GetService("ReplicatedStorage"):WaitForChild("Packages"):WaitForChild("_Index"):WaitForChild("sleitnick_net@0.2.0"):WaitForChild("net"):WaitForChild("RF/SellAllItems")
+
+-- Misc Variables
+local infiniteOxygenEnabled = false
+local originalBlockOxygenLoss = nil
+
+-- Shop Variables
+local selectedRod = nil
+local selectedBobber = nil
+local selectedUtility = nil
+local selectedWeather = nil
+local Net = require(ReplicatedStorage.Packages.Net)
+local PurchaseFishingRodRemote = Net:RemoteFunction("PurchaseFishingRod")
+local PurchaseBaitRemote = Net:RemoteFunction("PurchaseBait")
+local PurchaseGearRemote = Net:RemoteFunction("PurchaseGear")
+local PurchaseWeatherRemote = Net:RemoteFunction("PurchaseWeatherEvent")
+
+-- Perfect throw hook variables
+local perfectThrowHook = nil
+local RS = cloneref and cloneref(game:GetService("ReplicatedStorage")) or game:GetService("ReplicatedStorage")
+local RE_RequestFishing = RS.Packages._Index:FindFirstChild("sleitnick_net@0.2.0").net:FindFirstChild("RF/RequestFishingMinigameStarted")
+
+-- Get power from charge bar
+local function getPower()
+    local chargeGui = playerGui:FindFirstChild("Charge")
+    if chargeGui and chargeGui.Enabled then
+        local main = chargeGui:FindFirstChild("Main")
+        if main then
+            local canvasGroup = main:FindFirstChild("CanvasGroup")
+            if canvasGroup then
+                local bar = canvasGroup:FindFirstChild("Bar")
+                if bar then
+                    return bar.Size.Y.Scale
+                end
+            end
+        end
+    end
+    return 0
+end
+
+-- Check if charging
+local function isCharging()
+    local chargeGui = playerGui:FindFirstChild("Charge")
+    return chargeGui and chargeGui.Enabled or false
+end
+
+-- Check if fishing minigame is active
+local function isFishing()
+    local fishingGui = playerGui:FindFirstChild("Fishing")
+    if fishingGui and fishingGui.Enabled then
+        local main = fishingGui:FindFirstChild("Main")
+        if main then
+            local position = main.Position.Y.Scale
+            return position < 1.0
+        end
+    end
+    return false
+end
+
+-- Check if truly idle
+local function isIdle()
+    return not isCharging() and not isFishing()
+end
+
+-- Function to check if fishing rod is equipped
+local function isFishingRodEquipped()
+    -- Try to use replion if available
+    if replion then
+        local equippedType = replion:GetExpect("EquippedType")
+        if equippedType == "Fishing Rods" then
+            return true
+        end
+    end
+    
+    -- Fallback method 1 - check for fishing rod tool tag
+    local character = player.Character
+    if character then
+        for _, child in pairs(character:GetChildren()) do
+            if child:IsA("Model") and child.Name == "!!!EQUIPPED_TOOL!!!" and (child:HasTag("FishingRod") or string.find(string.lower(child.Name), "rod")) then
+                return true
+            end
+        end
+    end
+    
+    -- Fallback method 2 - check for ChargeGui being present, which indicates fishing ability
+    local chargeGui = playerGui:FindFirstChild("Charge")
+    if chargeGui and chargeGui.Enabled then
+        return true
+    end
+    
+    -- Try to check if we can start charging (another indicator of fishing rod)
+    if isIdle() then
+        -- If we're in a fishing state but not actively charging/fishing, likely we have a rod
+        local fishing = playerGui:FindFirstChild("Fishing")
+        if fishing then
+            return true
+        end
+    end
+    
+    return false
+end
+
+-- Initialize Replion for equipment detection if available
+pcall(function()
+    local replionPackage = ReplicatedStorage.Packages.Replion
+    if replionPackage then
+        local replionModule = require(replionPackage)
+        replion = replionModule.Client:WaitReplion("Data")
+        eventsReplion = replionModule.Client:WaitReplion("Events")
+        
+        -- Set up equipment change detection
+        if replion then
+            replion:OnChange("EquippedType", function(newEquippedType)
+                if pendingAutoFish and newEquippedType == "Fishing Rods" then
+                    local currentTime = tick()
+                    if currentTime - autoFishPendingTime < 30 then -- Within 30 seconds of request
+                        -- Auto-enable fishing now that a rod is equipped
+                        task.spawn(function()
+                            -- Slight delay to ensure equipment is fully loaded
+                            task.wait(0.5)
+                            autoFishEnabled = true
+                            startAutoFish()
+                            enablePerfectThrow()
+                            pendingAutoFish = false
+                            
+                            print("AUTO FISH ENABLED AFTER ROD EQUIPPED!")
+                            syde:Notify({
+                                Title = 'Auto Fish Started',
+                                Content = 'Fishing rod detected! Auto fishing activated.',
+                                Duration = 3
+                            })
+                        end)
+                    else
+                        -- Too much time has passed, clear pending state
+                        pendingAutoFish = false
+                    end
+                end
+            end)
+        end
+    end
+end)
+
+-- Start a recurring check for pending auto-fish requests
+task.spawn(function()
+    while true do
+        task.wait(pendingCheckInterval)
+        if pendingAutoFish and not autoFishEnabled then
+            if isFishingRodEquipped() then
+                local currentTime = tick()
+                if currentTime - autoFishPendingTime < 30 then -- Within 30 seconds of request
+                    -- Auto-enable fishing now that a rod is equipped
+                    autoFishEnabled = true
+                    startAutoFish()
+                    enablePerfectThrow()
+                    pendingAutoFish = false
+                    
+                    print("AUTO FISH ENABLED AFTER ROD EQUIPPED (Periodic Check)!")
+                    syde:Notify({
+                        Title = 'Auto Fish Started',
+                        Content = 'Fishing rod detected! Auto fishing activated.',
+                        Duration = 3
+                    })
+                else
+                    -- Too much time has passed, clear pending state
+                    pendingAutoFish = false
+                end
+            end
+        end
+    end
+end)
+
+-- Function to check if Shark Hunt event is active
+local function isSharkHuntActive()
+    if eventsReplion then
+        local events = eventsReplion:GetExpect("Events")
+        for _, eventName in ipairs(events) do
+            if eventName == "Shark Hunt" then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- Function to find Shark Hunt teleport location
+local function getSharkHuntTeleportLocation()
+    local workspace = game:GetService("Workspace")
+    local props = workspace:FindFirstChild("Props")
+    if props then
+        local sharkHunt = props:FindFirstChild("SharkHunt")
+        if sharkHunt then
+            local part = sharkHunt:FindFirstChild("Part")
+            if part and part.Position then
+                return part.Position + Vector3.new(0, 20, 0) -- Hover 20 studs above
+            end
+        end
+    end
+    return nil
+end
+
+-- Function to teleport player
+local function teleportTo(position)
+    if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+        player.Character.HumanoidRootPart.CFrame = CFrame.new(position)
+    end
+end
+
+-- Function to start shark hunt auto teleport
+local function startSharkHuntAutoTeleport()
+    if sharkHuntCheckConnection then
+        sharkHuntCheckConnection:Disconnect()
+    end
+    
+    sharkHuntCheckConnection = RunService.Heartbeat:Connect(function()
+        if not autoTeleportSharkHunt then return end
+        
+        local currentlyActive = isSharkHuntActive()
+        
+        -- If shark hunt just became active
+        if currentlyActive and not sharkHuntActive then
+            sharkHuntActive = true
+            -- Store original position before teleporting
+            if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                originalPosition = player.Character.HumanoidRootPart.Position
+            end
+            
+            -- Teleport to shark hunt location
+            local sharkLocation = getSharkHuntTeleportLocation()
+            if sharkLocation then
+                teleportTo(sharkLocation)
+            end
+            
+        -- If shark hunt just ended
+        elseif not currentlyActive and sharkHuntActive then
+            sharkHuntActive = false
+            -- Teleport back to original location
+            if originalPosition then
+                teleportTo(originalPosition)
+                originalPosition = nil
+            end
+        end
+        
+        task.wait(1) -- Check every second
+    end)
+end
+
+-- Function to stop shark hunt auto teleport
+local function stopSharkHuntAutoTeleport()
+    if sharkHuntCheckConnection then
+        sharkHuntCheckConnection:Disconnect()
+        sharkHuntCheckConnection = nil
+    end
+    
+    -- Return to original position if we were at shark hunt
+    if sharkHuntActive and originalPosition then
+        teleportTo(originalPosition)
+        originalPosition = nil
+    end
+    
+    sharkHuntActive = false
+end
+
+-- Function to get inventory count
+local function getInventoryCount()
+    if replion then
+        local inventory = replion:GetExpect("Inventory")
+        if inventory and inventory.Fishes then
+            local count = 0
+            for _, fishData in pairs(inventory.Fishes) do
+                if type(fishData) == "table" and fishData.Amount then
+                    count = count + fishData.Amount
+                elseif type(fishData) == "number" then
+                    count = count + fishData
+                else
+                    count = count + 1
+                end
+            end
+            return count
+        end
+    end
+    return 0
+end
+
+-- Function to start auto sell
+local function startAutoSell()
+    if autoSellConnection then
+        autoSellConnection:Disconnect()
+    end
+    
+    autoSellConnection = RunService.Heartbeat:Connect(function()
+        if not autoSellEnabled then return end
+        
+        local currentCount = getInventoryCount()
+        if currentCount >= sellThreshold then
+            pcall(function()
+                sellRemote:InvokeServer()
+            end)
+        end
+        
+        task.wait(2) -- Check every 2 seconds
+    end)
+end
+
+-- Function to stop auto sell
+local function stopAutoSell()
+    if autoSellConnection then
+        autoSellConnection:Disconnect()
+        autoSellConnection = nil
+    end
+end
+
+syde:Load({
+    Logo = '87460959880302',
+    Name = gradient("DUNE", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("FISH GO", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
+    Status = 'Stable',
+    Accent = Color3.fromHex("#00FF87"),
+    HitBox =  Color3.fromHex("#00FF87"),
+    AutoLoad = false,
+    Socials = {
+        {
+            Name = 'Discord',
+            Style = 'Discord',
+            Size = "Large",
+            CopyToClip = true
+        }
+    },
+    ConfigurationSaving = {
+        Enabled = false,
+    },
+    AutoJoinDiscord = {
+        Enabled = false,
+    }
+})
+
+local Window = syde:Init({
+    Title = 'DUNE';
+    SubText = ''
+})
+
+local MainTab = Window:InitTab('MAIN')
+local TeleportTab = Window:InitTab('TELEPORT')
+local ShopTab = Window:InitTab('SHOP')
+
+-- Teleport function
+local function teleportToLocation(cframe)
+    if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+        player.Character.HumanoidRootPart.CFrame = cframe
+    end
+end
+
+-- Islands Section
+TeleportTab:Section('Islands', '87460959880302')
+
+TeleportTab:Dropdown({
+    Title = 'Islands',
+    Options = {
+        'Sisyphus Statue',
+        'Winter Fest',
+        'Tropical Grove',
+        'Stingrays Shores',
+        'Kohana',
+        'Kohana Volcano',
+        'Esoteric Depths',
+        'Espteric Island',
+        'Crystal Island',
+        'Coral Reefs',
+        'Crater Island',
+        'Treasure Room',
+        'Lost Shores'
+    },
+    PlaceHolder = 'Select Island...',
+    CallBack = function(option)
+        local locations = {
+            ['Sisyphus Statue'] = CFrame.new(-3645.398, -266.574, -1587.146),
+            ['Winter Fest'] = CFrame.new(1754.948, 6.750, 3284.466),
+            ['Tropical Grove'] = CFrame.new(-2136.464, 53.487, 3749.879),
+            ['Stingrays Shores'] = CFrame.new(-139.242, 3.262, 2997.619),
+            ['Kohana'] = CFrame.new(-635.972, 16.035, 599.515),
+            ['Kohana Volcano'] = CFrame.new(-523.511, 24.000, 186.739),
+            ['Esoteric Depths'] = CFrame.new(3256.965, -1300.655, 1390.791),
+            ['Espteric Island'] = CFrame.new(2032.746, 27.397, 1390.033),
+            ['Crystal Island'] = CFrame.new(983.730, 30.208, 4952.794),
+            ['Coral Reefs'] = CFrame.new(-2850.238, 47.500, 2002.561),
+            ['Crater Island'] = CFrame.new(977.105, 30.208, 4944.970),
+            ['Treasure Room'] = CFrame.new(-3697.973, -135.574, -1018.685),
+            ['Lost Shores'] = CFrame.new(-3594.037, 5.537, -964.424)
+        }
+        
+        local cframe = locations[option]
+        if cframe then
+            teleportToLocation(cframe)
+        end
+    end,
+})
+
+-- Rod Shops Section
+TeleportTab:Section('Rod Shops', '87460959880302')
+
+TeleportTab:Dropdown({
+    Title = 'Rod Shops',
+    Options = {'Tim', 'Sam', 'Joe', 'Burt'},
+    PlaceHolder = 'Select Rod Shop...',
+    CallBack = function(option)
+        local locations = {
+            ['Tim'] = CFrame.new(-602.112, 16.035, 609.031),
+            ['Sam'] = CFrame.new(-2867.642, 47.500, 1991.258),
+            ['Joe'] = CFrame.new(143.522, 20.472, 2855.004),
+            ['Burt'] = CFrame.new(-2043.062, 53.497, 3772.770)
+        }
+        
+        local cframe = locations[option]
+        if cframe then
+            teleportToLocation(cframe)
+        end
+    end,
+})
+
+-- Bait Shop Section
+TeleportTab:Section('Bait Shop', '87460959880302')
+
+TeleportTab:Dropdown({
+    Title = 'Bait Shop',
+    Options = {'Seth'},
+    PlaceHolder = 'Select Bait Shop...',
+    CallBack = function(option)
+        local locations = {
+            ['Seth'] = CFrame.new(111.179, 17.284, 2869.168)
+        }
+        
+        local cframe = locations[option]
+        if cframe then
+            teleportToLocation(cframe)
+        end
+    end,
+})
+
+-- Sell Shop Section
+TeleportTab:Section('Sell Shop', '87460959880302')
+
+TeleportTab:Dropdown({
+    Title = 'Sell Shop',
+    Options = {'Jones', 'Jones 2', 'Jess', 'Jed', 'Alex'},
+    PlaceHolder = 'Select Sell Shop...',
+    CallBack = function(option)
+        local locations = {
+            ['Jones'] = CFrame.new(1662.545, 6.800, 3338.613),
+            ['Jones 2'] = CFrame.new(-672.271, 16.035, 596.380),
+            ['Jess'] = CFrame.new(-2840.229, 47.500, 1983.571),
+            ['Jed'] = CFrame.new(-2155.518, 53.584, 3700.467),
+            ['Alex'] = CFrame.new(48.053, 17.284, 2869.213)
+        }
+        
+        local cframe = locations[option]
+        if cframe then
+            teleportToLocation(cframe)
+        end
+    end,
+})
+
+-- Boat Seller Section
+TeleportTab:Section('Boat Seller', '87460959880302')
+
+TeleportTab:Dropdown({
+    Title = 'Boat Seller',
+    Options = {'Scott', 'McBoatSon', 'Jeffery', 'Jeffery 2', 'Boat Expert'},
+    PlaceHolder = 'Select Boat Seller...',
+    CallBack = function(option)
+        local locations = {
+            ['Scott'] = CFrame.new(-17.663, 9.532, 2708.228),
+            ['McBoatSon'] = CFrame.new(-620.567, 3.046, 719.325),
+            ['Jeffery'] = CFrame.new(1640.106, 4.295, 3255.484),
+            ['Jeffery 2'] = CFrame.new(-2770.589, 4.000, 2135.360),
+            ['Boat Expert'] = CFrame.new(32.292, 9.533, 2792.113)
+        }
+        
+        local cframe = locations[option]
+        if cframe then
+            teleportToLocation(cframe)
+        end
+    end,
+})
+
+-- Other NPCs Section
+TeleportTab:Section('Other NPCs', '87460959880302')
+
+TeleportTab:Dropdown({
+    Title = 'Other NPCs',
+    Options = {'Billy Bob', 'Ram', 'Lonely Fisherman', 'Lava Fisherman', 'Esoteric GateKeeper'},
+    PlaceHolder = 'Select NPC...',
+    CallBack = function(option)
+        local locations = {
+            ['Billy Bob'] = CFrame.new(64.896, 24.535, 2950.621),
+            ['Ram'] = CFrame.new(-2841.786, 47.500, 1959.058),
+            ['Lonely Fisherman'] = CFrame.new(2336.760, 6.550, 2890.821),
+            ['Lava Fisherman'] = CFrame.new(-591.667, 59.000, 124.187),
+            ['Esoteric GateKeeper'] = CFrame.new(2101.125, -29.036, 1352.719)
+        }
+        
+        local cframe = locations[option]
+        if cframe then
+            teleportToLocation(cframe)
+        end
+    end,
+})
+
+-- Get fishing progress during minigame
+local function getFishingProgress()
+    local fishingGui = playerGui:FindFirstChild("Fishing")
+    if fishingGui and fishingGui.Enabled then
+        local main = fishingGui:FindFirstChild("Main")
+        if main then
+            local display = main:FindFirstChild("Display")
+            if display then
+                local canvasGroup = display:FindFirstChild("CanvasGroup")
+                if canvasGroup then
+                    local leftBar = canvasGroup:FindFirstChild("Left")
+                    if leftBar then
+                        local bar = leftBar:FindFirstChild("Bar")
+                        if bar then
+                            return bar.Size.X.Scale
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return 0
+end
+
+-- Ultra fast minigame clicking
+local function minigameClick()
+    local currentTime = tick()
+    if (currentTime - lastMinigameClick) >= minigameClickSpeed then
+        lastMinigameClick = currentTime
+        
+        local camera = workspace.CurrentCamera
+        local centerX = camera.ViewportSize.X / 2
+        local centerY = camera.ViewportSize.Y / 2
+        
+        VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 1)
+        VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+        
+        return true
+    end
+    return false
+end
+
+-- Check if truly idle
+local function isIdle()
+    return not isCharging() and not isFishing()
+end
+
+-- Start holding left click
+local function startHolding()
+    if holding then return end
+    
+    local camera = workspace.CurrentCamera
+    local centerX = camera.ViewportSize.X / 2
+    local centerY = camera.ViewportSize.Y / 2
+    
+    VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 1)
+    holding = true
+end
+
+-- Release left click
+local function releaseHolding()
+    if not holding then return end
+    
+    local camera = workspace.CurrentCamera
+    local centerX = camera.ViewportSize.X / 2
+    local centerY = camera.ViewportSize.Y / 2
+    
+    VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+    holding = false
+end
+
+-- Stop auto fish function
+local function stopAutoFish()
+    if loopConnection then
+        loopConnection:Disconnect()
+        loopConnection = nil
+    end
+    if holding then
+        releaseHolding()
+    end
+end
+
+-- Enable perfect throw hook
+local function enablePerfectThrow()
+    if perfectThrowHook or not RE_RequestFishing then return end
+    
+    perfectThrowHook = hookmetamethod(game, "__namecall", function(Self, ...)
+        local Method = getnamecallmethod()
+        local Args = {...}
+
+        if Self == RE_RequestFishing and Method == "InvokeServer" then
+            Args[2] = 1 -- Force perfect throw power
+            return perfectThrowHook(Self, table.unpack(Args))
+        end
+
+        return perfectThrowHook(Self, ...)
+    end)
+end
+
+-- Disable perfect throw hook
+local function disablePerfectThrow()
+    if perfectThrowHook then
+        hookmetamethod(game, "__namecall", perfectThrowHook)
+        perfectThrowHook = nil
+    end
+end
+
+-- Main auto fish loop
+local function startAutoFish()
+    if loopConnection then
+        loopConnection:Disconnect()
+    end
+    
+    loopConnection = RunService.Heartbeat:Connect(function()
+        if not autoFishEnabled then return end
+        
+        -- Check if fishing rod is equipped, if not notify and enable pending state
+        if not isFishingRodEquipped() then
+            autoFishEnabled = false
+            disablePerfectThrow()
+            
+            -- Set pending state so it auto-enables when rod is equipped
+            pendingAutoFish = true
+            autoFishPendingTime = tick()
+            
+            -- Stop the auto fish loop but don't call stopAutoFish which would clear the connection
+            if loopConnection then
+                loopConnection:Disconnect()
+                loopConnection = nil
+            end
+            if holding then
+                releaseHolding()
+            end
+            
+            syde:Notify({
+                Title = 'Auto Fish Paused',
+                Content = 'Fishing rod was unequipped. Auto fishing will resume when you equip a rod.',
+                Duration = 4
+            })
+            return
+        end
+        
+        local power = getPower()
+        local charging = isCharging()
+        local fishing = isFishing()
+        local idle = isIdle()
+        
+        if charging then
+            -- Charging - release immediately for instant perfect throw
+            if not holding then
+                startHolding()
+            elseif power > 0.05 then
+                releaseHolding()
+            end
+            
+        elseif fishing then
+            -- In minigame - ULTRA FAST clicking
+            if holding then
+                releaseHolding()
+            end
+            
+            local progress = getFishingProgress()
+            local clickCount = 0
+            for i = 1, 10 do
+                if minigameClick() then
+                    clickCount = clickCount + 1
+                end
+            end
+            
+            -- Silent operation
+            
+        elseif idle then
+            -- Completely idle - start new throw
+            if holding then
+                releaseHolding()
+            else
+                task.wait(0.3)
+                startHolding()
+            end
+        end
+        
+        task.wait(0.01)
+    end)
+end
+
+local function stopAutoFish()
+    if loopConnection then
+        loopConnection:Disconnect()
+        loopConnection = nil
+    end
+    if holding then
+        releaseHolding()
+    end
+end
+
+-- Add Syde UI Section and Toggle
+MainTab:Section('Perfect Auto Fishing', '87460959880302')
+
+MainTab:Toggle({
+    Title = 'Auto Fish',
+    Description = 'It Auto Fishes',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        if value then
+            -- Check if fishing rod is equipped
+            if not isFishingRodEquipped() then
+                -- Set pending auto-fish state so it can auto-start when rod is equipped
+                pendingAutoFish = true
+                autoFishPendingTime = tick()
+                
+                syde:Notify({
+                    Title = 'No Fishing Rod Equipped!',
+                    Content = 'Please equip a fishing rod to start auto fishing. Auto fishing will start automatically when you equip a rod.',
+                    Duration = 5
+                })
+                return
+            end
+            
+            pendingAutoFish = false
+            autoFishEnabled = true
+            enablePerfectThrow()
+            startAutoFish()
+        else
+            pendingAutoFish = false
+            autoFishEnabled = false
+            disablePerfectThrow()
+            
+            -- Stop the auto fish loop directly
+            if loopConnection then
+                loopConnection:Disconnect()
+                loopConnection = nil
+            end
+            if holding then
+                releaseHolding()
+            end
+        end
+    end,
+})
+
+MainTab:Toggle({
+    Title = 'Auto Teleport to Shark Hunt',
+    Description = 'Automatically teleports to Shark Hunt when active and returns when finished',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        autoTeleportSharkHunt = value
+        
+        if value then
+            startSharkHuntAutoTeleport()
+        else
+            stopSharkHuntAutoTeleport()
+        end
+    end,
+})
+
+-- Sell Section
+MainTab:Section('Auto Sell', '87460959880302')
+
+MainTab:CreateSlider({
+    Title = 'Sell Settings',
+    Description = 'Configure automatic selling thresholds',
+    Sliders = {
+        {
+            Title = 'Fish Threshold',
+            Range = {0, 1000},
+            Increment = 10,
+            StarterValue = 100,
+            CallBack = function(value)
+                sellThreshold = value
+            end,
+        }
+    }
+})
+
+MainTab:Toggle({
+    Title = 'Auto Sell',
+    Description = 'Automatically sells all items when inventory reaches threshold',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        autoSellEnabled = value
+        
+        if value then
+            startAutoSell()
+        else
+            stopAutoSell()
+        end
+    end,
+})
+
+-- Misc Section
+MainTab:Section('Misc Features', '87460959880302')
+
+MainTab:Toggle({
+    Title = 'Infinite Oxygen',
+    Description = 'Never run out of oxygen underwater',
+    Value = false,
+    Config = true,
+    CallBack = function(value)
+        infiniteOxygenEnabled = value
+        
+        if value then
+            -- Enable infinite oxygen
+            local success, err = pcall(function()
+                local SwimController = require(game:GetService("ReplicatedStorage").Controllers.SwimController)
+                
+                if not originalBlockOxygenLoss then
+                    originalBlockOxygenLoss = SwimController.BlockOxygenLoss
+                end
+                
+                -- Override the BlockOxygenLoss function to always return true
+                SwimController.BlockOxygenLoss = function(self, state)
+                    return originalBlockOxygenLoss(self, true)
+                end
+                
+                -- Force oxygen to be blocked
+                SwimController:BlockOxygenLoss(true)
+            end)
+            
+            if not success then
+                warn("Failed to enable infinite oxygen: " .. tostring(err))
+            end
+        else
+            -- Restore normal oxygen functionality
+            local success, err = pcall(function()
+                local SwimController = require(game:GetService("ReplicatedStorage").Controllers.SwimController)
+                
+                if originalBlockOxygenLoss then
+                    SwimController.BlockOxygenLoss = originalBlockOxygenLoss
+                    SwimController:BlockOxygenLoss(false)
+                    originalBlockOxygenLoss = nil
+                end
+            end)
+            
+            if not success then
+                warn("Failed to restore oxygen functionality: " .. tostring(err))
+            end
+        end
+    end,
+})
+
+-- Shop Tab Sections
+ShopTab:Section('Fishing Rods', '87460959880302')
+
+ShopTab:Dropdown({
+    Title = 'Select Fishing Rod',
+    Options = {
+        'Starter Rod', 'Lucky Rod', 'Gold Rod', 'Carbon Rod', 'Hyper Rod',
+        'Steampunk Rod', 'Magma Rod', 'Ice Rod', 'Chrome Rod', 'Midnight Rod',
+        'Lava Rod', 'Luck Rod', 'Lightning Rod', 'Grass Rod', 'Cute Rod',
+        'Toy Rod', 'Frozen Rod'
+    },
+    PlaceHolder = 'Select a fishing rod...',
+    CallBack = function(option)
+        selectedRod = option
+    end,
+})
+
+ShopTab:Button({
+    Title = 'Purchase Selected Rod',
+    Description = 'Buy the selected fishing rod',
+    CallBack = function()
+        if selectedRod then
+            pcall(function()
+                PurchaseFishingRodRemote:InvokeServer(selectedRod)
+            end)
+        end
+    end,
+})
+
+ShopTab:Section('Baits/Bobbers', '87460959880302')
+
+ShopTab:Dropdown({
+    Title = 'Select Bait',
+    Options = {
+        'Starter Bait', 'Luck Bait', 'Gold Bait', 'Nature Bait', 
+        'Topwater Bait', 'Anchor Bait', 'Frozen Bait', 'Midnight Bait',
+        'Hyper Bait', 'Aether Bait', 'Chroma Bait', 'Corrupt Bait',
+        'Dark Matter Bait', 'Beach Ball Bait', 'Bag-O-Gold'
+    },
+    PlaceHolder = 'Select a bait...',
+    CallBack = function(option)
+        selectedBobber = option
+    end,
+})
+
+ShopTab:Button({
+    Title = 'Purchase Selected Bait',
+    Description = 'Buy the selected bait/bobber',
+    CallBack = function()
+        if selectedBobber then
+            pcall(function()
+                PurchaseBaitRemote:InvokeServer(selectedBobber)
+            end)
+        end
+    end,
+})
+
+ShopTab:Section('Utilities/Gear', '87460959880302')
+
+ShopTab:Dropdown({
+    Title = 'Select Utility',
+    Options = {
+        'Diving Gear', 'Fishing Radar'
+    },
+    PlaceHolder = 'Select a utility...',
+    CallBack = function(option)
+        selectedUtility = option
+    end,
+})
+
+ShopTab:Button({
+    Title = 'Purchase Selected Utility',
+    Description = 'Buy the selected utility/gear',
+    CallBack = function()
+        if selectedUtility then
+            pcall(function()
+                PurchaseGearRemote:InvokeServer(selectedUtility)
+            end)
+        end
+    end,
+})
+
+ShopTab:Section('Weather', '87460959880302')
+
+ShopTab:Dropdown({
+    Title = 'Select Weather',
+    Options = {
+        'Wind',     -- 10,000 coins - Increases rod speed
+        'Snow',     -- 15,000 coins - Adds Frozen mutations
+        'Cloudy',   -- 20,000 coins - Increases luck
+        'Storm',    -- 35,000 coins - Increases rod speed and luck
+        'Radiant',  -- 50,000 coins - Increases shiny chance
+        'Shark Hunt' -- 300,000 coins - Shark Hunt event
+    },
+    PlaceHolder = 'Select weather...',
+    CallBack = function(option)
+        selectedWeather = option
+    end,
+})
+
+ShopTab:Button({
+    Title = 'Purchase Selected Weather',
+    Description = 'Buy the selected weather event',
+    CallBack = function()
+        if selectedWeather then
+            pcall(function()
+                PurchaseWeatherRemote:InvokeServer(selectedWeather)
+            end)
+        end
+    end,
+})
+

@@ -100,6 +100,7 @@ local gameIds = {
     prospecting = 129827112113663, -- Main prospecting game ID (PlaceId)
     bladeball = 7202951671, -- Blade Ball game universe ID (GameId)
     hypershot = 17516596118, -- HYPERSHOT main place ID
+    fishit = 121864768012064, -- Fish-it game ID (PlaceId)
     -- Add more game IDs here if needed
 }
 
@@ -164,6 +165,11 @@ local function executeScript(validatedKey)
                 end
             end
         end)
+    -- Fish-it detection
+    elseif gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/fISH-it/Fish-Loader?key=" .. serverKey
+        scriptName = "DUNE Fish-it Hub"
+        print("DUNE Hub: Detected Fish-it game. Loading Fish-it loader...")
     else
         -- Check if this is a prospecting/mining game
         local isProspectingGame = false
@@ -205,8 +211,8 @@ local function executeScript(validatedKey)
             scriptName = "DUNE Prospecting Hub"
             print("DUNE Hub: Loading specialized script...")
         else
-            createNotification("❌ Unsupported Game", "This hub only supports prospecting/mining or Blade Ball games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
-            error("DUNE Hub: This game is not supported. Only prospecting/mining or Blade Ball games are supported.")
+            createNotification("❌ Unsupported Game", "This hub only supports prospecting/mining, Blade Ball, HYPERSHOT, or Fish-it games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
+            error("DUNE Hub: This game is not supported. Only prospecting/mining, Blade Ball, HYPERSHOT, or Fish-it games are supported.")
             return
         end
     end
@@ -243,6 +249,8 @@ local function main()
             createNotification("🔓 Keyless Mode", "Loading DUNE Blade Ball Hub...", false)
         elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
             createNotification("🔓 Keyless Mode", "Loading DUNE HYPERSHOT Hub...", false)
+        elseif gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
+            createNotification("🔓 Keyless Mode", "Loading DUNE Fish-it Hub...", false)
         else
             createNotification("🔓 Keyless Mode", "Loading DUNE Prospecting Hub...", false)
         end
@@ -290,6 +298,8 @@ local function main()
             createNotification("✅ Key Valid", "Loading DUNE Blade Ball Hub...", false)
         elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
             createNotification("✅ Key Valid", "Loading DUNE HYPERSHOT Hub...", false)
+        elseif gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
+            createNotification("✅ Key Valid", "Loading DUNE Fish-it Hub...", false)
         else
             createNotification("✅ Key Valid", "Loading DUNE Prospecting Hub...", false)
         end
