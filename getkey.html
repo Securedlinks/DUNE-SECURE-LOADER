@@ -742,7 +742,7 @@
                 <div class="keyless-subtitle">No keys required! Scripts are publicly accessible</div>
                 <div class="keyless-script">
 <span class="code-comment">-- RYZEN Hub Script (Keyless Mode)</span>
-<span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://dunora.me/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
+<span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://ry-zen.studio/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
                 </div>
                 <button class="btn btn-secondary" onclick="copyKeylessScript()">
                     <i class="fas fa-copy"></i>
@@ -798,7 +798,7 @@
                     <div class="code-block" id="codeBlock">
 <span class="code-comment">-- RYZEN Hub Script</span>
 <span class="code-keyword">script_key</span> = <span class="code-string" id="keyPlaceholder">"YOUR_KEY_HERE"</span>
-<span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://dunora.me/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
+<span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://ry-zen.studio/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
                     </div>
                     <p style="color: #71717a; font-size: 0.9rem; margin-top: 12px;">
                         Generate a key to automatically populate the script
@@ -809,7 +809,7 @@
                         Copy Complete Script
                     </button>
                     
-                    <a href="https://discord.gg/S3MVwRZPUv" target="_blank" class="btn-discord">
+                    <a href="https://discord.gg/vPTnRsaEMy" target="_blank" class="btn-discord">
                         <i class="fab fa-discord"></i>
                         Join Discord Server
                     </a>
@@ -834,7 +834,7 @@
                         </div>
                         <div class="game-status">
                             <div class="status-dot"></div>
-                            Fully Supported
+                            Coming Soon
                         </div>
                     </div>
                     
@@ -848,7 +848,7 @@
                         </div>
                         <div class="game-status">
                             <div class="status-dot"></div>
-                            Fully Supported
+                            Coming Soon
                         </div>
                     </div>
 
@@ -862,7 +862,7 @@
                         </div>
                         <div class="game-status">
                             <div class="status-dot"></div>
-                            Fully Supported
+                            Coming Soon
                         </div>
                     </div>
                 </div>
@@ -1031,7 +1031,7 @@
 
         function copyScript() {
             if (currentKey) {
-                const fullScript = `-- RYZEN Hub Script\nscript_key = "${currentKey}"\nloadstring(game:HttpGet("https://dunora.me/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
+                const fullScript = `-- RYZEN Hub Script\nscript_key = "${currentKey}"\nloadstring(game:HttpGet("https://ry-zen.studio/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
                 
                 navigator.clipboard.writeText(fullScript).then(function() {
                     const copyScriptBtn = document.getElementById('copyScriptBtn');
@@ -1051,7 +1051,7 @@
         }
 
         function copyKeylessScript() {
-            const keylessScript = `-- RYZEN Hub Script (Keyless Mode)\nloadstring(game:HttpGet("https://dunora.me/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
+            const keylessScript = `-- RYZEN Hub Script (Keyless Mode)\nloadstring(game:HttpGet("https://ry-zen.studio/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
             
             navigator.clipboard.writeText(keylessScript).then(function() {
                 const btn = event.target.closest('button');

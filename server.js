@@ -45,7 +45,7 @@ const MAX_LOGS = 1000; // Keep last 1000 log entries
 // Key generation configuration
 const KEY_CONFIG = {
     POOL_SIZE: 25, // Number of active keys at once
-    EXPIRY_TIME: 8 * 60 * 60 * 1000, // 8 hours (shorter than before)
+    EXPIRY_TIME: 24 * 60 * 60 * 1000, // 24 hours
     ROTATION_INTERVAL: 2 * 60 * 60 * 1000, // Generate new keys every 2 hours
     CLEANUP_INTERVAL: 30 * 60 * 1000, // Clean expired keys every 30 minutes
     KEY_LENGTH: 32, // Length of the random part
