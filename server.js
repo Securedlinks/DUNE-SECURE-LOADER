@@ -33,7 +33,7 @@ let systemSettings = {
     logRequests: false, // When true, log all requests
     keylessMode: false, // When true, no keys are required (public access)
     poolSize: 25, // Number of keys to maintain
-    keyExpiry: 8 * 60 * 60 * 1000, // Key expiry time in milliseconds
+    keyExpiry: 24 * 60 * 60 * 1000, // Key expiry time in milliseconds
     lastSettingsUpdate: Date.now()
 };
 
@@ -1384,7 +1384,7 @@ app.post('/api/admin/reset-system', requireAuth, (req, res) => {
             maintenanceMode: false,
             logRequests: false,
             poolSize: 25,
-            keyExpiry: 8 * 60 * 60 * 1000,
+            keyExpiry: 24 * 60 * 60 * 1000,
             lastSettingsUpdate: Date.now()
         };
         
