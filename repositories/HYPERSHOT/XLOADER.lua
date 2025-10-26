@@ -1,22 +1,22 @@
--- DUNE HYPER Game Loader
+-- RYZEN HYPER Game Loader
 -- Loads the main HYPER script after validation
 -- Version 1.0
 
-print("DUNE Hub: Loading HYPER Script...")
+print("RYZEN Hub: Loading HYPER Script...")
 
 -- Load the main prospecting script
 local success, errorMsg = pcall(function()
-    local scriptContent = game:HttpGet("https://dune-secure-loader.onrender.com/raw/HYPERSHOT/MAIN?key=U2VjdXJlQXV0aEtleQ")
-    print("DUNE Hub: HYPER Script (" .. #scriptContent .. " characters)")
+    local scriptContent = game:HttpGet("https://RYZEN-secure-loader.onrender.com/raw/HYPERSHOT/MAIN?key=U2VjdXJlQXV0aEtleQ")
+    print("RYZEN Hub: HYPER Script (" .. #scriptContent .. " characters)")
 
     -- Execute the HYPER script
     loadstring(scriptContent)()
 end)
 
 if success then
-    print("DUNE Hub: HYPER Script loaded successfully!")
+    print("RYZEN Hub: HYPER Script loaded successfully!")
 else
-    warn("DUNE Hub: Failed to load HYPER Script - " .. tostring(errorMsg))
+    warn("RYZEN Hub: Failed to load HYPER Script - " .. tostring(errorMsg))
     
     -- Show error notification if possible
     pcall(function()
@@ -25,7 +25,7 @@ else
         local playerGui = player:WaitForChild("PlayerGui")
         
         local screenGui = Instance.new("ScreenGui")
-        screenGui.Name = "DUNEError"
+        screenGui.Name = "RYZENError"
         screenGui.Parent = playerGui
         screenGui.ResetOnSpawn = false
         
@@ -54,3 +54,4 @@ else
         game:GetService("Debris"):AddItem(screenGui, 5)
     end)
 end
+

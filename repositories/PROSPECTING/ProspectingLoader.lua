@@ -1,22 +1,22 @@
--- DUNE Prospecting Game Loader
+-- RYZEN Prospecting Game Loader
 -- Loads the main prospecting script after validation
 -- Version 1.0
 
-print("DUNE Hub: Loading Prospecting Script...")
+print("RYZEN Hub: Loading Prospecting Script...")
 
 -- Load the main prospecting script
 local success, errorMsg = pcall(function()
-    local scriptContent = game:HttpGet("https://dune-secure-loader.onrender.com/raw/PROSPECTING/Main?key=U2VjdXJlQXV0aEtleQ")
-    print("DUNE Hub: Downloaded Prospecting script (" .. #scriptContent .. " characters)")
+    local scriptContent = game:HttpGet("https://RYZEN-secure-loader.onrender.com/raw/PROSPECTING/Main?key=U2VjdXJlQXV0aEtleQ")
+    print("RYZEN Hub: Downloaded Prospecting script (" .. #scriptContent .. " characters)")
     
     -- Execute the prospecting script
     loadstring(scriptContent)()
 end)
 
 if success then
-    print("DUNE Hub: Prospecting Script loaded successfully!")
+    print("RYZEN Hub: Prospecting Script loaded successfully!")
 else
-    warn("DUNE Hub: Failed to load Prospecting Script - " .. tostring(errorMsg))
+    warn("RYZEN Hub: Failed to load Prospecting Script - " .. tostring(errorMsg))
     
     -- Show error notification if possible
     pcall(function()
@@ -25,7 +25,7 @@ else
         local playerGui = player:WaitForChild("PlayerGui")
         
         local screenGui = Instance.new("ScreenGui")
-        screenGui.Name = "DUNEError"
+        screenGui.Name = "RYZENError"
         screenGui.Parent = playerGui
         screenGui.ResetOnSpawn = false
         
@@ -54,3 +54,4 @@ else
         game:GetService("Debris"):AddItem(screenGui, 5)
     end)
 end
+

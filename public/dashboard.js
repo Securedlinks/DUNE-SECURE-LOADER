@@ -790,7 +790,7 @@ async function showKeyStats() {
             statsWindow.document.write(`
                 <html>
                 <head>
-                    <title>Key Statistics - DUNE Hub</title>
+                    <title>Key Statistics - RYZEN Hub</title>
                     <style>
                         body { font-family: 'Inter', sans-serif; background: #0f0f17; color: #fff; padding: 20px; }
                         .stat-section { margin-bottom: 30px; background: rgba(30,30,35,0.8); padding: 20px; border-radius: 12px; }
@@ -899,7 +899,7 @@ async function viewAccessLogs() {
             logsWindow.document.write(`
                 <html>
                 <head>
-                    <title>Access Logs - DUNE Hub</title>
+                    <title>Access Logs - RYZEN Hub</title>
                     <style>
                         body { font-family: 'Courier New', monospace; background: #0f0f17; color: #fff; padding: 20px; }
                         .log-entry { padding: 8px; margin: 2px 0; background: rgba(30,30,35,0.8); border-radius: 4px; font-size: 0.9rem; }
@@ -946,7 +946,7 @@ async function viewActiveUsers() {
             usersWindow.document.write(`
                 <html>
                 <head>
-                    <title>Active Users - DUNE Hub</title>
+                    <title>Active Users - RYZEN Hub</title>
                     <style>
                         body { font-family: 'Inter', sans-serif; background: #0f0f17; color: #fff; padding: 20px; }
                         .user-item { padding: 15px; margin: 10px 0; background: rgba(30,30,35,0.8); border-radius: 8px; }
@@ -1552,3 +1552,4 @@ async function resetSystem() {
         showError('Failed to reset system');
     }
 }
+

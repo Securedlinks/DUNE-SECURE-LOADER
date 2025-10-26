@@ -19,7 +19,7 @@ end
 
 syde:Load({
 	Logo = '87460959880302',
-	Name = gradient("DUNE", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("BLADEBALL", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
+	Name = gradient("RYZEN", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("BLADEBALL", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
 	Status = 'Stable',
 	Accent = Color3.fromHex("#00FF87"),
 	HitBox = Color3.fromHex("#60EFFF"),
@@ -34,7 +34,7 @@ syde:Load({
 	},
 	ConfigurationSaving = {
 		Enabled = true,
-		FolderName = 'DUNEBALL',
+		FolderName = 'RYZENBALL',
 		FileName = "config"
 	},
 	AutoJoinDiscord = {
@@ -45,7 +45,7 @@ syde:Load({
 })
 
 local Window = syde:Init({
-	Title = 'DUNE';
+	Title = 'RYZEN';
 	SubText = 'Blade Ball Script'
 })
 
@@ -53,7 +53,7 @@ local MainTab = Window:InitTab('Main')
 local ExtrasTab = Window:InitTab('Extras')
 local VisualsTab = Window:InitTab('Visuals')
 
--- DUNE Combat System Integration
+-- RYZEN Combat System Integration
 if not game:HttpGet("https://raw.githubusercontent.com/MarchHubOnTopFr/Experimental/refs/heads/main/KillSwitch.lua") then return end
 local Players = game:GetService("Players");
 local LocalPlayer = Players.LocalPlayer;
@@ -133,9 +133,9 @@ table.sort(Emotes_Data)
 local selected_animation = Emotes_Data[1]
 local Key = Parry_Key
 local Parries = 0;
-local DUNE = {};
+local RYZEN = {};
 
-DUNE.Parry_Anim = function()
+RYZEN.Parry_Anim = function()
 	local Parry_Animation = game:GetService("ReplicatedStorage").Shared.SwordAPI.Collection.Default:FindFirstChild("GrabParry");
 	local Current_Sword = Player.Character:GetAttribute("CurrentlyEquippedSword");
 	if not Current_Sword then
@@ -163,7 +163,7 @@ DUNE.Parry_Anim = function()
 	Grab_Parry:Play();
 end;
 
-DUNE.Play_Anim = function(v)
+RYZEN.Play_Anim = function(v)
 	local Animations = Animation.storage[v];
 	if not Animations then
 		return false;
@@ -177,7 +177,7 @@ DUNE.Play_Anim = function(v)
 	Animation.current = v;
 end;
 
-DUNE.FetchBalls = function()
+RYZEN.FetchBalls = function()
 	local folder = workspace:FindFirstChild(workspace.Alive:FindFirstChild(tostring(Player)) and "Balls" or "TrainingBalls")
 	if not folder then return {} end
 
@@ -191,7 +191,7 @@ DUNE.FetchBalls = function()
 	return balls
 end
 
-DUNE.FetchBall = function()
+RYZEN.FetchBall = function()
 	local folder = workspace:FindFirstChild(workspace.Alive:FindFirstChild(tostring(Player)) and "Balls" or "TrainingBalls")
 	if not folder then return end
 
@@ -203,7 +203,7 @@ DUNE.FetchBall = function()
 	end
 end
 
-DUNE.Parry_Data = function()
+RYZEN.Parry_Data = function()
 	local cam, char = workspace.CurrentCamera, Player.Character
 	if not cam then return {0, CFrame.new(), {}, {0, 0}} end
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -233,7 +233,7 @@ DUNE.Parry_Data = function()
 				end
 			end
 		end
-		local target = closest or DUNE.Get_Closest()
+		local target = closest or RYZEN.Get_Closest()
 		dirCF = CFrame.new(hrp.Position, (target and target.PrimaryPart and target.PrimaryPart.Position) or (hrp.Position + look * 100))
 	else
 		local dirs = {
@@ -266,8 +266,8 @@ if not foundFake then
 	end
 end
 
-DUNE.Parry = function()
-	local data = DUNE.Parry_Data()
+RYZEN.Parry = function()
+	local data = RYZEN.Parry_Data()
 	for r, _ in pairs(Remotes) do
 		r:FireServer(HashMap[r], Key, data[1], data[2], data[3], data[4])
 	end
@@ -277,7 +277,7 @@ DUNE.Parry = function()
 	task.delay(0.6, function() if Parries > 0 then Parries -= 1 end end)
 end
 
-DUNE.Get_Closest = function()
+RYZEN.Get_Closest = function()
 	local Max_Distance = math.huge;
 	for _, Entity in pairs(workspace.Alive:GetChildren()) do
 		if (tostring(Entity) ~= tostring(Player)) then
@@ -291,8 +291,8 @@ DUNE.Get_Closest = function()
 	return Closest_Entity;
 end
 
-DUNE.Entity_Properties = function(self)
-	DUNE.Get_Closest();
+RYZEN.Entity_Properties = function(self)
+	RYZEN.Get_Closest();
 	if not Closest_Entity then
 		return false;
 	end
@@ -302,8 +302,8 @@ DUNE.Entity_Properties = function(self)
 	return {Velocity=Entity_Velocity,Direction=Entity_Direction,Distance=Entity_Distance};
 end;
 
-DUNE.Ball_Properties = function(self)
-	local Ball = DUNE.FetchBall();
+RYZEN.Ball_Properties = function(self)
+	local Ball = RYZEN.FetchBall();
 	local Ball_Velocity = Vector3.zero;
 	local Ball_Direction = (Character.PrimaryPart.Position - Ball.Position).Unit;
 	local Ball_Distance = (Character.PrimaryPart.Position - Ball.Position).Magnitude;
@@ -314,11 +314,11 @@ end;
 local Runtime = workspace:FindFirstChild("Runtime")
 local Tornado_Time = tick()
 local LR, VelHist, LastWarp, LastCurve = 0, {}, tick(), tick()
-DUNE.Lerp = function(a, b, t) return a + (b - a) * t end
+RYZEN.Lerp = function(a, b, t) return a + (b - a) * t end
 
-function DUNE.Curved()
+function RYZEN.Curved()
 if old then
-    local Ball = DUNE.FetchBall()
+    local Ball = RYZEN.FetchBall()
     if not Ball then return false end
     local Zoomies = Ball:FindFirstChild("zoomies")
     if not Zoomies then return false end
@@ -379,7 +379,7 @@ if old then
 
     -- Smooth Lerp of Dot Angle (Radians)
     local Radians = math.asin(math.clamp(Dot, -1, 1))
-    LR = DUNE.Lerp(LR, math.deg(Radians), 0.78)
+    LR = RYZEN.Lerp(LR, math.deg(Radians), 0.78)
     if LR < 0.018 then
         LastWarp = tick()
     end
@@ -401,7 +401,7 @@ if old then
     end
     return Dot < Dot_Threshold
     else
-	local b = DUNE.FetchBall()
+	local b = RYZEN.FetchBall()
 	if not b then return false end
 
 	local zoomies = b:FindFirstChild('zoomies')
@@ -442,7 +442,7 @@ if old then
 	local diff = dir:Dot((d - avgDir).Unit)
 	if (dot - diff) < dth then return true end
 
-	LR = DUNE.Lerp(LR, math.deg(math.asin(math.clamp(dot, -1, 1))), 0.8)
+	LR = RYZEN.Lerp(LR, math.deg(math.asin(math.clamp(dot, -1, 1))), 0.8)
 
 	local warp_time = s < 300 and rt / 1.3 or rt / 1.5
 	local warp_thres = s < 300 and 0.019 or 0.018
@@ -519,7 +519,7 @@ local function StartSlashesParry()
                 delay = math.random(100, 450) / 1000
             end
             if currentTime - lastParryTime >= delay then
-                DUNE.Parry()
+                RYZEN.Parry()
                 SlashesParryCount += 1
                 lastParryTime = currentTime
             end
@@ -763,7 +763,7 @@ MainTab:Toggle({
                     if not isTargetingMe then return end
                     
                     -- Check for curve detection
-                    if DUNE.Curved() then return end
+                    if RYZEN.Curved() then return end
                     
                     -- Check for aerodynamic effects
                     if Aerodynamic and (tick() - Aerodynamic_Time) > 0.6 then
@@ -946,7 +946,7 @@ MainTab:Toggle({
                         if AutoAbility() then return end
                         if SOFD and IsSlashesPending then IsSlashesPending = false StartSlashesParry() end
                         if cooldownProtection() then return end
-                        if not SlashesActive then DUNE.Parry() end
+                        if not SlashesActive then RYZEN.Parry() end
                         Parried = true
                     end
                 end)
@@ -998,7 +998,7 @@ MainTab:Toggle({
             Connections_Manager["Auto Spam"] = RunService.PreSimulation:Connect(function(dt)
                 if not getgenv().Auto_Spam then return end
 
-                local Ball = DUNE.FetchBall()
+                local Ball = RYZEN.FetchBall()
                 if not Ball then return end
 
                 local Zoomies = Ball:FindFirstChild("zoomies")
@@ -1052,7 +1052,7 @@ MainTab:Toggle({
                     and Parries > SpamThreshold then
 
                     for i = 1, SpamSpeed do
-                        spawnFn(DUNE.Parry)
+                        spawnFn(RYZEN.Parry)
                     end
                 end
             end)
@@ -1083,7 +1083,7 @@ MainTab:Toggle({
                 end
                 local char = Player.Character or Player.CharacterAdded:Wait()
                 local primaryPart = char and char.PrimaryPart
-                local ball = DUNE.FetchBall()
+                local ball = RYZEN.FetchBall()
                 if not (primaryPart and ball) then
                     visualizer.Size = Vector3.zero
                     return
@@ -1338,7 +1338,7 @@ ExtrasTab:Toggle({
                     end
                 else
                     if not Animation.track and Animation.current then
-                        DUNE.Play_Anim(Animation.current)
+                        RYZEN.Play_Anim(Animation.current)
                     end
                 end
             end)
@@ -1366,7 +1366,7 @@ ExtrasTab:Dropdown({
         selected_animation = Option
         Animation.current = Option
         if animationsEnabled then
-            DUNE.Play_Anim(Option)
+            RYZEN.Play_Anim(Option)
         end
     end,
 })
@@ -1536,7 +1536,7 @@ end
 local function applyBallTrail()
     if not ballTrailEnabled then return end
     local grad = gradient_trail(ballTrailMainHue, ballTrailGradientHue)
-    for _, b in pairs(DUNE.FetchBalls()) do
+    for _, b in pairs(RYZEN.FetchBalls()) do
         addTrail(b, Vector3.new(0, b.Size.Y / 2, 0), Vector3.new(0, -b.Size.Y / 2, 0), grad)
     end
 end
@@ -1869,7 +1869,7 @@ local RS, WS, CAS = game:GetService("ReplicatedStorage"), workspace, game:GetSer
 local Remotes, Balls, Alive, Runtime = RS.Remotes, WS:WaitForChild("Balls"), WS:WaitForChild("Alive"), WS:WaitForChild("Runtime")
 
 Remotes.ParrySuccessAll.OnClientEvent:Connect(function(_, root)
-     if DUNE.Curved() then LastCurve = tick() end
+     if RYZEN.Curved() then LastCurve = tick() end
 end)
 
 Remotes.ParrySuccess.OnClientEvent:Connect(function()
@@ -1906,3 +1906,4 @@ end)
 if not Alive:FindFirstChild(tostring(Player)) then
     applyPlayerTrail()
 end
+

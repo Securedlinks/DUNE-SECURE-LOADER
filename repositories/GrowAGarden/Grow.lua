@@ -8714,3 +8714,4 @@ end)
 -- ================================================================
 print("🌱 arc.gg Main Script - Fully Loaded with Auto Crafter, Webhook, Event & AutoMove Integration!")
 Library:Notify("🚀 All systems loaded! Crafter, Webhook, Merchant, Event & AutoMove will appear in 2-8 seconds.", 4)
+

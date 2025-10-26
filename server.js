@@ -60,7 +60,7 @@ function generateAdvancedKey() {
     const formats = [
         () => {
             const hex = crypto.randomBytes(16).toString('hex').toUpperCase();
-            return `DUNE_${hex.substring(0, 8)}_${hex.substring(8, 16)}`;
+            return `RYZEN_${hex.substring(0, 8)}_${hex.substring(8, 16)}`;
         },
         () => {
             const base64 = crypto.randomBytes(12).toString('base64').replace(/[+/=]/g, '').toUpperCase();
@@ -1724,7 +1724,7 @@ app.get('/api/admin/export-backup', requireAuth, (req, res) => {
         };
         
         res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', `attachment; filename="dune-backup-${new Date().toISOString().split('T')[0]}.json"`);
+        res.setHeader('Content-Disposition', `attachment; filename="RYZEN-backup-${new Date().toISOString().split('T')[0]}.json"`);
         res.json(backup);
         
         console.log(`💾 System backup exported by admin from ${req.ip}`);
@@ -1771,3 +1771,4 @@ app.listen(PORT, () => {
     console.log(`   📊 System Status: /api/key-status`);
     console.log(`   ⚙️  Admin Controls: /api/admin/rotate-keys`);
 });
+

@@ -1,5 +1,5 @@
--- DUNE Hub
--- Made by DUNE Team
+-- RYZEN Hub
+-- Made by RYZEN Team
 -- Version 4.0 - Prospecting Game Only
 -- Updated: 2025-08-02 - Focused on Prospecting/Mining Games
 
@@ -16,7 +16,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- Function to create notification GUI
 local function createNotification(title, message, isError)
     local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "DUNENotification"
+    screenGui.Name = "RYZENNotification"
     screenGui.Parent = playerGui
     screenGui.ResetOnSpawn = false
     screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -107,7 +107,7 @@ local gameIds = {
 -- Function to validate key with server
 local function validateKeyWithServer(inputKey)
     local success, result = pcall(function()
-        local response = game:HttpGet("https://dune-secure-loader.onrender.com/validate-key?key=" .. inputKey .. "&gameId=" .. tostring(gameId))
+        local response = game:HttpGet("https://RYZEN-secure-loader.onrender.com/validate-key?key=" .. inputKey .. "&gameId=" .. tostring(gameId))
         return response
     end)
     
@@ -135,18 +135,18 @@ local function executeScript(validatedKey)
 
     -- Blade Ball detection (use GameId for all places in the universe or name detection)
     if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/BladeBall/BladeBallLoader.lua?key=" .. serverKey
-        scriptName = "DUNE Blade Ball Hub"
-        print("DUNE Hub: Detected Blade Ball game. Loading Blade Ball loader...")
+        scriptUrl = "https://RYZEN-secure-loader.onrender.com/raw/BladeBall/BladeBallLoader.lua?key=" .. serverKey
+        scriptName = "RYZEN Blade Ball Hub"
+        print("RYZEN Hub: Detected Blade Ball game. Loading Blade Ball loader...")
     -- HYPERSHOT detection (handle teleport like Blade Ball)
     elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/HYPERSHOT/XLOADER.lua?key=" .. serverKey
-        scriptName = "DUNE HYPERSHOT Hub"
-        print("DUNE Hub: Detected HYPERSHOT game. Loading HYPERSHOT loader...")
+        scriptUrl = "https://RYZEN-secure-loader.onrender.com/raw/HYPERSHOT/XLOADER.lua?key=" .. serverKey
+        scriptName = "RYZEN HYPERSHOT Hub"
+        print("RYZEN Hub: Detected HYPERSHOT game. Loading HYPERSHOT loader...")
         -- Listen for teleport and re-execute loader after teleport
         local TeleportService = game:GetService("TeleportService")
         TeleportService.TeleportInitFailed:Connect(function(_, err)
-            warn("DUNE Hub: Teleport failed - ", err)
+            warn("RYZEN Hub: Teleport failed - ", err)
         end)
         -- Use LocalTeleportData to detect teleports instead of deprecated TeleportStateChanged
         spawn(function()
@@ -154,35 +154,35 @@ local function executeScript(validatedKey)
                 wait(1)
                 local teleportData = TeleportService:GetLocalPlayerTeleportData()
                 if teleportData then
-                    print("DUNE Hub: Teleport detected, reloading loader...")
+                    print("RYZEN Hub: Teleport detected, reloading loader...")
                     wait(2) -- Wait for game to fully load
                     local ok, err = pcall(function()
                         local scriptContent = game:HttpGet(scriptUrl)
                         loadstring(scriptContent)()
                     end)
-                    if not ok then warn("DUNE Hub: Failed to reload HYPERSHOT loader after teleport", err) end
+                    if not ok then warn("RYZEN Hub: Failed to reload HYPERSHOT loader after teleport", err) end
                     break
                 end
             end
         end)
     -- Fish-it detection
     elseif gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/fISH-it/Fish-Loader?key=" .. serverKey
-        scriptName = "DUNE Fish-it Hub"
-        print("DUNE Hub: Detected Fish-it game. Loading Fish-it loader...")
+        scriptUrl = "https://RYZEN-secure-loader.onrender.com/raw/fISH-it/Fish-Loader?key=" .. serverKey
+        scriptName = "RYZEN Fish-it Hub"
+        print("RYZEN Hub: Detected Fish-it game. Loading Fish-it loader...")
     else
         -- Check if this is a prospecting/mining game
         local isProspectingGame = false
         -- First check if it's the specific prospecting game ID
         if gameId == gameIds.prospecting then
             isProspectingGame = true
-            print("DUNE Hub: Detected specific prospecting game by ID: " .. tostring(gameId))
+            print("RYZEN Hub: Detected specific prospecting game by ID: " .. tostring(gameId))
         end
         -- Check game name for prospecting-related keywords
         if not isProspectingGame and (gameName:find("PROSPECT") or gameName:find("MINING") or gameName:find("DIG") or 
            gameName:find("GOLD") or gameName:find("PAN") or gameName:find("MINER")) then
             isProspectingGame = true
-            print("DUNE Hub: Detected prospecting game by name: " .. gameName)
+            print("RYZEN Hub: Detected prospecting game by name: " .. gameName)
         end
         -- Check workspace for prospecting game objects
         if not isProspectingGame then
@@ -194,7 +194,7 @@ local function executeScript(validatedKey)
                workspace.NPCs:FindFirstChild("StarterTown") or 
                workspace.NPCs:FindFirstChild("Volcano")) then
                 isProspectingGame = true
-                print("DUNE Hub: Detected prospecting game by workspace objects")
+                print("RYZEN Hub: Detected prospecting game by workspace objects")
             end
         end
         -- Check player for prospecting-related stats
@@ -202,17 +202,17 @@ local function executeScript(validatedKey)
             local stats = player.Stats
             if stats:FindFirstChild("Capacity") or stats:FindFirstChild("DigSpeed") then
                 isProspectingGame = true
-                print("DUNE Hub: Detected prospecting game by player stats")
+                print("RYZEN Hub: Detected prospecting game by player stats")
             end
         end
 
         if isProspectingGame then
-            scriptUrl = "https://dune-secure-loader.onrender.com/raw/PROSPECTING/ProspectingLoader.lua?key=" .. serverKey
-            scriptName = "DUNE Prospecting Hub"
-            print("DUNE Hub: Loading specialized script...")
+            scriptUrl = "https://RYZEN-secure-loader.onrender.com/raw/PROSPECTING/ProspectingLoader.lua?key=" .. serverKey
+            scriptName = "RYZEN Prospecting Hub"
+            print("RYZEN Hub: Loading specialized script...")
         else
             createNotification("❌ Unsupported Game", "This hub only supports prospecting/mining, Blade Ball, HYPERSHOT, or Fish-it games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
-            error("DUNE Hub: This game is not supported. Only prospecting/mining, Blade Ball, HYPERSHOT, or Fish-it games are supported.")
+            error("RYZEN Hub: This game is not supported. Only prospecting/mining, Blade Ball, HYPERSHOT, or Fish-it games are supported.")
             return
         end
     end
@@ -223,9 +223,9 @@ local function executeScript(validatedKey)
             loadstring(scriptContent)()
         end)
         if success then
-            print("DUNE Hub: Script loaded!")
+            print("RYZEN Hub: Script loaded!")
         else
-            warn("DUNE Hub: Failed to load script.")
+            warn("RYZEN Hub: Failed to load script.")
         end
     end)
 end
@@ -234,7 +234,7 @@ end
 local function main()
     -- Check if keyless mode is enabled
     if KEYLESS_MODE then
-        print("DUNE Hub: Running in keyless mode...")
+        print("RYZEN Hub: Running in keyless mode...")
         
         -- Show notification for keyless execution
         local gameName = ""
@@ -246,13 +246,13 @@ local function main()
         end
 
         if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
-            createNotification("🔓 Keyless Mode", "Loading DUNE Blade Ball Hub...", false)
+            createNotification("🔓 Keyless Mode", "Loading RYZEN Blade Ball Hub...", false)
         elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
-            createNotification("🔓 Keyless Mode", "Loading DUNE HYPERSHOT Hub...", false)
+            createNotification("🔓 Keyless Mode", "Loading RYZEN HYPERSHOT Hub...", false)
         elseif gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
-            createNotification("🔓 Keyless Mode", "Loading DUNE Fish-it Hub...", false)
+            createNotification("🔓 Keyless Mode", "Loading RYZEN Fish-it Hub...", false)
         else
-            createNotification("🔓 Keyless Mode", "Loading DUNE Prospecting Hub...", false)
+            createNotification("🔓 Keyless Mode", "Loading RYZEN Prospecting Hub...", false)
         end
 
         executeScript("keyless")
@@ -265,25 +265,25 @@ local function main()
     -- Check if script_key variable exists
     if not userKey then
         createNotification("⚠️ No Key Provided", "Please use the format:\nscript_key=\"YOUR_KEY_HERE\";\n(loadstring...)()", true)
-        error("DUNE Hub: No key provided! Please use the format:\n" ..
+        error("RYZEN Hub: No key provided! Please use the format:\n" ..
               'script_key="YOUR_KEY_HERE";\n' ..
-              '(loadstring or load)(game:HttpGet("https://dunora.me//raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
+              '(loadstring or load)(game:HttpGet("https://dunora.me//raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
         return
     end
     
     -- Check if key is empty or placeholder
     if userKey == "" or userKey == "PASTEKEYHERE" then
         createNotification("⚠️ Invalid Key Format", "Please replace PASTEKEYHERE with your actual key.\nGet a key from: https://dunora.me/", true)
-        error("DUNE Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
+        error("RYZEN Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
               "Get a valid key from: https://dunora.me/getkey")
         return
     end
     
-    print("DUNE Hub: Validating key...")
+    print("RYZEN Hub: Validating key...")
     
     -- Validate key with server
     if validateKeyWithServer(userKey) then
-        print("DUNE Hub: Key validated successfully!")
+        print("RYZEN Hub: Key validated successfully!")
 
         -- Show correct notification for the detected game
         local gameName = ""
@@ -295,23 +295,24 @@ local function main()
         end
 
         if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
-            createNotification("✅ Key Valid", "Loading DUNE Blade Ball Hub...", false)
+            createNotification("✅ Key Valid", "Loading RYZEN Blade Ball Hub...", false)
         elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
-            createNotification("✅ Key Valid", "Loading DUNE HYPERSHOT Hub...", false)
+            createNotification("✅ Key Valid", "Loading RYZEN HYPERSHOT Hub...", false)
         elseif gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
-            createNotification("✅ Key Valid", "Loading DUNE Fish-it Hub...", false)
+            createNotification("✅ Key Valid", "Loading RYZEN Fish-it Hub...", false)
         else
-            createNotification("✅ Key Valid", "Loading DUNE Prospecting Hub...", false)
+            createNotification("✅ Key Valid", "Loading RYZEN Prospecting Hub...", false)
         end
 
         executeScript(userKey)
     else
-        print("DUNE Hub: Invalid key!")
+        print("RYZEN Hub: Invalid key!")
         createNotification("❌ Invalid Key", "Please check your key and try again.\nGet a valid key from: https://dunora.me", true)
-        error("DUNE Hub: Invalid key! Please check your key and try again.\n" ..
+        error("RYZEN Hub: Invalid key! Please check your key and try again.\n" ..
               "Get a valid key from: https://dunora.me/getkey")
     end
 end
 
 -- Execute main function
 main()
+

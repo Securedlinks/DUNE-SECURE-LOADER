@@ -598,7 +598,7 @@ end
 
 syde:Load({
     Logo = '87460959880302',
-    Name = gradient("DUNE", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("FISH IT", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
+    Name = gradient("RYZEN", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("FISH IT", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
     Status = 'Stable',
     Accent = Color3.fromHex("#00FF87"),
     HitBox =  Color3.fromHex("#00FF87"),
@@ -620,7 +620,7 @@ syde:Load({
 })
 
 local Window = syde:Init({
-    Title = 'DUNE';
+    Title = 'RYZEN';
     SubText = ''
 })
 
@@ -1085,7 +1085,7 @@ local function stopAutoFish()
 end
 
 -- Home Tab - Welcome and Info
-HomeTab:Section('Welcome to DUNE Fish IT', '87460959880302')
+HomeTab:Section('Welcome to RYZEN Fish IT', '87460959880302')
 
 HomeTab:Button({
     Title = 'Script Information',
@@ -1664,7 +1664,7 @@ local function sendWebhookNotification(fish, variant, weight)
                     }
                 },
                 ["footer"] = {
-                    ["text"] = "DUNE Fish IT"
+                    ["text"] = "RYZEN Fish IT"
                 },
                 ["timestamp"] = DateTime.now():ToIsoDate()
             }
@@ -1782,7 +1782,7 @@ WebhookTab:Button({
             ["embeds"] = {
                 {
                     ["title"] = "ðŸ§ª Webhook Test",
-                    ["description"] = "This is a test message from DUNE Fish IT",
+                    ["description"] = "This is a test message from RYZEN Fish IT",
                     ["color"] = 65280, -- Green color
                     ["fields"] = {
                         {
@@ -1797,7 +1797,7 @@ WebhookTab:Button({
                         }
                     },
                     ["footer"] = {
-                        ["text"] = "DUNE Fish IT - Webhook Test"
+                        ["text"] = "RYZEN Fish IT - Webhook Test"
                     },
                     ["timestamp"] = DateTime.now():ToIsoDate()
                 }
@@ -1908,4 +1908,5 @@ WebhookTab:Toggle({
         end
     end,
 })
+
 

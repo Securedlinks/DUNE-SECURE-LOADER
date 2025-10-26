@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Get Your Script Key - DUNE Hub</title>
+    <title>Get Your Script Key - RYZEN Hub</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
@@ -731,7 +731,7 @@
     <div class="container">
         <div class="glass-container">
             <div class="header">
-                <h1><i class="fas fa-key"></i> DUNE Hub</h1>
+                <h1><i class="fas fa-key"></i> RYZEN Hub</h1>
                 <p>Experience the next generation of scripting</p>
             </div>
             
@@ -741,8 +741,8 @@
                 <div class="keyless-title">KEYLESS MODE ACTIVE</div>
                 <div class="keyless-subtitle">No keys required! Scripts are publicly accessible</div>
                 <div class="keyless-script">
-<span class="code-comment">-- DUNE Hub Script (Keyless Mode)</span>
-<span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://dunora.me/raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
+<span class="code-comment">-- RYZEN Hub Script (Keyless Mode)</span>
+<span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://dunora.me/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
                 </div>
                 <button class="btn btn-secondary" onclick="copyKeylessScript()">
                     <i class="fas fa-copy"></i>
@@ -796,9 +796,9 @@
                         Script Implementation
                     </div>
                     <div class="code-block" id="codeBlock">
-<span class="code-comment">-- DUNE Hub Script</span>
+<span class="code-comment">-- RYZEN Hub Script</span>
 <span class="code-keyword">script_key</span> = <span class="code-string" id="keyPlaceholder">"YOUR_KEY_HERE"</span>
-<span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://dunora.me/raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
+<span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://dunora.me/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
                     </div>
                     <p style="color: #71717a; font-size: 0.9rem; margin-top: 12px;">
                         Generate a key to automatically populate the script
@@ -1031,7 +1031,7 @@
 
         function copyScript() {
             if (currentKey) {
-                const fullScript = `-- DUNE Hub Script\nscript_key = "${currentKey}"\nloadstring(game:HttpGet("https://dunora.me/raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
+                const fullScript = `-- RYZEN Hub Script\nscript_key = "${currentKey}"\nloadstring(game:HttpGet("https://dunora.me/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
                 
                 navigator.clipboard.writeText(fullScript).then(function() {
                     const copyScriptBtn = document.getElementById('copyScriptBtn');
@@ -1051,7 +1051,7 @@
         }
 
         function copyKeylessScript() {
-            const keylessScript = `-- DUNE Hub Script (Keyless Mode)\nloadstring(game:HttpGet("https://dunora.me/raw/DUNE-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
+            const keylessScript = `-- RYZEN Hub Script (Keyless Mode)\nloadstring(game:HttpGet("https://dunora.me/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
             
             navigator.clipboard.writeText(keylessScript).then(function() {
                 const btn = event.target.closest('button');
@@ -1093,3 +1093,4 @@
     </script>
 </body>
 </html>
+

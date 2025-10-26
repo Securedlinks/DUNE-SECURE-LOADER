@@ -1,22 +1,22 @@
--- DUNE fISH Game Loader
+-- RYZEN fISH Game Loader
 -- Loads the main fISH script after validation
 -- Version 1.0
 
-print("DUNE Hub: Loading fISH Script...")
+print("RYZEN Hub: Loading fISH Script...")
 
 -- Load the main script
 local success, errorMsg = pcall(function()
-    local scriptContent = game:HttpGet("https://dune-secure-loader.onrender.com/raw/fISH-it/MAIN?key=U2VjdXJlQXV0aEtleQ")
-    print("DUNE Hub: fISH Script (" .. #scriptContent .. " characters)")
+    local scriptContent = game:HttpGet("https://RYZEN-secure-loader.onrender.com/raw/fISH-it/MAIN?key=U2VjdXJlQXV0aEtleQ")
+    print("RYZEN Hub: fISH Script (" .. #scriptContent .. " characters)")
 
     -- Execute the fISH script
     loadstring(scriptContent)()
 end)
 
 if success then
-    print("DUNE Hub: fISH Script loaded successfully!")
+    print("RYZEN Hub: fISH Script loaded successfully!")
 else
-    warn("DUNE Hub: Failed to load fish Script - " .. tostring(errorMsg))
+    warn("RYZEN Hub: Failed to load fish Script - " .. tostring(errorMsg))
     
     -- Show error notification if possible
     pcall(function()
@@ -25,7 +25,7 @@ else
         local playerGui = player:WaitForChild("PlayerGui")
         
         local screenGui = Instance.new("ScreenGui")
-        screenGui.Name = "DUNEError"
+        screenGui.Name = "RYZENError"
         screenGui.Parent = playerGui
         screenGui.ResetOnSpawn = false
         
@@ -54,3 +54,4 @@ else
         game:GetService("Debris"):AddItem(screenGui, 5)
     end)
 end
+

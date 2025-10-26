@@ -21,7 +21,7 @@ end
 
 syde:Load({
     Logo = '87460959880302',
-    Name = gradient("DUNE", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("HYPERSHOT", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
+    Name = gradient("RYZEN", Color3.fromHex("#32CD32"), Color3.fromHex("#00FF00")) .. ' - ' .. gradient("HYPERSHOT", Color3.fromHex("#00FF87"), Color3.fromHex("#60EFFF")),
     Status = 'Stable',
     Accent = Color3.fromHex("#00FF87"),
     HitBox =  Color3.fromHex("#00FF87"),
@@ -43,7 +43,7 @@ syde:Load({
 })
 
 local Window = syde:Init({
-    Title = 'DUNE';
+    Title = 'RYZEN';
     SubText = ''
 })
 
@@ -2526,3 +2526,4 @@ TriggerBotTab:Dropdown({
         TriggerBotKey = Value
     end,
 })
+

@@ -4420,3 +4420,4 @@ SaveManager:LoadAutoloadConfig()
 
 print("🎯 arc.gg Loaded!")
 print("📖 Use the toggles to enable Auto Equip Shovel and Auto Dig")
+

@@ -805,3 +805,4 @@ if (localStorage.getItem('vulpine_first_load') !== 'false') {
         localStorage.setItem('vulpine_first_load', 'false');
     }, 1000);
 }
+

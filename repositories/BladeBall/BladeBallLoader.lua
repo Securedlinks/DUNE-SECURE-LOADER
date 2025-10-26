@@ -1,27 +1,27 @@
--- DUNE Blade Ball Loader
+-- RYZEN Blade Ball Loader
 -- Loads the main Blade Ball script only in the correct game
 
--- DUNE Blade Ball Loader
+-- RYZEN Blade Ball Loader
 -- Loads the main Blade Ball script
 
-print("DUNE Hub: Loading Blade Ball Script...")
+print("RYZEN Hub: Loading Blade Ball Script...")
 
 local success, errorMsg = pcall(function()
-    local scriptContent = game:HttpGet("https://dune-secure-loader.onrender.com/raw/BladeBall/MAIN?key=U2VjdXJlQXV0aEtleQ")
-    print("DUNE Hub: Downloaded Blade Ball script (" .. #scriptContent .. " characters)")
+    local scriptContent = game:HttpGet("https://RYZEN-secure-loader.onrender.com/raw/BladeBall/MAIN?key=U2VjdXJlQXV0aEtleQ")
+    print("RYZEN Hub: Downloaded Blade Ball script (" .. #scriptContent .. " characters)")
     loadstring(scriptContent)()
 end)
 
 if success then
-    print("DUNE Hub: Blade Ball Script loaded successfully!")
+    print("RYZEN Hub: Blade Ball Script loaded successfully!")
 else
-    warn("DUNE Hub: Failed to load Blade Ball Script - " .. tostring(errorMsg))
+    warn("RYZEN Hub: Failed to load Blade Ball Script - " .. tostring(errorMsg))
     pcall(function()
         local Players = game:GetService("Players")
         local player = Players.LocalPlayer
         local playerGui = player:WaitForChild("PlayerGui")
         local screenGui = Instance.new("ScreenGui")
-        screenGui.Name = "DUNEError"
+        screenGui.Name = "RYZENError"
         screenGui.Parent = playerGui
         screenGui.ResetOnSpawn = false
         local frame = Instance.new("Frame")
@@ -45,4 +45,5 @@ else
         game:GetService("Debris"):AddItem(screenGui, 5)
     end)
 end
+
 
