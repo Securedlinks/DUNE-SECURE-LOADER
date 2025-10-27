@@ -1,7 +1,7 @@
 -- RYZEN Hub
 -- Made by RYZEN Team
--- Version 4.0 - Prospecting Game Only
--- Updated: 2025-08-02 - Focused on Prospecting/Mining Games
+-- Version 4.0 - FISH IT Game Only
+-- Updated: 2025-08-02 - Focused on FISH IT Game
 
 -- Configuration
 local KEYLESS_MODE = false -- Set to true to run without key validation
@@ -97,11 +97,7 @@ end
 local gameId = game.PlaceId
 local gameGameId = game.GameId
 local gameIds = {
-    prospecting = 129827112113663, -- Main prospecting game ID (PlaceId)
-    bladeball = 7202951671, -- Blade Ball game universe ID (GameId)
-    hypershot = 17516596118, -- HYPERSHOT main place ID
-    fishit = 121864768012064, -- Fish-it game ID (PlaceId)
-    -- Add more game IDs here if needed
+    fishit = 121864768012064, -- FISH IT game ID (PlaceId)
 }
 
 -- Function to validate key with server
@@ -133,88 +129,15 @@ local function executeScript(validatedKey)
         gameName = string.upper(info.Name)
     end
 
-    -- Blade Ball detection (use GameId for all places in the universe or name detection)
-    if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
-        scriptUrl = "https://RYZEN-secure-loader.onrender.com/raw/BladeBall/BladeBallLoader.lua?key=" .. serverKey
-        scriptName = "RYZEN Blade Ball Hub"
-        print("RYZEN Hub: Detected Blade Ball game. Loading Blade Ball loader...")
-    -- HYPERSHOT detection (handle teleport like Blade Ball)
-    elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
-        scriptUrl = "https://RYZEN-secure-loader.onrender.com/raw/HYPERSHOT/XLOADER.lua?key=" .. serverKey
-        scriptName = "RYZEN HYPERSHOT Hub"
-        print("RYZEN Hub: Detected HYPERSHOT game. Loading HYPERSHOT loader...")
-        -- Listen for teleport and re-execute loader after teleport
-        local TeleportService = game:GetService("TeleportService")
-        TeleportService.TeleportInitFailed:Connect(function(_, err)
-            warn("RYZEN Hub: Teleport failed - ", err)
-        end)
-        -- Use LocalTeleportData to detect teleports instead of deprecated TeleportStateChanged
-        spawn(function()
-            while true do
-                wait(1)
-                local teleportData = TeleportService:GetLocalPlayerTeleportData()
-                if teleportData then
-                    print("RYZEN Hub: Teleport detected, reloading loader...")
-                    wait(2) -- Wait for game to fully load
-                    local ok, err = pcall(function()
-                        local scriptContent = game:HttpGet(scriptUrl)
-                        loadstring(scriptContent)()
-                    end)
-                    if not ok then warn("RYZEN Hub: Failed to reload HYPERSHOT loader after teleport", err) end
-                    break
-                end
-            end
-        end)
-    -- Fish-it detection
-    elseif gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
-        scriptUrl = "https://RYZEN-secure-loader.onrender.com/raw/fISH-it/Fish-Loader?key=" .. serverKey
-        scriptName = "RYZEN Fish-it Hub"
-        print("RYZEN Hub: Detected Fish-it game. Loading Fish-it loader...")
+    -- FISH IT detection
+    if gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/FISH-IT/FISHLOADER?key=" .. serverKey
+        scriptName = "RYZEN FISH IT Hub"
+        print("RYZEN Hub: Detected FISH IT game. Loading FISH IT loader...")
     else
-        -- Check if this is a prospecting/mining game
-        local isProspectingGame = false
-        -- First check if it's the specific prospecting game ID
-        if gameId == gameIds.prospecting then
-            isProspectingGame = true
-            print("RYZEN Hub: Detected specific prospecting game by ID: " .. tostring(gameId))
-        end
-        -- Check game name for prospecting-related keywords
-        if not isProspectingGame and (gameName:find("PROSPECT") or gameName:find("MINING") or gameName:find("DIG") or 
-           gameName:find("GOLD") or gameName:find("PAN") or gameName:find("MINER")) then
-            isProspectingGame = true
-            print("RYZEN Hub: Detected prospecting game by name: " .. gameName)
-        end
-        -- Check workspace for prospecting game objects
-        if not isProspectingGame then
-            if workspace:FindFirstChild("NPCs") and (
-               workspace.NPCs:FindFirstChild("Beach") or 
-               workspace.NPCs:FindFirstChild("Cavern") or 
-               workspace.NPCs:FindFirstChild("Delta") or 
-               workspace.NPCs:FindFirstChild("RiverTown") or 
-               workspace.NPCs:FindFirstChild("StarterTown") or 
-               workspace.NPCs:FindFirstChild("Volcano")) then
-                isProspectingGame = true
-                print("RYZEN Hub: Detected prospecting game by workspace objects")
-            end
-        end
-        -- Check player for prospecting-related stats
-        if not isProspectingGame and player:FindFirstChild("Stats") then
-            local stats = player.Stats
-            if stats:FindFirstChild("Capacity") or stats:FindFirstChild("DigSpeed") then
-                isProspectingGame = true
-                print("RYZEN Hub: Detected prospecting game by player stats")
-            end
-        end
-
-        if isProspectingGame then
-            scriptUrl = "https://RYZEN-secure-loader.onrender.com/raw/PROSPECTING/ProspectingLoader.lua?key=" .. serverKey
-            scriptName = "RYZEN Prospecting Hub"
-            print("RYZEN Hub: Loading specialized script...")
-        else
-            createNotification("❌ Unsupported Game", "This hub only supports prospecting/mining, Blade Ball, HYPERSHOT, or Fish-it games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
-            error("RYZEN Hub: This game is not supported. Only prospecting/mining, Blade Ball, HYPERSHOT, or Fish-it games are supported.")
-            return
-        end
+        createNotification("❌ Unsupported Game", "This hub only supports FISH IT games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
+        error("RYZEN Hub: This game is not supported. Only FISH IT games are supported.")
+        return
     end
 
     spawn(function()
@@ -245,14 +168,10 @@ local function main()
             gameName = string.upper(info.Name)
         end
 
-        if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
-            createNotification("🔓 Keyless Mode", "Loading RYZEN Blade Ball Hub...", false)
-        elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
-            createNotification("🔓 Keyless Mode", "Loading RYZEN HYPERSHOT Hub...", false)
-        elseif gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
-            createNotification("🔓 Keyless Mode", "Loading RYZEN Fish-it Hub...", false)
+        if gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
+            createNotification("🔓 Keyless Mode", "Loading RYZEN FISH IT Hub...", false)
         else
-            createNotification("🔓 Keyless Mode", "Loading RYZEN Prospecting Hub...", false)
+            createNotification("🔓 Keyless Mode", "Checking game support...", false)
         end
 
         executeScript("keyless")
@@ -294,14 +213,10 @@ local function main()
             gameName = string.upper(info.Name)
         end
 
-        if gameGameId == gameIds.bladeball or gameName:find("BLADE BALL") then
-            createNotification("✅ Key Valid", "Loading RYZEN Blade Ball Hub...", false)
-        elseif gameId == gameIds.hypershot or gameName:find("HYPERSHOT") then
-            createNotification("✅ Key Valid", "Loading RYZEN HYPERSHOT Hub...", false)
-        elseif gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
-            createNotification("✅ Key Valid", "Loading RYZEN Fish-it Hub...", false)
+        if gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
+            createNotification("✅ Key Valid", "Loading RYZEN FISH IT Hub...", false)
         else
-            createNotification("✅ Key Valid", "Loading RYZEN Prospecting Hub...", false)
+            createNotification("✅ Key Valid", "Checking game support...", false)
         end
 
         executeScript(userKey)
