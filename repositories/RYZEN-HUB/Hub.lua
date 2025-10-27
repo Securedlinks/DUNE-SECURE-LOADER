@@ -103,7 +103,7 @@ local gameIds = {
 -- Function to validate key with server
 local function validateKeyWithServer(inputKey)
     local success, result = pcall(function()
-        local response = game:HttpGet("https://RYZEN-secure-loader.onrender.com/validate-key?key=" .. inputKey .. "&gameId=" .. tostring(gameId))
+        local response = game:HttpGet("https://dune-secure-loader.onrender.com/validate-key?key=" .. inputKey .. "&gameId=" .. tostring(gameId))
         return response
     end)
     
