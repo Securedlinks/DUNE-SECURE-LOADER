@@ -1,5 +1,5 @@
--- RYZEN Hub
--- Made by RYZEN Team
+-- Vex Hub
+-- Made by Vex Team
 -- Version 4.0 - The Forge Game Only
 -- Updated: 2025-08-02 - Focused on The Forge Game
 
@@ -16,7 +16,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- Function to create notification GUI
 local function createNotification(title, message, isError)
     local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "RYZENNotification"
+    screenGui.Name = "VexNotification"
     screenGui.Parent = playerGui
     screenGui.ResetOnSpawn = false
     screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -97,7 +97,7 @@ end
 local gameId = game.PlaceId
 local gameGameId = game.GameId
 local gameIds = {
-    theforge = 76558904092080, -- The Forge game ID (PlaceId)
+    theforge = {76558904092080, 129009554587176}, -- The Forge game IDs (PlaceIds)
 }
 
 -- Function to validate key with server
@@ -130,13 +130,20 @@ local function executeScript(validatedKey)
     end
 
     -- The Forge detection
-    if gameId == gameIds.theforge or gameName:find("FORGE") or gameName:find("THE FORGE") then
+    local isTheForge = false
+    for _, placeId in ipairs(gameIds.theforge) do
+        if gameId == placeId then
+            isTheForge = true
+            break
+        end
+    end
+    if isTheForge or gameName:find("FORGE") or gameName:find("THE FORGE") then
         scriptUrl = "https://dune-secure-loader.onrender.com/raw/THE-FORGE/ForgeLoader.lua?key=" .. serverKey
-        scriptName = "RYZEN The Forge Hub"
-        print("RYZEN Hub: Detected The Forge game. Loading The Forge loader...")
+        scriptName = "Vex The Forge Hub"
+        print("Vex Hub: Detected The Forge game. Loading The Forge loader...")
     else
         createNotification("❌ Unsupported Game", "This hub only supports The Forge games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
-        error("RYZEN Hub: This game is not supported. Only The Forge games are supported.")
+        error("Vex Hub: This game is not supported. Only The Forge games are supported.")
         return
     end
 
@@ -157,7 +164,7 @@ end
 local function main()
     -- Check if keyless mode is enabled
     if KEYLESS_MODE then
-        print("RYZEN Hub: Running in keyless mode...")
+        print("Vex Hub: Running in keyless mode...")
         
         -- Show notification for keyless execution
         local gameName = ""
@@ -168,8 +175,15 @@ local function main()
             gameName = string.upper(info.Name)
         end
 
-        if gameId == gameIds.theforge or gameName:find("FORGE") or gameName:find("THE FORGE") then
-            createNotification("🔓 Keyless Mode", "Loading RYZEN The Forge Hub...", false)
+        local isTheForge = false
+        for _, placeId in ipairs(gameIds.theforge) do
+            if gameId == placeId then
+                isTheForge = true
+                break
+            end
+        end
+        if isTheForge or gameName:find("FORGE") or gameName:find("THE FORGE") then
+            createNotification("🔓 Keyless Mode", "Loading Vex The Forge Hub...", false)
         else
             createNotification("🔓 Keyless Mode", "Checking game support...", false)
         end
@@ -184,25 +198,25 @@ local function main()
     -- Check if script_key variable exists
     if not userKey then
         createNotification("⚠️ No Key Provided", "Please use the format:\nscript_key=\"YOUR_KEY_HERE\";\n(loadstring...)()", true)
-        error("RYZEN Hub: No key provided! Please use the format:\n" ..
+        error("Vex Hub: No key provided! Please use the format:\n" ..
               'script_key="YOUR_KEY_HERE";\n' ..
-              '(loadstring or load)(game:HttpGet("https://ry-zen.studio/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
+              '(loadstring or load)(game:HttpGet("https://ry-zen.studio/raw/VexHub/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
         return
     end
     
     -- Check if key is empty or placeholder
     if userKey == "" or userKey == "PASTEKEYHERE" then
         createNotification("⚠️ Invalid Key Format", "Please replace PASTEKEYHERE with your actual key.\nGet a key from: https://ry-zen.studio/", true)
-        error("RYZEN Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
+        error("Vex Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
               "Get a valid key from: https://ry-zen.studio/getkey")
         return
     end
     
-    print("RYZEN Hub: Validating key...")
+    print("Vex Hub: Validating key...")
     
     -- Validate key with server
     if validateKeyWithServer(userKey) then
-        print("RYZEN Hub: Key validated successfully!")
+        print("Vex Hub: Key validated successfully!")
 
         -- Show correct notification for the detected game
         local gameName = ""
@@ -213,17 +227,24 @@ local function main()
             gameName = string.upper(info.Name)
         end
 
-        if gameId == gameIds.theforge or gameName:find("FORGE") or gameName:find("THE FORGE") then
-            createNotification("✅ Key Valid", "Loading RYZEN The Forge Hub...", false)
+        local isTheForge = false
+        for _, placeId in ipairs(gameIds.theforge) do
+            if gameId == placeId then
+                isTheForge = true
+                break
+            end
+        end
+        if isTheForge or gameName:find("FORGE") or gameName:find("THE FORGE") then
+            createNotification("✅ Key Valid", "Loading Vex The Forge Hub...", false)
         else
             createNotification("✅ Key Valid", "Checking game support...", false)
         end
 
         executeScript(userKey)
     else
-        print("RYZEN Hub: Invalid key!")
+        print("Vex Hub: Invalid key!")
         createNotification("❌ Invalid Key", "Please check your key and try again.\nGet a valid key from: https://ry-zen.studio", true)
-        error("RYZEN Hub: Invalid key! Please check your key and try again.\n" ..
+        error("Vex Hub: Invalid key! Please check your key and try again.\n" ..
               "Get a valid key from: https://ry-zen.studio/getkey")
     end
 end
