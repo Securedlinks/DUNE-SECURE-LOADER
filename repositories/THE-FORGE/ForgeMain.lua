@@ -46,5 +46,5 @@ local teleportInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORG
 teleportInit(Window, syde)
 
 -- Load Misc tab (fixed with syde parameter)
-local miscInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/Webhook.lua?key=U2VjdXJlQXV0aEtleQ"))()
+local miscInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/Misc.lua?key=U2VjdXJlQXV0aEtleQ"))()
 miscInit(Window, syde)
