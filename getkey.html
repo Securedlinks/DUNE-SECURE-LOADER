@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Get Your Script Key - RYZEN Hub</title>
+    <title>Get Your Script Key - Vex Hub</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
@@ -731,7 +731,7 @@
     <div class="container">
         <div class="glass-container">
             <div class="header">
-                <h1><i class="fas fa-key"></i> RYZEN Hub</h1>
+                <h1><i class="fas fa-key"></i> Vex Hub</h1>
                 <p>Experience the next generation of scripting</p>
             </div>
             
@@ -741,7 +741,7 @@
                 <div class="keyless-title">KEYLESS MODE ACTIVE</div>
                 <div class="keyless-subtitle">No keys required! Scripts are publicly accessible</div>
                 <div class="keyless-script">
-<span class="code-comment">-- RYZEN Hub Script (Keyless Mode)</span>
+<span class="code-comment">-- Vex Hub Script (Keyless Mode)</span>
 <span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://ry-zen.studio/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
                 </div>
                 <button class="btn btn-secondary" onclick="copyKeylessScript()">
@@ -796,7 +796,7 @@
                         Script Implementation
                     </div>
                     <div class="code-block" id="codeBlock">
-<span class="code-comment">-- RYZEN Hub Script</span>
+<span class="code-comment">-- Vex Hub Script</span>
 <span class="code-keyword">script_key</span> = <span class="code-string" id="keyPlaceholder">"YOUR_KEY_HERE"</span>
 <span class="code-function">loadstring</span>(<span class="code-function">game</span>:<span class="code-function">HttpGet</span>(<span class="code-string">"https://ry-zen.studio/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"</span>))()
                     </div>
@@ -825,21 +825,21 @@
                 
                 <div class="games-grid" style="justify-content: center;">
                     <div class="game-card" style="max-width: 500px; position: relative; overflow: hidden;">
-                        <img src="https://tr.rbxcdn.com/180DAY-be35f2073fc57acf2b029d4263e94790/768/432/Image/Webp/noFilter" 
-                             alt="FISH IT Game" 
+                        <img src="https://assetsio.gnwcdn.com/the-forge-codes.jpg?width=690&quality=85&format=jpg&dpr=3&auto=webp" 
+                             alt="The Forge Game" 
                              style="width: 100%; height: 200px; object-fit: cover; border-radius: 16px 16px 0 0;">
                         <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; 
                                     background: linear-gradient(135deg, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.3) 100%); 
                                     display: flex; align-items: center; justify-content: center; 
                                     border-radius: 16px 16px 0 0;">
                             <div style="text-align: center; color: white;">
-                                <div style="font-size: 2rem; font-weight: 700; margin-bottom: 8px; text-shadow: 2px 2px 4px rgba(0,0,0,0.8);">FISH IT</div>
+                                <div style="font-size: 2rem; font-weight: 700; margin-bottom: 8px; text-shadow: 2px 2px 4px rgba(0,0,0,0.8);">THE FORGE</div>
                                 <div style="font-size: 1rem; opacity: 0.9;">Now Supported</div>
                             </div>
                         </div>
                         <div style="padding: 20px;">
                             <div class="game-description" style="color: #a1a1aa; margin-bottom: 16px;">
-                                FISH IT is now fully supported by RYZEN Hub!
+                                The Forge is now fully supported by Vex Hub!
                             </div>
                             <div class="game-status">
                                 <div class="status-dot"></div>
@@ -1013,7 +1013,7 @@
 
         function copyScript() {
             if (currentKey) {
-                const fullScript = `-- RYZEN Hub Script\nscript_key = "${currentKey}"\nloadstring(game:HttpGet("https://ry-zen.studio/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
+                const fullScript = `-- Vex Hub Script\nscript_key = "${currentKey}"\nloadstring(game:HttpGet("https://ry-zen.studio/raw/RYZEN-HUB/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()`;
                 
                 navigator.clipboard.writeText(fullScript).then(function() {
                     const copyScriptBtn = document.getElementById('copyScriptBtn');
