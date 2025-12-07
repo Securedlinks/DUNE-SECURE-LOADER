@@ -736,7 +736,7 @@
             </div>
             
             <!-- Keyless Mode Banner -->
-            <div class="keyless-banner" id="keylessBanner">
+            <div class="keyless-banner active" id="keylessBanner">
                 <div class="keyless-icon">🔓</div>
                 <div class="keyless-title">KEYLESS MODE ACTIVE</div>
                 <div class="keyless-subtitle">No keys required! Scripts are publicly accessible</div>
@@ -751,43 +751,9 @@
             </div>
 
             <div class="content-grid">
-                <div class="glass-card key-generator">
-                    <div class="card-title">
-                        <i class="fas fa-bolt"></i>
-                        Advanced Key Generator
-                    </div>
-
-                    <div class="status-bar">
-                        <div class="status-item">
-                            <div class="status-value" id="systemStatus">
-                                <span class="status-indicator status-online" id="statusIndicator"></span>
-                                <span id="statusText">Online</span>
-                            </div>
-                            <div class="status-label">System Status</div>
-                        </div>
-                        <div class="status-item">
-                            <div class="status-value" id="availableKeys">-</div>
-                            <div class="status-label">Available Keys</div>
-                        </div>
-                        <div class="status-item">
-                            <div class="status-value" id="totalGenerated">-</div>
-                            <div class="status-label">Generated Today</div>
-                        </div>
-                    </div>
-
-                    <button class="btn" id="generateBtn" onclick="generateKey()">
-                        <i class="fas fa-key"></i>
-                        Generate Access Key
-                    </button>
-
-                    <div class="key-display" id="keyDisplay">
-                        Click "Generate Key" to get your access key
-                    </div>
-
-                    <button class="btn btn-secondary" id="copyBtn" onclick="copyKey()" style="display: none;">
-                        <i class="fas fa-copy"></i>
-                        Copy Key to Clipboard
-                    </button>
+                <!-- Key generator hidden by default in keyless mode -->
+                <div class="glass-card key-generator" style="display:none;">
+                    ...existing code...
                 </div>
 
                 <div class="glass-card">
