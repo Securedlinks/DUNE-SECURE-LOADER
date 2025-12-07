@@ -153,9 +153,9 @@ local function executeScript(validatedKey)
             loadstring(scriptContent)()
         end)
         if success then
-            print("RYZEN Hub: Script loaded!")
+            -- Script loaded successfully
         else
-            warn("RYZEN Hub: Failed to load script.")
+            warn("Vex Hub: Failed to load script.")
         end
     end)
 end

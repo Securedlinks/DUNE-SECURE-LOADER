@@ -1,22 +1,19 @@
--- RYZEN The Forge Game Loader
+-- Vex The Forge Game Loader
 -- Loads the main The Forge script after validation
 -- Version 1.0
-
-print("RYZEN Hub: Loading The Forge Script...")
 
 -- Load the main script
 local success, errorMsg = pcall(function()
     local scriptContent = game:HttpGet("https://dune-secure-loader.onrender.com/raw/THE-FORGE/ForgeMain.lua?key=U2VjdXJlQXV0aEtleQ")
-    print("RYZEN Hub: The Forge Script (" .. #scriptContent .. " characters)")
 
     -- Execute the The Forge script
     loadstring(scriptContent)()
 end)
 
 if success then
-    print("RYZEN Hub: The Forge Script loaded successfully!")
+    -- The Forge Script loaded successfully
 else
-    warn("RYZEN Hub: Failed to load The Forge Script - " .. tostring(errorMsg))
+    warn("Vex Hub: Failed to load The Forge Script - " .. tostring(errorMsg))
     
     -- Show error notification if possible
     pcall(function()
@@ -25,7 +22,7 @@ else
         local playerGui = player:WaitForChild("PlayerGui")
         
         local screenGui = Instance.new("ScreenGui")
-        screenGui.Name = "RYZENError"
+        screenGui.Name = "VexError"
         screenGui.Parent = playerGui
         screenGui.ResetOnSpawn = false
         
