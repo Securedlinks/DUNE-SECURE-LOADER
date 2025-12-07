@@ -1,7 +1,7 @@
 -- RYZEN Hub
 -- Made by RYZEN Team
--- Version 4.0 - FISH IT Game Only
--- Updated: 2025-08-02 - Focused on FISH IT Game
+-- Version 4.0 - The Forge Game Only
+-- Updated: 2025-08-02 - Focused on The Forge Game
 
 -- Configuration
 local KEYLESS_MODE = false -- Set to true to run without key validation
@@ -97,7 +97,7 @@ end
 local gameId = game.PlaceId
 local gameGameId = game.GameId
 local gameIds = {
-    fishit = 121864768012064, -- FISH IT game ID (PlaceId)
+    theforge = 76558904092080, -- The Forge game ID (PlaceId)
 }
 
 -- Function to validate key with server
@@ -129,14 +129,14 @@ local function executeScript(validatedKey)
         gameName = string.upper(info.Name)
     end
 
-    -- FISH IT detection
-    if gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/FISH-IT/FISHLOADER?key=" .. serverKey
-        scriptName = "RYZEN FISH IT Hub"
-        print("RYZEN Hub: Detected FISH IT game. Loading FISH IT loader...")
+    -- The Forge detection
+    if gameId == gameIds.theforge or gameName:find("FORGE") or gameName:find("THE FORGE") then
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/THE-FORGE/ForgeLoader.lua?key=" .. serverKey
+        scriptName = "RYZEN The Forge Hub"
+        print("RYZEN Hub: Detected The Forge game. Loading The Forge loader...")
     else
-        createNotification("❌ Unsupported Game", "This hub only supports FISH IT games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
-        error("RYZEN Hub: This game is not supported. Only FISH IT games are supported.")
+        createNotification("❌ Unsupported Game", "This hub only supports The Forge games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
+        error("RYZEN Hub: This game is not supported. Only The Forge games are supported.")
         return
     end
 
@@ -168,8 +168,8 @@ local function main()
             gameName = string.upper(info.Name)
         end
 
-        if gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
-            createNotification("🔓 Keyless Mode", "Loading RYZEN FISH IT Hub...", false)
+        if gameId == gameIds.theforge or gameName:find("FORGE") or gameName:find("THE FORGE") then
+            createNotification("🔓 Keyless Mode", "Loading RYZEN The Forge Hub...", false)
         else
             createNotification("🔓 Keyless Mode", "Checking game support...", false)
         end
@@ -213,8 +213,8 @@ local function main()
             gameName = string.upper(info.Name)
         end
 
-        if gameId == gameIds.fishit or gameName:find("FISH") or gameName:find("FISHING") then
-            createNotification("✅ Key Valid", "Loading RYZEN FISH IT Hub...", false)
+        if gameId == gameIds.theforge or gameName:find("FORGE") or gameName:find("THE FORGE") then
+            createNotification("✅ Key Valid", "Loading RYZEN The Forge Hub...", false)
         else
             createNotification("✅ Key Valid", "Checking game support...", false)
         end
