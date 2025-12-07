@@ -716,25 +716,42 @@ local function initItemTab(Window)
     local autoUseConnection = nil
     local potionBuyNoclipConnection = nil
     
-    -- All available potions in the game
-    local allPotions = {
-        "HealthPotion1",
-        "HealthPotion2",
-        "MinerPotion1",
-        "AttackDamagePotion1",
-        "MovementSpeedPotion1",
-        "LuckPotion1"
-    }
-    
-    -- Potion NPC locations (from teleport section)
-    local potionNpcLocations = {
-        ["HealthPotion1"] = CFrame.new(-147.42, 27.48, 111.64),  -- Health Potion 1
-        ["HealthPotion2"] = CFrame.new(-147.42, 27.48, 111.64),  -- Health Potion 1 (same NPC)
-        ["MinerPotion1"] = CFrame.new(-159.94, 27.73, 118.73),   -- Miner Potion 1
-        ["AttackDamagePotion1"] = CFrame.new(-145.43, 27.06, 110.88),  -- AttackDamagePotion1
-        ["MovementSpeedPotion1"] = CFrame.new(-149.44, 27.61, 112.44), -- SpeedPotion1
-        ["LuckPotion1"] = CFrame.new(-162.46, 27.50, 120.60)     -- Lucky Potion 1
-    }
+    -- All available potions in the game (world-specific)
+    local allPotions
+    local potionNpcLocations
+    if game.PlaceId == 129009554587176 then
+        -- World 2: Forgotten Kingdom
+        allPotions = {
+            "HealthPotion2",
+            "AttackDamagePotion2",
+            "MinerPotion1",
+            "MovementSpeedPotion1",
+            "LuckPotion1"
+        }
+        potionNpcLocations = {
+            ["HealthPotion2"] = CFrame.new(-87.92, 21.24, -43.32),
+            ["AttackDamagePotion2"] = CFrame.new(-90.25, 21.21, -41.54),
+            ["MinerPotion1"] = CFrame.new(-93.50, 21.24, -40.96),
+            ["MovementSpeedPotion1"] = CFrame.new(-100.24, 21.61, -39.16),
+            ["LuckPotion1"] = CFrame.new(-102.86, 21.20, -38.79)
+        }
+    else
+        -- World 1: Stonewake's Cross
+        allPotions = {
+            "HealthPotion1",
+            "AttackDamagePotion1",
+            "MinerPotion1",
+            "MovementSpeedPotion1",
+            "LuckPotion1"
+        }
+        potionNpcLocations = {
+            ["HealthPotion1"] = CFrame.new(-147.03, 27.74, 112.39),
+            ["AttackDamagePotion1"] = CFrame.new(-145.91, 26.99, 110.31),
+            ["MinerPotion1"] = CFrame.new(-159.71, 27.61, 118.14),
+            ["MovementSpeedPotion1"] = CFrame.new(-149.35, 27.62, 112.70),
+            ["LuckPotion1"] = CFrame.new(-162.48, 27.49, 120.36)
+        }
+    end
     
     ItemTab:Dropdown({
         Title = "Select Potion to Buy",
@@ -1125,26 +1142,50 @@ local function initItemTab(Window)
     local selectedPickaxe = nil
     local pickaxeBuyNoclipConnection = nil
     
-    -- Pickaxe locations (from teleport section)
-    local pickaxeLocations = {
-        ["Bronze Pickaxe"] = CFrame.new(-80.23, 28.27, 83.95),
-        ["Iron Pickaxe"] = CFrame.new(-82.60, 28.56, 85.53),
-        ["Gold Pickaxe"] = CFrame.new(-95.75, 28.71, 100.07),
-        ["Platinum Pickaxe"] = CFrame.new(-98.66, 28.71, 101.64),
-        ["Arcane Pickaxe"] = CFrame.new(234.41, -14.00, -336.50),
-        ["Stonewakes Pickaxe"] = CFrame.new(-34.68, -1.08, -267.71)
-    }
-    
-    ItemTab:Dropdown({
-        Title = "Buy Pickaxe",
-        Options = {
+    -- Pickaxe locations (world-specific)
+    local pickaxeLocations
+    local pickaxeOptions
+    if game.PlaceId == 129009554587176 then
+        -- World 2: Forgotten Kingdom
+        pickaxeLocations = {
+            ["Mythril Pickaxe"] = CFrame.new(-146.89, 22.19, -112.99),
+            ["Uranium Pickaxe"] = CFrame.new(-142.53, 22.16, -112.35),
+            ["Titanium Pickaxe"] = CFrame.new(-165.64, 22.21, -113.25),
+            ["Cobalt Pickaxe"] = CFrame.new(-169.06, 22.18, -112.77),
+            ["Magma Pickaxe"] = CFrame.new(377.53, 87.67, 109.07),
+            ["Lightite Pickaxe"] = CFrame.new(-140.43, 21.64, -105.03),
+            ["Demonic Pickaxe"] = CFrame.new(649.69, 53.59, 269.19)
+        }
+        pickaxeOptions = {
+            "Mythril Pickaxe",
+            "Uranium Pickaxe",
+            "Titanium Pickaxe",
+            "Cobalt Pickaxe",
+            "Magma Pickaxe",
+            "Lightite Pickaxe",
+            "Demonic Pickaxe"
+        }
+    else
+        -- World 1: Stonewake's Cross
+        pickaxeLocations = {
+            ["Bronze Pickaxe"] = CFrame.new(-80.23, 28.27, 83.95),
+            ["Iron Pickaxe"] = CFrame.new(-82.60, 28.56, 85.53),
+            ["Gold Pickaxe"] = CFrame.new(-95.75, 28.71, 100.07),
+            ["Platinum Pickaxe"] = CFrame.new(-98.66, 28.71, 101.64),
+            ["Arcane Pickaxe"] = CFrame.new(234.41, -14.00, -336.50),
+            ["Stonewakes Pickaxe"] = CFrame.new(-34.68, -1.08, -267.71)
+        }
+        pickaxeOptions = {
             "Bronze Pickaxe",
             "Iron Pickaxe",
             "Gold Pickaxe",
             "Platinum Pickaxe",
             "Arcane Pickaxe",
             "Stonewakes Pickaxe"
-        },
+        }
+    end
+    
+    ItemTab:Dropdown({
         CallBack = function(value)
             selectedPickaxe = value
         end
@@ -2019,8 +2060,8 @@ local function initItemTab(Window)
             -- Save original position
             local originalPosition = humanoidRootPart.CFrame
 
-            -- Target location
-            local targetPosition = CFrame.new(-179.95, 28.66, 13.30)
+            -- Target location (world-specific)
+            local targetPosition = game.PlaceId == 129009554587176 and CFrame.new(-115.48, 21.41, -94.02) or CFrame.new(-179.95, 28.66, 13.30)
 
             -- Tween settings
             local tweenInfo = TweenInfo.new(

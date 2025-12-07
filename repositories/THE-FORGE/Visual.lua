@@ -11,21 +11,37 @@ local function initVisualTab(Window)
         end
     end}
     
-    -- All rocks in the game
-    local allRocks = {
+    -- Rock lists for different worlds
+    local world1Rocks = {
         "Pebble",
-        "Rock", 
-        "Boulder",
+        "Rock",
+        "Boulder"
+    }
+    local world2Rocks = {
         "Basalt Rock",
         "Basalt Core",
         "Basalt Vein",
         "Volcanic Rock",
-        "Crimson Crystal",
-        "Cyan Crystal",
-        "Earth Crystal",
         "Light Crystal",
-        "Violet Crystal"
+        "Earth Crystal",
+        "Violet Crystal",
+        "Crimson Crystal",
+        "Cyan Crystal"
     }
+    
+    -- All rocks in the game (world-specific)
+    local allRocks
+    local rockAreas
+    local rocksFolderName = "Rocks"
+    if game.PlaceId == 129009554587176 then
+        -- World 2: Forgotten Kingdom
+        allRocks = world2Rocks
+        rockAreas = {"Island2CaveDanger1", "Island2CaveDanger2", "Island2CaveDanger3", "Island2CaveDanger4", "Island2CaveDangerClosed", "Island2CaveDeep", "Island2CaveLavaClosed", "Island2CaveMid", "Island2CaveStart", "Island2GoblinCave", "Island2VolcanicDepths"}
+    else
+        -- World 1: Stonewake's Cross
+        allRocks = world1Rocks
+        rockAreas = {"Island1CaveDeep", "Island1CaveMid", "Island1CaveStart", "Roof"}
+    end
     
     local selectedRocksForEsp = {}
     local rockEspEnabled = false
@@ -92,15 +108,13 @@ local function initVisualTab(Window)
                 local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
                 if not humanoidRootPart then return end
                 
-                local rocksFolder = workspace:FindFirstChild("Rocks")
+                local rocksFolder = workspace:FindFirstChild(rocksFolderName)
                 if not rocksFolder then return end
                 
                 -- Track which rocks are currently valid
                 local currentRocks = {}
                 
                 -- Search through all rock area folders
-                local rockAreas = {"Island1CaveDeep", "Island1CaveMid", "Island1CaveStart", "Roof"}
-                
                 for _, areaName in pairs(rockAreas) do
                     local area = rocksFolder:FindFirstChild(areaName)
                     if area then

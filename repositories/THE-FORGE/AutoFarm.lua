@@ -1,4 +1,8 @@
 local function initAutoFarmTab(Window)
+    -- Check place ID for game-specific modifications
+    local placeId = game.PlaceId
+    local isForgeWorld2 = (placeId == 129009554587176)
+
     local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
 
     AutoFarmTab:Section({ Title = 'Auto Farm Features', Collapsible = true })
@@ -24,15 +28,25 @@ local function initAutoFarmTab(Window)
     -- Auto Kill variables
     local autoKillEnabled = false
 
-    -- Shared farming variables
-    local movementSpeed = 16
-    local distanceOffset = 5
-    local heightOffset = 0
-    local avoidPlayerEnabled = false
-    local avoidPlayerRange = 20
-    local selectedMobs = {}
-    local currentMobTween = nil
-    local currentMiningTween = nil
+    -- Mob lists for different worlds
+    local world1Mobs = {
+        "Zombie",
+        "Elite Zombie",
+        "Delver Zombie",
+        "Brute Zombie"
+    }
+
+    local world2Mobs = {
+        "Bomber",
+        "Skeleton Rogue",
+        "Axe Skeleton",
+        "Deathaxe Skeleton",
+        "Elite Rogue Skeleton",
+        "Elite Deathaxe Skeleton",
+        "Reaper",
+        "Slime",
+        "Blazing Slime"
+    }
 
     -- Shared parry variable
     local activeBlock = false
@@ -296,20 +310,15 @@ local function initAutoFarmTab(Window)
         local inventory = getPlayerInventory()
         if not inventory or not inventory.Equipments then return nil end
         
-        local ownedPickaxes = {}
-        for _, item in pairs(inventory.Equipments) do
-            if item and item.Name then
-                for _, pickaxe in ipairs(pickaxePriorities) do
-                    if item.Name == pickaxe then
-                        table.insert(ownedPickaxes, pickaxe)
-                        break
-                    end
+        for _, pickaxe in ipairs(pickaxePriorities) do
+            for _, item in pairs(inventory.Equipments) do
+                if item and item.Name == pickaxe then
+                    return pickaxe
                 end
             end
         end
         
-        -- Return the first (best) owned pickaxe
-        return ownedPickaxes[1]
+        return nil
     end
 
     local function equipPickaxe(pickaxeName)
@@ -1052,21 +1061,7 @@ local function initAutoFarmTab(Window)
 
     AutoFarmTab:Dropdown({
         Title = 'Target Mobs',
-        Options = {
-            "Zombie",
-            "Elite Zombie",
-            "Delver Zombie",
-            "Brute Zombie",
-            "Bomber",
-            "Skeleton Rogue",
-            "Axe Skeleton",
-            "Deathaxe Skeleton",
-            "Elite Rogue Skeleton",
-            "Elite Deathaxe Skeleton",
-            "Reaper",
-            "Slime",
-            "Blazing Slime"
-        },
+        Options = isForgeWorld2 and world2Mobs or world1Mobs,
         PlaceHolder = 'Select mobs to target...',
         Multi = true,
         CallBack = function(selected)
@@ -1149,21 +1144,56 @@ local function initAutoFarmTab(Window)
     -- Mining Section
     AutoFarmTab:Section({ Title = 'Mining', Collapsible = true })
 
-    -- All rocks in the game
-    local allRocks = {
+    -- Rock lists for different worlds
+    local world1Rocks = {
         "Pebble",
-        "Rock", 
+        "Rock",
         "Boulder",
+        "Lucky Block"
+    }
+
+    local world2Rocks = {
         "Basalt Rock",
         "Basalt Core",
         "Basalt Vein",
         "Volcanic Rock",
-        "Crimson Crystal",
-        "Cyan Crystal",
-        "Earth Crystal",
         "Light Crystal",
-        "Violet Crystal"
+        "Earth Crystal",
+        "Violet Crystal",
+        "Crimson Crystal",
+        "Cyan Crystal"
     }
+
+    -- All rocks in the game (for dynamic detection)
+    local allRocks = isForgeWorld2 and world2Rocks or world1Rocks    -- Check for additional rocks in Forge World 2
+    if isForgeWorld2 then
+        -- Check workspace for any additional rock types
+        pcall(function()
+            local rocksFolder = workspace:FindFirstChild("Rocks")
+            if rocksFolder then
+                local foundRocks = {}
+                for _, area in pairs(rocksFolder:GetChildren()) do
+                    if area:IsA("Folder") then
+                        for _, spawnLocation in pairs(area:GetChildren()) do
+                            if spawnLocation:IsA("BasePart") and spawnLocation.Name == "SpawnLocation" then
+                                for _, rockModel in pairs(spawnLocation:GetChildren()) do
+                                    if rockModel:IsA("Model") and not table.find(allRocks, rockModel.Name) then
+                                        table.insert(foundRocks, rockModel.Name)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                -- Add any new rocks found
+                for _, rockName in ipairs(foundRocks) do
+                    if not table.find(allRocks, rockName) then
+                        table.insert(allRocks, rockName)
+                    end
+                end
+            end
+        end)
+    end
 
     local priorityRocks = {}
     local otherRocks = {}
@@ -1195,9 +1225,21 @@ local function initAutoFarmTab(Window)
 
     AutoFarmTab:Dropdown({
         Title = 'Cave Location',
-        Options = {
+        Options = isForgeWorld2 and {
+            "Island2CaveDanger1",
+            "Island2CaveDanger2",
+            "Island2CaveDanger3",
+            "Island2CaveDanger4",
+            "Island2CaveDangerClosed",
+            "Island2CaveDeep",
+            "Island2CaveLavaClosed",
+            "Island2CaveMid",
+            "Island2CaveStart",
+            "Island2GoblinCave",
+            "Island2VolcanicDepths"
+        } or {
             "Island1CaveDeep",
-            "Island1CaveMid", 
+            "Island1CaveMid",
             "Island1CaveStart",
             "Roof"
         },
@@ -1205,9 +1247,7 @@ local function initAutoFarmTab(Window)
         CallBack = function(selected)
             selectedCaveLocation = selected
         end,
-    })
-
-    AutoFarmTab:Dropdown({
+    })    AutoFarmTab:Dropdown({
         Title = 'Priority Rock',
         Options = allRocks,
         PlaceHolder = 'Select priority rocks...',
@@ -1248,8 +1288,16 @@ local function initAutoFarmTab(Window)
             -- Only search the selected cave
             rockAreas = {specificCave}
         else
-            -- Search all areas (original behavior)
-            rockAreas = {"Island1CaveDeep", "Island1CaveMid", "Island1CaveStart", "Roof"}
+            -- Search all areas for the current world
+            if isForgeWorld2 then
+                rockAreas = {
+                    "Island2CaveDanger1", "Island2CaveDanger2", "Island2CaveDanger3", "Island2CaveDanger4",
+                    "Island2CaveDangerClosed", "Island2CaveDeep", "Island2CaveLavaClosed", "Island2CaveMid",
+                    "Island2CaveStart", "Island2GoblinCave", "Island2VolcanicDepths"
+                }
+            else
+                rockAreas = {"Island1CaveDeep", "Island1CaveMid", "Island1CaveStart", "Roof"}
+            end
         end
         
         for _, areaName in pairs(rockAreas) do
@@ -1652,7 +1700,15 @@ local function visitSellNPC()
     if not hrp then return end
     
     local originalPosition = hrp.CFrame
-    local sellCFrame = CFrame.new(-112.75, 37.52, -37.29)
+    -- Simple world detection: check place ID directly
+    local sellCFrame
+    if game.PlaceId == 129009554587176 then
+        -- World 2: Forgotten Kingdom
+        sellCFrame = CFrame.new(-140.06, 21.30, -26.24)
+    else
+        -- World 1: Stonewake's Cross
+        sellCFrame = CFrame.new(-112.75, 37.52, -37.29)
+    end
     local sellPosition = sellCFrame.Position
     
     local function noclipMoveTo(targetCFrame, onArrived)
