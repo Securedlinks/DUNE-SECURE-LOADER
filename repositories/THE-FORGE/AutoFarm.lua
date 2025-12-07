@@ -18,6 +18,21 @@ local function initAutoFarmTab(Window)
     local parryDelay = 0.5  -- Default delay
     local blockDuration = 0.5
 
+    -- Farming settings variables
+    local movementSpeed = 16
+    local distanceOffset = 5
+    local heightOffset = 0
+    local avoidPlayerEnabled = false
+    local avoidPlayerRange = 10
+    local avoidPlayerMiningEnabled = false
+    local selectedMobs = {}
+    local priorityRocks = {}
+    local otherRocks = {}
+    local pickaxeCaveEnabled = false
+    local selectedCaveLocation = nil
+    local currentMobTween = nil
+    local currentMiningTween = nil
+
     local maxRange = 12
     local parryCooldown = 0
     local running = false
@@ -344,6 +359,7 @@ local function initAutoFarmTab(Window)
     local equippedWeapon = nil
 
     local function startAutoKill()
+        print("[AutoFarm][startAutoKill] Starting auto kill")
         if autoKillConnection then autoKillConnection:Disconnect() end
         if noclipConnection then noclipConnection:Disconnect() end
         
@@ -362,6 +378,7 @@ local function initAutoFarmTab(Window)
                         local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
                         if equippedTool then
                             equippedWeapon = equippedTool
+                            print("[AutoFarm][equipWeaponFromHotbar] Equipped weapon tool:", equippedTool.Name)
                         end
                         return
                     end
@@ -488,7 +505,11 @@ local function initAutoFarmTab(Window)
                 end
                 
                 local living = workspace:FindFirstChild("Living")
-                if not living then return end
+                if not living then
+                    print("[AutoFarm][AutoKill] No workspace.Living found")
+                    return
+                end
+                print("[AutoFarm][AutoKill] Living count:", #living:GetChildren())
                 
                 -- Find closest mob that matches selected names
                 local closestMob = nil
@@ -511,9 +532,11 @@ local function initAutoFarmTab(Window)
                                 local mobPivot = mobModel:GetPivot()
                                 if mobPivot then
                                     local distance = (mobPivot.Position - humanoidRootPart.Position).Magnitude
+                                    print("[AutoFarm][AutoKill] Candidate mob:", mobModel.Name, "baseName:", baseName, "distance:", distance)
                                     if distance < closestDistance then
                                         closestDistance = distance
                                         closestMob = mobModel
+                                        print("[AutoFarm][AutoKill] New closest mob:", mobModel.Name, "dist:", distance)
                                     end
                                 end
                                 break
@@ -545,9 +568,12 @@ local function initAutoFarmTab(Window)
                     -- Calculate distance to target
                     local distance = (targetPosition - humanoidRootPart.Position).Magnitude
                     
+                    print(string.format("[AutoFarm][AutoKill] Mob positions: mobPos=%.2f,%.2f,%.2f targetPos=%.2f,%.2f,%.2f currentPos=%.2f,%.2f,%.2f distance=%.2f closestDistance=%.2f", mobPosition.X, mobPosition.Y, mobPosition.Z, targetPosition.X, targetPosition.Y, targetPosition.Z, humanoidRootPart.Position.X, humanoidRootPart.Position.Y, humanoidRootPart.Position.Z, distance, closestDistance))
+                    
                     if distance > 1 then
                         if closestDistance < 30 then
                             -- Teleport to target position if mob is close, respecting offsets
+                            print("[AutoFarm][AutoKill] Teleporting to mob")
                             humanoidRootPart.CFrame = CFrame.new(targetPosition, mobPosition)
                             
                             -- Clear all velocities to prevent physics interference
@@ -569,6 +595,7 @@ local function initAutoFarmTab(Window)
                             local tweenInfo = TweenInfo.new(tweenTime, Enum.EasingStyle.Linear)
                             currentMobTween = TweenService:Create(humanoidRootPart, tweenInfo, {CFrame = CFrame.new(targetPosition, mobPosition)})
                             currentMobTween:Play()
+                            print("[AutoFarm][AutoKill] Tween started for mob")
                         end
                     else
                         -- At target position, face mob
@@ -1299,10 +1326,18 @@ local function initAutoFarmTab(Window)
                 rockAreas = {"Island1CaveDeep", "Island1CaveMid", "Island1CaveStart", "Roof"}
             end
         end
-        
+        -- Debug: list areas being searched
+        pcall(function()
+            local ok, concat = pcall(function()
+                return table.concat(rockAreas, ", ")
+            end)
+            print("[AutoFarm][findClosestRock] Searching areas:", ok and concat or "(unable to concat)")
+        end)
+
         for _, areaName in pairs(rockAreas) do
             local area = rocksFolder:FindFirstChild(areaName)
             if area then
+                print("[AutoFarm][findClosestRock] Checking area:", areaName)
                 for _, spawnLocation in pairs(area:GetChildren()) do
                     if spawnLocation:IsA("BasePart") and spawnLocation.Name == "SpawnLocation" then
                         -- Check if this spawn location has rocks with health > 0
@@ -1311,6 +1346,7 @@ local function initAutoFarmTab(Window)
                             if child:IsA("Model") then
                                 local rockName = child.Name
                                 local rockHealth = child:GetAttribute("Health")
+                                print(string.format("[AutoFarm][findClosestRock]   Found rock model='%s' Health=%s", tostring(rockName), tostring(rockHealth)))
                                 
                                 -- Check if this rock matches our selection criteria
                                 local rockMatches = false
@@ -1348,11 +1384,13 @@ local function initAutoFarmTab(Window)
                                     -- Skip rock if another player mined it recently (within 10 seconds)
                                     if lastHitPlayer and lastHitPlayer ~= game:GetService("Players").LocalPlayer.Name and (currentTime - lastHitTime) <= 10 then
                                         rockMatches = false
+                                        print("[AutoFarm][findClosestRock]   Skipping rock due to recent hit by", lastHitPlayer)
                                     end
                                 end
                                 
                                 if rockMatches then
                                     hasValidRock = true
+                                    print("[AutoFarm][findClosestRock]   Rock matches criteria and is valid: ", rockName)
                                     break
                                 end
                             end
@@ -1375,6 +1413,7 @@ local function initAutoFarmTab(Window)
     end
 
     local function startAutoMine()
+        print("[AutoFarm][startAutoMine] Starting auto mine")
         if autoMineConnection then autoMineConnection:Disconnect() end
         if miningNoclipConnection then miningNoclipConnection:Disconnect() end
         if miningEquipConnection then miningEquipConnection:Disconnect() end
@@ -1394,6 +1433,7 @@ local function initAutoFarmTab(Window)
                         local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
                         if equippedTool and equippedTool.Name:find("Pickaxe") then
                             equippedPickaxe = equippedTool
+                            print("[AutoFarm][equipPickaxeFromInventory] Equipped pickaxe tool:", equippedTool.Name)
                         end
                         return
                     end
@@ -1469,6 +1509,7 @@ local function initAutoFarmTab(Window)
                                     local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
                                     if equippedTool and equippedTool.Name:find("Pickaxe") then
                                         equippedPickaxe = equippedTool
+                                        print("[AutoFarm][MiningEquipMonitor] Re-equipped pickaxe:", equippedTool.Name)
                                     end
                                     return
                                 end
@@ -1520,11 +1561,21 @@ local function initAutoFarmTab(Window)
                 local rockPosition = nil
                 
                 -- First try priority rocks
+                print("[AutoFarm][AutoMineLoop] Searching for priority rocks. priority count:", #priorityRocks, "other count:", #otherRocks, "pickaxeCaveEnabled:", tostring(pickaxeCaveEnabled))
                 local targetRock = findClosestRock(priorityRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
-                
+
                 -- If no priority rocks, try other rocks
                 if not targetRock then
+                    print("[AutoFarm][AutoMineLoop] No priority rock found, searching other rocks")
                     targetRock = findClosestRock(otherRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
+                else
+                    print("[AutoFarm][AutoMineLoop] Found priority target rock at:", tostring(targetRock.Name), "pos:", tostring(targetRock.Position))
+                end
+
+                if targetRock then
+                    print("[AutoFarm][AutoMineLoop] Selected targetRock:", targetRock.Name, "Children:", #targetRock:GetChildren())
+                else
+                    print("[AutoFarm][AutoMineLoop] No target rock found")
                 end
                 
                 if targetRock then
@@ -1548,7 +1599,10 @@ local function initAutoFarmTab(Window)
                     
                     -- If no valid rock found (all destroyed or no health), skip to next one
                     if not actualRock then
+                        print("[AutoFarm][AutoMineLoop] No valid actualRock found inside spawnLocation, skipping")
                         return
+                    else
+                        print("[AutoFarm][AutoMineLoop] actualRock selected:", actualRock.Name)
                     end
                     
                     -- Check player mining avoidance if enabled
@@ -1580,9 +1634,12 @@ local function initAutoFarmTab(Window)
                     local distanceToRock = (rockPosition - currentPosition).Magnitude
                     local isAtMiningDistance = math.abs(distanceToRock - math.abs(distanceOffset)) <= 3
                     
+                    print(string.format("[AutoFarm][AutoMineLoop] Positions: rockPos=%.2f,%.2f,%.2f targetPos=%.2f,%.2f,%.2f currentPos=%.2f,%.2f,%.2f distance=%.2f distanceToRock=%.2f isAtMiningDistance=%s", rockPosition.X, rockPosition.Y, rockPosition.Z, targetPosition.X, targetPosition.Y, targetPosition.Z, currentPosition.X, currentPosition.Y, currentPosition.Z, distance, distanceToRock, tostring(isAtMiningDistance)))
+                    
                     if distance > 1 then
-                        if distanceToRock < 30 then
+                            if distanceToRock < 30 then
                             -- Teleport to target position if rock is close, respecting offsets
+                            print("[AutoFarm][AutoMineLoop] Teleporting to rock")
                             humanoidRootPart.CFrame = CFrame.new(targetPosition, rockPosition)
                             
                             -- Clear velocities
@@ -1592,6 +1649,7 @@ local function initAutoFarmTab(Window)
                             humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
                             
                             -- Mine immediately
+                            print("[AutoFarm][AutoMineLoop] Invoking ToolActivated for Pickaxe (teleport mining)")
                             pcall(function()
                                 local args = {"Pickaxe"}
                                 game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(unpack(args))
@@ -1601,9 +1659,11 @@ local function initAutoFarmTab(Window)
                         else
                             -- Tween to target position using farming movement speed
                             local tweenTime = math.max(distance / movementSpeed, 0.1) -- Use farming movement speed
+                            print("[AutoFarm][AutoMineLoop] Tweening to targetPosition. distance:", distance, "tweenTime:", tweenTime, "movementSpeed:", movementSpeed)
                             local tweenInfo = TweenInfo.new(tweenTime, Enum.EasingStyle.Linear)
                             currentMiningTween = TweenService:Create(humanoidRootPart, tweenInfo, {CFrame = CFrame.new(targetPosition, rockPosition)})
                             currentMiningTween:Play()
+                            print("[AutoFarm][AutoMineLoop] Tween started")
                         end
                     else
                         -- At target position, face rock
@@ -1617,10 +1677,13 @@ local function initAutoFarmTab(Window)
                         
                         -- Only mine if we're at the correct distance offset from the rock
                         if isAtMiningDistance then
+                            print("[AutoFarm][AutoMineLoop] At mining distance, invoking ToolActivated Pickaxe")
                             pcall(function()
                                 local args = {"Pickaxe"}
                                 game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(unpack(args))
                             end)
+                        else
+                            print("[AutoFarm][AutoMineLoop] Not at mining distance (distanceToRock, offset):", distanceToRock, distanceOffset)
                         end
                     end
                 end
