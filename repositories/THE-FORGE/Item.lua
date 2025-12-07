@@ -1559,11 +1559,17 @@ local function initItemTab(Window)
     }
     local function findRuneGUIDs(replica, runeName)
         local guids = {}
-        if not replica or not replica.Data or not replica.Data.Inventory then return guids end
+        if not replica or not replica.Data or not replica.Data.Inventory then
+            return guids
+        end
         local misc = replica.Data.Inventory.Misc
-        if type(misc) ~= "table" then return guids end
+        if type(misc) ~= "table" then
+            return guids
+        end
         local targetId = runeNameToId[runeName]
-        if not targetId then return guids end
+        if not targetId then
+            return guids
+        end
         for _, item in pairs(misc) do
             if item and item.GUID and item.Id == targetId then
                 table.insert(guids, item.GUID)
@@ -1650,7 +1656,14 @@ local function initItemTab(Window)
                     end
                 end
             end
-            if Notifier then Notifier.new({ Title = "Runes Attached", Content = "Attempted to attach selected runes to "..(tool.Name or "tool"), Duration = 2, Icon = "95448792622941" }) end
+            if Notifier then
+                Notifier.new({
+                    Title = "Runes Attached",
+                    Content = "Attempted to attach selected runes to "..(tool.Name or "tool"),
+                    Duration = 2,
+                    Icon = "95448792622941"
+                })
+            end
         end)
     end
 
@@ -1718,9 +1731,13 @@ local function initItemTab(Window)
     end
 
     local function watchTool(tool)
-        if not tool or not tool:IsA("Tool") then return end
+        if not tool or not tool:IsA("Tool") then
+            return
+        end
         -- Avoid double-connecting
-        if toolConnections[tool] then return end
+        if toolConnections[tool] then
+            return
+        end
         -- watching tool
         local eqConn = tool.Equipped:Connect(function()
             -- Auto attach when equipped
@@ -1736,7 +1753,9 @@ local function initItemTab(Window)
     local function monitorPlayerTools()
         local Players = game:GetService("Players")
         local player = Players.LocalPlayer
-        if not player then return end
+        if not player then
+            return
+        end
         -- cleanup existing
         cleanupToolConnections()
 
@@ -1746,15 +1765,27 @@ local function initItemTab(Window)
 
         -- Connect to backpack
         local backpack = player:WaitForChild("Backpack")
-        for _, t in pairs(backpack:GetChildren()) do if t:IsA("Tool") then handleToolAdded(t) end end
-        backpack.ChildAdded:Connect(function(c) if c:IsA("Tool") then handleToolAdded(c) end end)
+        for _, t in pairs(backpack:GetChildren()) do
+            if t:IsA("Tool") then
+                handleToolAdded(t)
+            end
+        end
+        backpack.ChildAdded:Connect(function(c)
+            if c:IsA("Tool") then handleToolAdded(c) end
+        end)
 
         -- Connect to character
         if player.Character then
-            for _, t in pairs(player.Character:GetChildren()) do if t:IsA("Tool") then handleToolAdded(t) end end
+            for _, t in pairs(player.Character:GetChildren()) do
+                if t:IsA("Tool") then
+                    handleToolAdded(t)
+                end
+            end
         end
         player.CharacterAdded:Connect(function(char)
-            for _, t in pairs(char:GetChildren()) do if t:IsA("Tool") then handleToolAdded(t) end end
+            for _, t in pairs(char:GetChildren()) do
+                if t:IsA("Tool") then handleToolAdded(t) end
+            end
         end)
     end
 

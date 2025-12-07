@@ -9,7 +9,7 @@ local MainTab = Window:InitTab({ Title = 'Main' })
 
 MainTab:Paragraph({
     Title = 'Updates',
-    Content = '+ Auto Parry\n+ Auto Equip Best Pickaxe\n+ Auto Claim Index\n+ Auto Swing\n+ Auto Forge\n+ Auto Kill\n+ Avoid Player\n+ Pickaxe Cave\n+ Avoid Player Mining\n+ Auto Mine\n+ Sell Ores\n+ Auto Sell (Stash Full)\n+ Sell Material\n+ Sell Rune\n+ Auto Buy Selected Potions\n+ Auto Use Potions\n+ Auto Roll Race\n+ Auto Attach on Equip\n+ Auto Detach on Unequip\n+ Enhance Guaranteed Only\n+ Sell Selected Weapons\n+ Sell Selected Pickaxes\n+ Sell Selected Armor\n+ Rock ESP\n+ Player ESP\n+ NPC ESP\n+ Living Mobs ESP\n+ Boost FPS',
+    Content = '+ Fixed Rune\n+ Fixed Auto Farm\n',
     Gradient = ColorSequence.new{
         ColorSequenceKeypoint.new(0, Color3.fromRGB(100, 150, 255)),
         ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 200, 255))

@@ -555,9 +555,8 @@ local function initAutoFarmTab(Window)
                             
                             return
                         else
-                            -- Tween to target position with speed limit
-                            local maxSpeed = 50 -- studs per second
-                            local tweenTime = math.max(distance / maxSpeed, 0.5) -- minimum 0.5 seconds
+                            -- Tween to target position using farming movement speed
+                            local tweenTime = math.max(distance / movementSpeed, 0.1) -- Use farming movement speed
                             local tweenInfo = TweenInfo.new(tweenTime, Enum.EasingStyle.Linear)
                             currentMobTween = TweenService:Create(humanoidRootPart, tweenInfo, {CFrame = CFrame.new(targetPosition, mobPosition)})
                             currentMobTween:Play()
@@ -1552,9 +1551,8 @@ local function initAutoFarmTab(Window)
                             
                             return
                         else
-                            -- Tween to target position with speed limit
-                            local maxSpeed = 50 -- studs per second
-                            local tweenTime = math.max(distance / maxSpeed, 0.5) -- minimum 0.5 seconds
+                            -- Tween to target position using farming movement speed
+                            local tweenTime = math.max(distance / movementSpeed, 0.1) -- Use farming movement speed
                             local tweenInfo = TweenInfo.new(tweenTime, Enum.EasingStyle.Linear)
                             currentMiningTween = TweenService:Create(humanoidRootPart, tweenInfo, {CFrame = CFrame.new(targetPosition, rockPosition)})
                             currentMiningTween:Play()
