@@ -2,7 +2,7 @@ local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBa
 
 local Window = syde:Init({
     Title = 'Vex',
-    SubText = 'Forge v0.2.5',
+    SubText = 'Forge v0.0.1'
 })
 
 -- Main Tab
@@ -10,7 +10,7 @@ local MainTab = Window:InitTab({ Title = 'Main' })
 
 MainTab:Paragraph({
     Title = 'Updates',
-    Content = '+ Fixed Rune\n+ Fixed Auto Farm\n+ Farming Movement Speed Now Affects Mining & Mob Movement\n+ World-Specific Mobs & Rocks (Auto-Detected)\n+ World-Specific Sell NPC Location',
+    Content = '+ Fixed Rune\n+ Fixed Auto Farm\n+ Added World 2 support',
     Gradient = ColorSequence.new{
         ColorSequenceKeypoint.new(0, Color3.fromRGB(100, 150, 255)),
         ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 200, 255))
@@ -30,19 +30,19 @@ MainTab:Button({
 })
 
 -- Load Auto Farm tab from external script
-local autoFarmInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/AutoFarm.lua?key=U2VjdXJlQXV0aEtleQ"))()
+local autoFarmInit = loadstring(game:HttpGet("https://pastebin.com/raw/5MkATCT9"))()
 autoFarmInit(Window, syde)
 
 -- Load Item tab from external script
-local itemInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/Item.lua?key=U2VjdXJlQXV0aEtleQ"))()
+local itemInit = loadstring(game:HttpGet("https://pastebin.com/raw/CmgXwyZC"))()
 itemInit(Window, syde)
 
 -- Load Visual tab from external script
-local visualInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/Visual.lua?key=U2VjdXJlQXV0aEtleQ"))()
+local visualInit = loadstring(game:HttpGet("https://pastebin.com/raw/isCx0WTm"))()
 visualInit(Window, syde)
 
 -- Load Teleport tab from external script
-local teleportInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/Teleport.lua?key=U2VjdXJlQXV0aEtleQ"))()
+local teleportInit = loadstring(game:HttpGet("https://pastebin.com/raw/EGdBLu5R"))()
 teleportInit(Window, syde)
 
 -- Load Misc tab (fixed with syde parameter)
