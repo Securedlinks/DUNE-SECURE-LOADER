@@ -198,25 +198,25 @@ MainTab:Button({
 })
 
 -- Load Auto Farm tab from external script
-local autoFarmInit = loadstring(game:HttpGet("https://pastebin.com/raw/5MkATCT9"))()
+local autoFarmInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/AutoFarm.lua?key=U2VjdXJlQXV0aEtleQ"))()
 autoFarmInit(Window, syde)
 
 -- Load Item tab from external script
-local itemInit = loadstring(game:HttpGet("https://pastebin.com/raw/CmgXwyZC"))()
+local itemInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/Item.lua?key=U2VjdXJlQXV0aEtleQ"))()
 itemInit(Window, syde)
 
 -- Load Visual tab from external script
-local visualInit = loadstring(game:HttpGet("https://pastebin.com/raw/isCx0WTm"))()
+local visualInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/Visual.lua?key=U2VjdXJlQXV0aEtleQ"))()
 visualInit(Window, syde)
 
 -- Load Teleport tab from local script
-local teleportInit = loadstring(game:HttpGet("https://pastebin.com/raw/EGdBLu5R"))()
+local teleportInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/Teleport.lua?key=U2VjdXJlQXV0aEtleQ"))()
 teleportInit(Window, syde)
 
 -- Load misc tab
-local miscInit = loadstring(game:HttpGet("https://pastebin.com/raw/LYwaY0Xd"))()
+local miscInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/Misc.lua?key=U2VjdXJlQXV0aEtleQ"))()
 miscInit(Window, syde)
 
 -- Load webhook tab
-local webhookInit = loadstring(game:HttpGet("https://pastebin.com/raw/rnY6GdKr"))()
+local webhookInit = loadstring(game:HttpGet("https://ry-zen.studio/raw/THE-FORGE/Webhook.lua?key=U2VjdXJlQXV0aEtleQ"))()
 webhookInit(Window, syde)
