@@ -1,7 +1,7 @@
 -- Webhook tab for Forge Vex
 -- Coming soon...
 
-local function initMiscTab(Window)
+local function initMiscTab(Window, syde)
     local Misc = Window:InitTab({ Title = 'Misc' })
 
     -- Staff Section

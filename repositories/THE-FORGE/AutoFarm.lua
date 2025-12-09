@@ -1,4 +1,4 @@
-local function initAutoFarmTab(Window)
+local function initAutoFarmTab(Window, syde)
     -- Check place ID for game-specific modifications
     local placeId = game.PlaceId
     local isForgeWorld2 = (placeId == 129009554587176)
@@ -26,12 +26,79 @@ local function initAutoFarmTab(Window)
     local avoidPlayerRange = 10
     local avoidPlayerMiningEnabled = false
     local selectedMobs = {}
+    local priorityMobs = {}
+    local otherMobs = {}
     local priorityRocks = {}
     local otherRocks = {}
     local pickaxeCaveEnabled = false
     local selectedCaveLocation = nil
     local currentMobTween = nil
-    local currentMiningTween = nil
+    local currentFinishingRock = nil -- Rock we're finishing before avoiding players
+    
+    -- Farm zone variables
+    local farmZoneEnabled = false
+    local centerX = 0
+    local centerY = 0
+    local centerZ = 0
+    local zoneRadius = 50
+    local zoneHeight = 20
+    local zoneVisualization = nil
+
+    -- Anti-teleport variables
+    local antiTeleportEnabled = false
+    local lastCF, heartbeatConnection
+    local movementResumeTime = 0
+    -- Ensure we delay movement for a short time after respawn to allow the game's respawn to settle
+    local player = Players.LocalPlayer
+    if player then
+        player.CharacterAdded:Connect(function(char)
+            -- Give the game 1 second to finish respawning before our movement resumes
+            movementResumeTime = tick() + 1
+            -- reset lastCF so anti-teleport won't try to revert to old positions
+            lastCF = nil
+        end)
+    end
+
+    local function startAntiTeleport()
+        lastCF = nil
+        respawnTime = 0
+        heartbeatConnection = RunService.Heartbeat:Connect(function()
+            local player = Players.LocalPlayer
+            local character = player.Character
+            if not character then
+                lastCF = nil
+                respawnTime = 0
+                return
+            end
+            local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+            if not humanoidRootPart then return end
+            
+            local currentCF = humanoidRootPart.CFrame
+            if not lastCF then
+                lastCF = currentCF
+                -- mark movement resume time in case CharacterAdded wasn't fired before loop ran
+                movementResumeTime = tick() + 1
+                return
+            end
+            
+            -- Wait until movementResumeTime (set on respawn) before enforcing anti-teleport
+            if tick() < movementResumeTime then return end
+            
+            local distance = (currentCF.Position - lastCF.Position).Magnitude
+            if distance > 50 then
+                humanoidRootPart.CFrame = lastCF
+            elseif distance > 0 then
+                lastCF = currentCF
+            end
+        end)
+    end
+
+    local function stopAntiTeleport()
+        if heartbeatConnection then
+            heartbeatConnection:Disconnect()
+            heartbeatConnection = nil
+        end
+    end
 
     local maxRange = 12
     local parryCooldown = 0
@@ -65,6 +132,109 @@ local function initAutoFarmTab(Window)
 
     -- Shared parry variable
     local activeBlock = false
+
+    -- Farm zone helper functions
+    local function isPositionInZone(position)
+        if not farmZoneEnabled then return true end
+        local center = Vector3.new(centerX, centerY, centerZ)
+        local distance = (position - center).Magnitude
+        local heightDiff = math.abs(position.Y - centerY)
+        return distance <= zoneRadius and heightDiff <= (zoneHeight / 2)
+    end
+
+    local function createZoneVisualization()
+        if zoneVisualization then destroyZoneVisualization() end
+
+        local center = Vector3.new(centerX, centerY, centerZ)
+        local color = Color3.fromRGB(0, 120, 255)
+        local segments = 32
+
+        -- Create holder part at center
+        zoneVisualization = Instance.new("Part")
+        zoneVisualization.Size = Vector3.new(1, 1, 1)
+        zoneVisualization.Transparency = 1
+        zoneVisualization.CanCollide = false
+        zoneVisualization.Anchored = true
+        zoneVisualization.Position = center
+        zoneVisualization.Parent = workspace
+
+        -- Function to create beam
+        local function createBeam(a0, a1)
+            local beam = Instance.new("Beam")
+            beam.Attachment0 = a0
+            beam.Attachment1 = a1
+            beam.FaceCamera = true
+            beam.Width0 = 0.25
+            beam.Width1 = 0.25
+            beam.Color = ColorSequence.new(color)
+            beam.LightEmission = 1
+            beam.LightInfluence = 0
+            beam.Transparency = NumberSequence.new(0)
+            beam.ZOffset = 10 -- Increased to render more on top
+            beam.Parent = zoneVisualization
+        end
+
+        -- Create bottom ring
+        local bottomAttachments = {}
+        for i = 1, segments do
+            local angle = (i / segments) * math.pi * 2
+            local x = math.cos(angle) * zoneRadius
+            local z = math.sin(angle) * zoneRadius
+            local y = -zoneHeight / 2
+
+            local attach = Instance.new("Attachment")
+            attach.Position = Vector3.new(x, y, z)
+            attach.Parent = zoneVisualization
+            table.insert(bottomAttachments, attach)
+        end
+
+        -- Create top ring
+        local topAttachments = {}
+        for i = 1, segments do
+            local angle = (i / segments) * math.pi * 2
+            local x = math.cos(angle) * zoneRadius
+            local z = math.sin(angle) * zoneRadius
+            local y = zoneHeight / 2
+
+            local attach = Instance.new("Attachment")
+            attach.Position = Vector3.new(x, y, z)
+            attach.Parent = zoneVisualization
+            table.insert(topAttachments, attach)
+        end
+
+        -- Connect bottom ring
+        for i = 1, #bottomAttachments do
+            local current = bottomAttachments[i]
+            local nextAttach = bottomAttachments[i % #bottomAttachments + 1]
+            createBeam(current, nextAttach)
+        end
+
+        -- Connect top ring
+        for i = 1, #topAttachments do
+            local current = topAttachments[i]
+            local nextAttach = topAttachments[i % #topAttachments + 1]
+            createBeam(current, nextAttach)
+        end
+
+        -- Connect top and bottom rings with vertical beams
+        for i = 1, segments do
+            createBeam(bottomAttachments[i], topAttachments[i])
+        end
+    end
+
+    local function destroyZoneVisualization()
+        if zoneVisualization then
+            zoneVisualization:Destroy()
+            zoneVisualization = nil
+        end
+    end
+
+    local function updateZoneVisualization()
+        if farmZoneEnabled then
+            destroyZoneVisualization()
+            createZoneVisualization()
+        end
+    end
 
     -- Auto Parry functions
     local function getRemote(name)
@@ -207,6 +377,7 @@ local function initAutoFarmTab(Window)
         
         -- Move away instantly
         hrp.CFrame = CFrame.new(targetPosition)
+        lastCF = hrp.CFrame
         
         -- Clear velocities
         hrp.Velocity = Vector3.new(0, 0, 0)
@@ -247,6 +418,67 @@ local function initAutoFarmTab(Window)
         end
         
         return closest
+    end
+
+    local function findClosestMobInZone(selectedMobs)
+        local living = workspace:FindFirstChild("Living")
+        if not living then return nil end
+
+        local player = Players.LocalPlayer
+        if not player or not player.Character then return nil end
+
+        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+        if not hrp then return nil end
+
+        local closestMob = nil
+        local closestDistance = math.huge
+
+        for _, mobModel in pairs(living:GetChildren()) do
+            if mobModel:IsA("Model") and mobModel:GetAttribute("IsNpc") then
+                -- Check if mob is alive
+                local mobHumanoid = mobModel:FindFirstChildOfClass("Humanoid")
+                if not mobHumanoid or mobHumanoid.Health <= 0 then
+                    continue
+                end
+
+                local mobName = mobModel.Name
+                -- Strip numbers from end of name (e.g., "Zombie12345" -> "Zombie")
+                local baseName = mobName:match("^(.-)%d*$") or mobName
+
+                -- Check if mob matches selection criteria
+                local mobMatches = false
+                if #selectedMobs == 0 then
+                    -- No specific mobs selected, accept any mob
+                    mobMatches = true
+                else
+                    -- Check if this mob is in the selected list
+                    for _, selectedName in ipairs(selectedMobs) do
+                        if baseName == selectedName then
+                            mobMatches = true
+                            break
+                        end
+                    end
+                end
+
+                if mobMatches then
+                    local mobPivot = mobModel:GetPivot()
+                    if mobPivot then
+                        -- Check if mob is within farm zone
+                        if farmZoneEnabled and not isPositionInZone(mobPivot.Position) then
+                            continue -- Skip mobs outside zone
+                        end
+
+                        local distance = (mobPivot.Position - hrp.Position).Magnitude
+                        if distance < closestDistance then
+                            closestDistance = distance
+                            closestMob = mobModel
+                        end
+                    end
+                end
+            end
+        end
+
+        return closestMob
     end
 
     local function startAutoParry()
@@ -486,6 +718,9 @@ local function initAutoFarmTab(Window)
         autoKillConnection = RunService.Heartbeat:Connect(function()
             if not autoKillEnabled then return end
             
+            -- Wait until movementResumeTime (set on respawn) before starting movement
+            if tick() < movementResumeTime then return end
+            
             pcall(function()
                 local player = Players.LocalPlayer
                 local character = player.Character
@@ -505,38 +740,12 @@ local function initAutoFarmTab(Window)
                 local living = workspace:FindFirstChild("Living")
                 if not living then return end
                 
-                -- Find closest mob that matches selected names
-                local closestMob = nil
-                local closestDistance = math.huge
-                
-                for _, mobModel in pairs(living:GetChildren()) do
-                    if mobModel:IsA("Model") and mobModel:GetAttribute("IsNpc") then
-                        -- Check if mob is alive
-                        local mobHumanoid = mobModel:FindFirstChildOfClass("Humanoid")
-                        if not mobHumanoid or mobHumanoid.Health <= 0 then
-                            continue
-                        end
-                        
-                        local mobName = mobModel.Name
-                        -- Strip numbers from end of name (e.g., "Zombie12345" -> "Zombie")
-                        local baseName = mobName:match("^(.-)%d*$") or mobName
-                        
-                        for _, selectedName in ipairs(selectedMobs) do
-                            if baseName == selectedName then
-                                local mobPivot = mobModel:GetPivot()
-                                if mobPivot then
-                                    local distance = (mobPivot.Position - humanoidRootPart.Position).Magnitude
-                                    if distance < closestDistance then
-                                        closestDistance = distance
-                                        closestMob = mobModel
-                                    end
-                                end
-                                break
-                            end
-                        end
-                    end
+                -- Find closest mob within zone (prioritizing selected mobs)
+                local closestMob = findClosestMobInZone(priorityMobs)
+                if not closestMob then
+                    closestMob = findClosestMobInZone(otherMobs)
                 end
-                
+
                 if closestMob then
                     -- Re-check if mob is still alive
                     local mobHumanoid = closestMob:FindFirstChildOfClass("Humanoid")
@@ -560,12 +769,13 @@ local function initAutoFarmTab(Window)
                     -- Calculate distance to target
                     local distance = (targetPosition - humanoidRootPart.Position).Magnitude
                     
-                    print(string.format("[AutoFarm][AutoKill] Mob positions: mobPos=%.2f,%.2f,%.2f targetPos=%.2f,%.2f,%.2f currentPos=%.2f,%.2f,%.2f distance=%.2f closestDistance=%.2f", mobPosition.X, mobPosition.Y, mobPosition.Z, targetPosition.X, targetPosition.Y, targetPosition.Z, humanoidRootPart.Position.X, humanoidRootPart.Position.Y, humanoidRootPart.Position.Z, distance, closestDistance))
+                    local closestDistance = (mobPosition - humanoidRootPart.Position).Magnitude
                     
                     if distance > 1 then
-                        if closestDistance < 30 then
-                            -- Teleport to target position if mob is close, respecting offsets
+                        if closestDistance < 30 and tick() >= movementResumeTime then
+                            -- Teleport to target position if mob is close and we're allowed to move after respawn
                             humanoidRootPart.CFrame = CFrame.new(targetPosition, mobPosition)
+                            lastCF = humanoidRootPart.CFrame
                             
                             -- Clear all velocities to prevent physics interference
                             humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
@@ -581,7 +791,7 @@ local function initAutoFarmTab(Window)
                             
                             return
                         else
-                            -- Tween to target position using farming movement speed
+                            -- If we just respawned or teleport not allowed, tween to target instead
                             local tweenTime = math.max(distance / movementSpeed, 0.1) -- Use farming movement speed
                             local tweenInfo = TweenInfo.new(tweenTime, Enum.EasingStyle.Linear)
                             currentMobTween = TweenService:Create(humanoidRootPart, tweenInfo, {CFrame = CFrame.new(targetPosition, mobPosition)})
@@ -590,6 +800,7 @@ local function initAutoFarmTab(Window)
                     else
                         -- At target position, face mob
                         humanoidRootPart.CFrame = CFrame.new(targetPosition, mobPosition)
+                        lastCF = humanoidRootPart.CFrame
                         
                         -- Clear all velocities to prevent physics interference
                         humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
@@ -667,6 +878,7 @@ local function initAutoFarmTab(Window)
     -- Auto Claim Index variables
     local autoClaimIndexEnabled = false
     local autoClaimConnection = nil
+    local autoSwingConnection = nil
 
     local function startAutoClaimIndex()
         if autoClaimConnection then autoClaimConnection:Disconnect() end
@@ -803,8 +1015,6 @@ local function initAutoFarmTab(Window)
             end
         end,
     })
-
-    local autoSwingConnection = nil
 
     AutoFarmTab:Toggle({
         Title = 'Auto Swing',
@@ -1077,12 +1287,22 @@ local function initAutoFarmTab(Window)
     AutoFarmTab:Section({ Title = 'Mob Farming', Collapsible = true })
 
     AutoFarmTab:Dropdown({
-        Title = 'Target Mobs',
+        Title = 'Priority Mobs',
         Options = isForgeWorld2 and world2Mobs or world1Mobs,
-        PlaceHolder = 'Select mobs to target...',
+        PlaceHolder = 'Select priority mobs to target first...',
         Multi = true,
         CallBack = function(selected)
-            selectedMobs = selected
+            priorityMobs = selected
+        end,
+    })
+
+    AutoFarmTab:Dropdown({
+        Title = 'Other Mobs',
+        Options = isForgeWorld2 and world2Mobs or world1Mobs,
+        PlaceHolder = 'Select other mobs to target...',
+        Multi = true,
+        CallBack = function(selected)
+            otherMobs = selected
         end,
     })
 
@@ -1092,10 +1312,13 @@ local function initAutoFarmTab(Window)
         Value = false,
         CallBack = function(v)
             autoKillEnabled = v
+            antiTeleportEnabled = v
             if v then
                 startAutoKill()
+                startAntiTeleport()
             else
                 stopAutoKill()
+                stopAntiTeleport()
             end
         end
     })
@@ -1154,6 +1377,145 @@ local function initAutoFarmTab(Window)
             local num = tonumber(text)
             if num and num > 0 then
                 avoidPlayerRange = num
+            end
+        end,
+    })
+
+    -- Farm Zone Settings Section
+    AutoFarmTab:Section({ Title = 'Farm Zone Settings', Collapsible = true })
+
+    AutoFarmTab:TextInput({
+        Title = 'Center X',
+        PlaceHolder = 'Enter X coordinate',
+        NumberOnly = true,
+        ClearOnLost = false,
+        CallBack = function(text)
+            local num = tonumber(text)
+            if num then
+                centerX = num
+            end
+        end,
+    })
+
+    AutoFarmTab:TextInput({
+        Title = 'Center Y',
+        PlaceHolder = 'Enter Y coordinate',
+        NumberOnly = true,
+        ClearOnLost = false,
+        CallBack = function(text)
+            local num = tonumber(text)
+            if num then
+                centerY = num
+            end
+        end,
+    })
+
+    AutoFarmTab:TextInput({
+        Title = 'Center Z',
+        PlaceHolder = 'Enter Z coordinate',
+        NumberOnly = true,
+        ClearOnLost = false,
+        CallBack = function(text)
+            local num = tonumber(text)
+            if num then
+                centerZ = num
+            end
+        end,
+    })
+
+    AutoFarmTab:Button({
+        Title = 'Set Current Position as Center',
+        CallBack = function()
+            local player = game.Players.LocalPlayer
+            if player and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                local pos = player.Character.HumanoidRootPart.Position
+                centerX = pos.X
+                centerY = pos.Y
+                centerZ = pos.Z
+                
+                -- Find and update the TextBoxes by searching through CoreGui
+                pcall(function()
+                    local coreGui = game:GetService("CoreGui")
+                    
+                    -- Find the Syde UI
+                    for _, gui in pairs(coreGui:GetChildren()) do
+                        if gui:IsA("ScreenGui") and gui.Name:find("syde") or gui:FindFirstChild("lib") then
+                            -- Search through all TextBoxes in the GUI
+                            for _, descendant in pairs(gui:GetDescendants()) do
+                                if descendant:IsA("TextBox") then
+                                    -- Navigate up to find the parent frame with Title
+                                    local parent = descendant.Parent
+                                    if parent then
+                                        parent = parent.Parent
+                                        if parent and parent:FindFirstChild("Title") then
+                                            local titleText = parent.Title.Text
+                                            
+                                            if titleText == "Center X" then
+                                                descendant.Text = string.format("%.2f", centerX)
+                                            elseif titleText == "Center Y" then
+                                                descendant.Text = string.format("%.2f", centerY)
+                                            elseif titleText == "Center Z" then
+                                                descendant.Text = string.format("%.2f", centerZ)
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            break
+                        end
+                    end
+                end)
+                
+                -- Show notification
+                syde:Notify({
+                    Title = 'Center Set',
+                    Content = string.format('Center set to: %.2f, %.2f, %.2f', centerX, centerY, centerZ),
+                    Duration = 3
+                })
+                
+                -- Update visualization if enabled
+                updateZoneVisualization()
+            end
+        end,
+    })
+
+    AutoFarmTab:CreateSlider({
+        Title = 'Zone Parameters',
+        Description = 'Adjust zone radius and height',
+        Sliders = {
+            {
+                Title = 'Radius',
+                Range = {10, 500},
+                Increment = 5,
+                StarterValue = 50,
+                CallBack = function(value)
+                    zoneRadius = value
+                    updateZoneVisualization()
+                end,
+            },
+            {
+                Title = 'Height Limit',
+                Range = {10, 200},
+                Increment = 1,
+                StarterValue = 20,
+                CallBack = function(value)
+                    zoneHeight = value
+                    updateZoneVisualization()
+                end,
+            }
+        }
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Farm Zone',
+        Description = 'Restrict farming to the defined zone',
+        Value = false,
+        CallBack = function(v)
+            farmZoneEnabled = v
+            if v then
+                createZoneVisualization()
+            else
+                destroyZoneVisualization()
             end
         end,
     })
@@ -1237,6 +1599,16 @@ local function initAutoFarmTab(Window)
         Value = false,
         CallBack = function(v)
             avoidPlayerMiningEnabled = v
+        end,
+    })
+
+    local finishMiningIfDanger = false
+    AutoFarmTab:Toggle({
+        Title = 'Finish Mining If Danger',
+        Description = 'Complete current rock before avoiding players',
+        Value = false,
+        CallBack = function(v)
+            finishMiningIfDanger = v
         end,
     })
 
@@ -1328,7 +1700,6 @@ local function initAutoFarmTab(Window)
                             if child:IsA("Model") then
                                 local rockName = child.Name
                                 local rockHealth = child:GetAttribute("Health")
-                                print(string.format("[AutoFarm][findClosestRock]   Found rock model='%s' Health=%s", tostring(rockName), tostring(rockHealth)))
                                 
                                 -- Check if this rock matches our selection criteria
                                 local rockMatches = false
@@ -1389,6 +1760,124 @@ local function initAutoFarmTab(Window)
             end
         end
         
+        return closestSpawnLocation
+    end
+
+    local function findClosestRockInZone(selectedRocks, specificCave)
+        local player = game:GetService("Players").LocalPlayer
+        local character = player.Character
+        if not character then return nil end
+
+        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+        if not humanoidRootPart then return nil end
+
+        local rocksFolder = workspace:FindFirstChild("Rocks")
+        if not rocksFolder then return nil end
+
+        local closestRock = nil
+        local closestDistance = math.huge
+        local closestSpawnLocation = nil
+
+        -- Determine which rock areas to search
+        local rockAreas = {}
+        if pickaxeCaveEnabled and specificCave then
+            -- Only search the selected cave
+            rockAreas = {specificCave}
+        else
+            -- Search all areas for the current world
+            if isForgeWorld2 then
+                rockAreas = {
+                    "Island2CaveDanger1", "Island2CaveDanger2", "Island2CaveDanger3", "Island2CaveDanger4",
+                    "Island2CaveDangerClosed", "Island2CaveDeep", "Island2CaveLavaClosed", "Island2CaveMid",
+                    "Island2CaveStart", "Island2GoblinCave", "Island2VolcanicDepths"
+                }
+            else
+                rockAreas = {"Island1CaveDeep", "Island1CaveMid", "Island1CaveStart", "Roof"}
+            end
+        end
+
+        for _, areaName in pairs(rockAreas) do
+            local area = rocksFolder:FindFirstChild(areaName)
+            if area then
+                for _, spawnLocation in pairs(area:GetChildren()) do
+                    if spawnLocation:IsA("BasePart") and spawnLocation.Name == "SpawnLocation" then
+                        -- Check if this spawn location has rocks with health > 0
+                        local hasValidRock = false
+                        for _, child in pairs(spawnLocation:GetChildren()) do
+                            if child:IsA("Model") then
+                                local rockName = child.Name
+                                local rockHealth = child:GetAttribute("Health")
+
+                                -- Check if this rock matches our selection criteria
+                                local rockMatches = false
+
+                                if pickaxeCaveEnabled and specificCave then
+                                    -- In cave mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
+                                    if #selectedRocks == 0 then
+                                        -- Mine all rocks with health > 0
+                                        rockMatches = (rockHealth and rockHealth > 0)
+                                    else
+                                        -- Mine only selected rocks with health > 0
+                                        for _, selectedName in ipairs(selectedRocks) do
+                                            if rockName == selectedName and rockHealth and rockHealth > 0 then
+                                                rockMatches = true
+                                                break
+                                            end
+                                        end
+                                    end
+                                else
+                                    -- Normal mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
+                                    if #selectedRocks == 0 then
+                                        -- Mine all rocks with health > 0
+                                        rockMatches = (rockHealth and rockHealth > 0)
+                                    else
+                                        -- Mine only selected rocks with health > 0
+                                        for _, selectedName in ipairs(selectedRocks) do
+                                            if rockName == selectedName and rockHealth and rockHealth > 0 then
+                                                rockMatches = true
+                                                break
+                                            end
+                                        end
+                                    end
+                                end
+
+                                -- Check player mining avoidance if enabled
+                                if rockMatches and avoidPlayerMiningEnabled then
+                                    local lastHitPlayer = child:GetAttribute("LastHitPlayer")
+                                    local lastHitTime = child:GetAttribute("LastHitTime") or 0
+                                    local currentTime = tick()
+
+                                    -- Skip rock if another player mined it recently (within 10 seconds)
+                                    if lastHitPlayer and lastHitPlayer ~= game:GetService("Players").LocalPlayer.Name and (currentTime - lastHitTime) <= 10 then
+                                        rockMatches = false
+                                    end
+                                end
+
+                                if rockMatches then
+                                    hasValidRock = true
+                                    break
+                                end
+                            end
+                        end
+
+                        if hasValidRock then
+                            -- Check if spawn location is within farm zone
+                            if farmZoneEnabled and not isPositionInZone(spawnLocation.Position) then
+                                continue -- Skip rocks outside zone
+                            end
+
+                            local distance = (spawnLocation.Position - humanoidRootPart.Position).Magnitude
+                            if distance < closestDistance then
+                                closestDistance = distance
+                                closestRock = spawnLocation
+                                closestSpawnLocation = spawnLocation
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
         return closestSpawnLocation
     end
 
@@ -1519,6 +2008,9 @@ local function initAutoFarmTab(Window)
         autoMineConnection = RunService.Heartbeat:Connect(function()
             if not autoMineEnabled then return end
             
+            -- Wait until movementResumeTime (set on respawn) before starting movement
+            if tick() < movementResumeTime then return end
+            
             pcall(function()
                 local player = game:GetService("Players").LocalPlayer
                 local character = player.Character
@@ -1529,25 +2021,37 @@ local function initAutoFarmTab(Window)
                 
                 -- Check if we need to avoid other players
                 local threatPosition = shouldAvoidPlayers()
+                local finishingCurrentRock = false
+                local targetRock = nil
+                
                 if threatPosition then
-                    moveAwayFromPlayer(threatPosition)
-                    return -- Don't do normal farming while avoiding players
+                    if finishMiningIfDanger and currentFinishingRock then
+                        -- Finish mining current rock before avoiding
+                        finishingCurrentRock = true
+                        targetRock = currentFinishingRock
+                    else
+                        moveAwayFromPlayer(threatPosition)
+                        currentFinishingRock = nil -- Reset
+                        return -- Don't do normal farming while avoiding players
+                    end
                 end
                 
                 local actualRock = nil
                 local rockPosition = nil
                 
-                -- First try priority rocks
-                local targetRock = findClosestRock(priorityRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
+                -- Find closest rock within zone (prioritizing selected rocks)
+                if not finishingCurrentRock then
+                    targetRock = findClosestRockInZone(priorityRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
 
-                -- If no priority rocks, try other rocks
-                if not targetRock then
-                    targetRock = findClosestRock(otherRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
+                    -- If no priority rocks, try other rocks
+                    if not targetRock then
+                        targetRock = findClosestRockInZone(otherRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
+                    end
+                    
+                    -- Store current rock for finishing if danger comes
+                    currentFinishingRock = targetRock
                 end
 
-                if targetRock then
-                end
-                
                 if targetRock then
                     -- Cancel any existing tween
                     if currentMiningTween then
@@ -1569,6 +2073,9 @@ local function initAutoFarmTab(Window)
                     
                     -- If no valid rock found (all destroyed or no health), skip to next one
                     if not actualRock then
+                        if finishingCurrentRock then
+                            currentFinishingRock = nil -- Rock is finished/destroyed
+                        end
                         return
                     end
                     
@@ -1604,7 +2111,9 @@ local function initAutoFarmTab(Window)
                     if distance > 1 then
                             if distanceToRock < 30 then
                             -- Teleport to target position if rock is close, respecting offsets
+                            stop = true
                             humanoidRootPart.CFrame = CFrame.new(targetPosition, rockPosition)
+                            stop = false
                             
                             -- Clear velocities
                             humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
@@ -1629,6 +2138,7 @@ local function initAutoFarmTab(Window)
                     else
                         -- At target position, face rock
                         humanoidRootPart.CFrame = CFrame.new(currentPosition, rockPosition)
+                        lastCF = humanoidRootPart.CFrame
                         
                         -- Clear velocities
                         humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
@@ -1642,6 +2152,13 @@ local function initAutoFarmTab(Window)
                                 local args = {"Pickaxe"}
                                 game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(unpack(args))
                             end)
+                            
+                            -- Check if rock is finished after mining
+                            task.wait(0.1) -- Small delay to let health update
+                            local currentHealth = actualRock:GetAttribute("Health")
+                            if currentHealth and currentHealth <= 0 then
+                                currentFinishingRock = nil -- Rock is finished
+                            end
                         end
                     end
                 end
@@ -1702,10 +2219,13 @@ local function initAutoFarmTab(Window)
         Value = false,
         CallBack = function(v)
             autoMineEnabled = v
+            antiTeleportEnabled = v
             if v then
                 startAutoMine()
+                startAntiTeleport()
             else
                 stopAutoMine()
+                stopAntiTeleport()
             end
         end
     })
