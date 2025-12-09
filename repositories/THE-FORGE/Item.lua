@@ -371,12 +371,9 @@ local function initItemTab(Window)
                     local count = 0
                     if rep and rep.Data and rep.Data.Inventory then
                         local inv = rep.Data.Inventory
-                        -- Count ores from top-level keys that are ores (names in allOres)
+                        -- Count ores using _G.ItemTypes (same as game)
                         for oreName, qty in pairs(inv) do
-                            if type(oreName) == "string" and (function()
-                                for _, n in ipairs(allOres) do if n == oreName then return true end end
-                                return false
-                            end)() then
+                            if type(oreName) == "string" and _G.ItemTypes[oreName] and _G.ItemTypes[oreName][1] == "Ore" then
                                 count = count + (tonumber(qty) or 0)
                             end
                         end
@@ -413,21 +410,23 @@ local function initItemTab(Window)
                 local stashCount, stashCapacity = getStashCountAndCapacity(replica)
 
                 if stashCount >= stashCapacity then
-                    -- Build basket of ores to sell
+                    
+                    -- Build basket of ALL ores in inventory (not just selected ones)
                     local basket = {}
                     local hasOresToSell = false
                     
-                    for oreName, isSelected in pairs(selectedOresToSell) do
-                        if isSelected then
-                            local quantity = replica.Data.Inventory[oreName]
-                            if quantity and type(quantity) == "number" and quantity > 0 then
-                                basket[oreName] = quantity
+                    -- Sell ALL ores that are in inventory and classified as "Ore"
+                    for oreName, qty in pairs(replica.Data.Inventory) do
+                        if type(oreName) == "string" and _G.ItemTypes[oreName] and _G.ItemTypes[oreName][1] == "Ore" then
+                            if qty and type(qty) == "number" and qty > 0 then
+                                basket[oreName] = qty
                                 hasOresToSell = true
                             end
                         end
                     end
                     
                     if hasOresToSell then
+                        
                         -- Sell the ores directly
                         local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
                         local args = {
@@ -436,14 +435,18 @@ local function initItemTab(Window)
                                 Basket = basket
                             }
                         }
-                        DialogueService:WaitForChild("RF"):WaitForChild("RunCommand"):InvokeServer(unpack(args))
+                        local success, result = pcall(function()
+                            return DialogueService:WaitForChild("RF"):WaitForChild("RunCommand"):InvokeServer(unpack(args))
+                        end)
                         
-                        if Notifier then
-                            local totalOres = 0
-                            for _, qty in pairs(basket) do
-                                totalOres = totalOres + qty
+                        if success then
+                            if Notifier then
+                                local totalOres = 0
+                                for _, qty in pairs(basket) do
+                                    totalOres = totalOres + qty
+                                end
+                                Notifier.new({ Title = "Auto Sold", Content = "Sold " .. totalOres .. " ores (stash full)", Duration = 2, Icon = "95448792622941" })
                             end
-                            Notifier.new({ Title = "Auto Sold", Content = "Sold " .. totalOres .. " ores (stash full)", Duration = 2, Icon = "95448792622941" })
                         end
                     end
                 end
@@ -460,6 +463,7 @@ local function initItemTab(Window)
     
     ItemTab:Toggle({
         Title = "Auto Sell (Stash Full)",
+        Description = "⚠️ WARNING: Automatically sells ALL ores in your inventory when stash is full, regardless of dropdown selection. Use carefully!",
         Value = false,
         CallBack = function(v)
             autoSellEnabled = v
