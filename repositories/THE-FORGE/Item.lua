@@ -709,6 +709,212 @@ local function initItemTab(Window)
             end
         end
     })
+
+    -- Advanced Rune Sell Border Group
+    local AdvancedRuneSellGroup = ItemTab:BorderGroup({ Title = 'Advanced Rune Sell' })
+
+    -- Variables for advanced rune sell
+    local advancedRuneSellEnabled1 = false
+    local advancedRuneSellEnabled2 = false
+    local selectedTraits1 = {}
+    local selectedTraits2 = {}
+    local minValue1 = 0
+    local minValue2 = 0
+
+    -- Common rune traits
+    local runeTraits = {
+        "Luck", "Mining Speed", "Health", "Attack Damage", "Movement Speed", 
+        "Attack Speed", "Stamina", "Life Steal", "Dash IFrame", "Dash Cooldown", 
+        "Dash Distance", "Extra Mine Drop", "Critical Chance", "Critical Damage",
+        "Lethality", "Fracture", "Vitality", "Swiftness", "Yield", "Mine Power",
+        "Swift Mining", "Burn", "Ice", "Poison", "Snow", "Explosion", "Shield",
+        "Thorn", "Berserker", "Bad Smell", "Flat Regen", "Radioactive", "Toxic Veins",
+        "EXP Boost", "Jump Boost"
+    }
+
+    -- Toggle 1
+    AdvancedRuneSellGroup:Toggle({
+        Title = "Advanced Sell Pool 1",
+        Value = false,
+        CallBack = function(v)
+            advancedRuneSellEnabled1 = v
+            if advancedRuneSellEnabled1 or advancedRuneSellEnabled2 then
+                startAdvancedRuneSell()
+            else
+                stopAdvancedRuneSell()
+            end
+        end
+    })
+
+    -- Dropdown for traits 1
+    AdvancedRuneSellGroup:Dropdown({
+        Title = "Select Trait Pool 1",
+        Options = runeTraits,
+        Multi = true,
+        CallBack = function(selected)
+            selectedTraits1 = {}
+            if type(selected) == "table" then
+                for _, trait in ipairs(selected) do
+                    selectedTraits1[trait] = true
+                end
+            end
+        end
+    })
+
+    -- Slider for minimum 1
+    AdvancedRuneSellGroup:CreateSlider({
+        Title = "Minimum Value Pool 1",
+        Description = "Set minimum stat value threshold for pool 1",
+        Sliders = {
+            {
+                Title = "Minimum Value",
+                Range = {0, 100},
+                Increment = 1,
+                StarterValue = 0,
+                CallBack = function(value)
+                    minValue1 = value
+                end
+            }
+        }
+    })
+
+    -- Toggle 2
+    AdvancedRuneSellGroup:Toggle({
+        Title = "Advanced Sell Pool 2",
+        Value = false,
+        CallBack = function(v)
+            advancedRuneSellEnabled2 = v
+            if advancedRuneSellEnabled1 or advancedRuneSellEnabled2 then
+                startAdvancedRuneSell()
+            else
+                stopAdvancedRuneSell()
+            end
+        end
+    })
+
+    -- Dropdown for traits 2
+    AdvancedRuneSellGroup:Dropdown({
+        Title = "Select Trait Pool 2",
+        Options = runeTraits,
+        Multi = true,
+        CallBack = function(selected)
+            selectedTraits2 = {}
+            if type(selected) == "table" then
+                for _, trait in ipairs(selected) do
+                    selectedTraits2[trait] = true
+                end
+            end
+        end
+    })
+
+    -- Slider for minimum 2
+    AdvancedRuneSellGroup:CreateSlider({
+        Title = "Minimum Value Pool 2",
+        Description = "Set minimum stat value threshold for pool 2",
+        Sliders = {
+            {
+                Title = "Minimum Value",
+                Range = {0, 100},
+                Increment = 1,
+                StarterValue = 0,
+                CallBack = function(value)
+                    minValue2 = value
+                end
+            }
+        }
+    })
+
+    -- Function to check if a rune should be sold based on advanced criteria
+    local function shouldSellRuneAdvanced(runeData, poolEnabled, selectedTraits, minValue)
+        if not poolEnabled then return false end
+        
+        -- Get combined traits from the rune
+        local Runes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Data"):WaitForChild("Runes"))
+        local combinedTraits = Runes:GetCombinedTraits({runeData})
+        
+        -- Check if any selected trait is below the minimum value
+        for trait, _ in pairs(selectedTraits) do
+            local statValue = combinedTraits[trait] or 0
+            if statValue < minValue then
+                return true -- Sell if any selected trait is below minimum
+            end
+        end
+        return false
+    end
+
+    -- Advanced rune sell connection
+    local advancedRuneSellConnection = nil
+
+    local function startAdvancedRuneSell()
+        if advancedRuneSellConnection then return end
+        
+        advancedRuneSellConnection = game:GetService("RunService").Heartbeat:Connect(function()
+            if not (advancedRuneSellEnabled1 or advancedRuneSellEnabled2) then return end
+            
+            pcall(function()
+                local PlayerController = require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
+                local replica = PlayerController.Replica
+                
+                if not replica or not replica.Data or not replica.Data.Inventory or not replica.Data.Inventory.Misc then return end
+                
+                local basket = {}
+                local hasRunesToSell = false
+                
+                -- Check each rune in Misc
+                for _, item in pairs(replica.Data.Inventory.Misc) do
+                    if item.Id and _G.ItemTypes[item.Id] and _G.ItemTypes[item.Id][1] == "Rune" then
+                        -- Check if this rune should be sold based on criteria
+                        local sellRune = false
+                        
+                        if advancedRuneSellEnabled1 then
+                            sellRune = sellRune or shouldSellRuneAdvanced(item, true, selectedTraits1, minValue1)
+                        end
+                        
+                        if advancedRuneSellEnabled2 then
+                            sellRune = sellRune or shouldSellRuneAdvanced(item, true, selectedTraits2, minValue2)
+                        end
+                        
+                        if sellRune then
+                            -- Add to basket (using GUID as key for unique identification)
+                            basket[item.GUID or item.Id] = 1
+                            hasRunesToSell = true
+                        end
+                    end
+                end
+                
+                if hasRunesToSell then
+                    -- Sell the runes
+                    local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
+                    local args = {
+                        "SellConfirm",
+                        {
+                            Basket = basket
+                        }
+                    }
+                    DialogueService:WaitForChild("RF"):WaitForChild("RunCommand"):InvokeServer(unpack(args))
+                    
+                    if Notifier then
+                        local totalRunes = 0
+                        for _ in pairs(basket) do
+                            totalRunes = totalRunes + 1
+                        end
+                        Notifier.new({ Title = "Advanced Rune Sold", Content = "Sold " .. totalRunes .. " runes based on criteria", Duration = 2, Icon = "95448792622941" })
+                    end
+                end
+            end)
+        end)
+    end
+
+    local function stopAdvancedRuneSell()
+        if advancedRuneSellConnection then
+            advancedRuneSellConnection:Disconnect()
+            advancedRuneSellConnection = nil
+        end
+    end
+
+    -- Connect the toggles to start/stop
+    -- Note: This is a simplified implementation. Actual rune stat calculation would need to be implemented properly.
+
     ItemTab:Section({ Title = 'Potions', Collapsible = true })
     
     local selectedPotionsToBuy = {}
