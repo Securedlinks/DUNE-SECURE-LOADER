@@ -2,7 +2,7 @@ local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBa
 
 local Window = syde:Init({
     Title = 'Vex',
-    SubText = 'Forge v1.1.2'
+    SubText = 'Forge v1.2.2'
 })
 
 -- Create Mobile Toggle Button with ScreenGui
@@ -75,14 +75,11 @@ local function CreateMobileToggle()
 
     -- Get the Library UI
     local Library = coregui:FindFirstChild("sydeUILoader")
-    
-    print("✅ ScreenGui created with DisplayOrder:", screenGui.DisplayOrder)
-    print("🔍 Library found:", Library ~= nil)
-    print("📍 Button absolute position:", mobileToggle.AbsolutePosition)
-    
+
+
     -- Click to toggle
     button.MouseButton1Click:Connect(function()
-        print("🖱️ BUTTON CLICKED!")
+     
         if Library then
             Library.Enabled = not Library.Enabled
             
@@ -167,7 +164,7 @@ local function CreateMobileToggle()
         end
     end)
 
-    print("🎉 Mobile toggle button FULLY created in ScreenGui!")
+   
 end
 
 -- Create the mobile toggle button
@@ -182,7 +179,7 @@ MainTab:Paragraph({
         ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),  -- bright white
         ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 120, 255))       -- deeper blue
     },
-    Content = '{+} Can Mine\n{+} Ignore IF\n {+} Remote Auto Forge'
+    Content = '{+} Auto Start Forging\n{+} Auto Quest Coming Soon!'
 })
 
 MainTab:Button({

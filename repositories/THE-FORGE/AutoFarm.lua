@@ -3,9 +3,124 @@ local function initAutoFarmTab(Window, syde)
     local placeId = game.PlaceId
     local isForgeWorld2 = (placeId == 129009554587176)
 
-    local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
+local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
 
-    AutoFarmTab:Section({ Title = 'Auto Farm Features', Collapsible = true })
+-- Auto Farm Features Section
+AutoFarmTab:Section({ Title = 'Auto Farm Features', Collapsible = true })
+
+    -- Farming toggles
+    AutoFarmTab:Toggle({
+        Title = 'Auto Parry',
+        Description = 'Automatically parry attacks from NPCs',
+        Value = false,
+        CallBack = function(v)
+            if v then
+                startAutoParry()
+            else
+                stopAutoParry()
+            end
+        end
+    })
+
+    AutoFarmTab:TextInput({
+        Title = 'Parry Delay',
+        PlaceHolder = 'Enter parry delay (default: 0.5)',
+        ClearOnLost = false,
+        CallBack = function(text)
+            local num = tonumber(text)
+            if num and num > 0 then
+                parryDelay = num
+            end
+        end,
+    })
+
+    -- Auto Equip Best Weapon Toggle
+    AutoFarmTab:Toggle({
+        Title = 'Auto Equip Best Weapon',
+        Description = 'Automatically equip the best weapon from inventory',
+        Value = false,
+        CallBack = function(v)
+            if v then
+                equipBestWeapon()
+            end
+        end
+    })
+
+    -- Auto Equip Best Pickaxe Toggle
+    AutoFarmTab:Toggle({
+        Title = 'Auto Equip Best Pickaxe',
+        Description = 'Automatically equip the best pickaxe from inventory',
+        Value = false,
+        CallBack = function(v)
+            if v then
+                local bestPickaxe = findBestPickaxe()
+                if bestPickaxe then
+                    local remote = getRemote("EquipWeapon")
+                    if remote then
+                        remote:FireServer(bestPickaxe.Name)
+                    end
+                end
+            end
+        end
+    })
+
+    -- Auto Claim Index Toggle
+    AutoFarmTab:Toggle({
+        Title = 'Auto Claim Index',
+        Description = 'Automatically claim index rewards',
+        Value = false,
+        CallBack = function(v)
+            if v then
+                -- Claim all available index rewards
+                for i = 1, 10 do
+                    local remote = getRemote("ClaimIndex")
+                    if remote then
+                        remote:FireServer(i)
+                    end
+                    task.wait(0.1)
+                end
+            end
+        end
+    })
+
+    -- Auto Swing Toggle
+    AutoFarmTab:Toggle({
+        Title = 'Auto Swing',
+        Description = 'Automatically swing weapon',
+        Value = false,
+        CallBack = function(v)
+            if v then
+                -- Start auto swing
+                autoSwingConnection = RunService.Heartbeat:Connect(function()
+                    local remote = getRemote("Swing")
+                    if remote then
+                        remote:FireServer()
+                    end
+                end)
+            else
+                if autoSwingConnection then
+                    autoSwingConnection:Disconnect()
+                    autoSwingConnection = nil
+                end
+            end
+        end
+    })
+
+AutoFarmTab:Section({ Title = 'Forging', Collapsible = true })
+
+-- Auto Forge Toggle
+AutoFarmTab:Toggle({
+    Title = 'Auto Forge',
+    Description = 'Automatically completes forge minigames (pump, pour, hammer)',
+    Value = false,
+    CallBack = function(Value)
+        if Value then
+            startAutoForge()
+        else
+            stopAutoForge()
+        end
+    end,
+})
 
     -- Auto Parry variables
     local RunService = game:GetService("RunService")
@@ -50,6 +165,12 @@ local function initAutoFarmTab(Window, syde)
     local antiTeleportEnabled = false
     local lastCF, heartbeatConnection
     local movementResumeTime = 0
+
+    -- Auto Forge variables
+    local autoForgeEnabled = false
+    local forgeConnections = {}
+    local forgeHooked = false
+
     -- Ensure we delay movement for a short time after respawn to allow the game's respawn to settle
     local player = Players.LocalPlayer
     if player then
@@ -100,6 +221,257 @@ local function initAutoFarmTab(Window, syde)
             heartbeatConnection:Disconnect()
             heartbeatConnection = nil
         end
+    end
+
+    local function enableNoclipCam()
+        local sc = (debug and debug.setconstant) or setconstant
+        local gc = (debug and debug.getconstants) or getconstants
+        if not sc or not getgc or not gc then
+            return
+        end
+        local speaker = Players.LocalPlayer
+        local pop = speaker.PlayerScripts.PlayerModule.CameraModule.ZoomController.Popper
+        for _, v in pairs(getgc()) do
+            if type(v) == 'function' and getfenv(v).script == pop then
+                for i, v1 in pairs(gc(v)) do
+                    if tonumber(v1) == .25 then
+                        sc(v, i, 0)
+                    end
+                end
+            end
+        end
+    end
+
+    local function disableNoclipCam()
+        local sc = (debug and debug.setconstant) or setconstant
+        local gc = (debug and debug.getconstants) or getconstants
+        if not sc or not getgc or not gc then
+            return
+        end
+        local speaker = Players.LocalPlayer
+        local pop = speaker.PlayerScripts.PlayerModule.CameraModule.ZoomController.Popper
+        for _, v in pairs(getgc()) do
+            if type(v) == 'function' and getfenv(v).script == pop then
+                for i, v1 in pairs(gc(v)) do
+                    if tonumber(v1) == 0 then
+                        sc(v, i, .25)
+                    end
+                end
+            end
+        end
+    end
+
+    local function startAutoForge()
+        if autoForgeEnabled then return end
+        autoForgeEnabled = true
+
+        -- Clean up any existing connections
+        for _, conn in pairs(forgeConnections) do
+            if conn then conn:Disconnect() end
+        end
+        forgeConnections = {}
+
+        task.spawn(function()
+            local Players = game:GetService("Players")
+            local LocalPlayer = Players.LocalPlayer
+            local PlayerGui = LocalPlayer and LocalPlayer:WaitForChild("PlayerGui")
+            local RunService = game:GetService("RunService")
+            local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+            repeat task.wait() until LocalPlayer.Character
+
+            local Controllers = ReplicatedStorage:WaitForChild("Controllers")
+            local ForgeCtrl = require(Controllers:WaitForChild("ForgeController"))
+
+            repeat task.wait(0.1) until ForgeCtrl and ForgeCtrl.Minigames
+
+            -- Hook MeltMinigame (Auto Pump)
+            if ForgeCtrl.Minigames.MeltMinigame then
+                local origMelt = ForgeCtrl.Minigames.MeltMinigame.Start
+                ForgeCtrl.Minigames.MeltMinigame.Start = function(s, d)
+                    if not autoForgeEnabled then return origMelt(s, d) end
+
+                    local v1 = workspace:GetServerTimeNow() - d.StartTime
+                    local startWait = workspace:GetServerTimeNow()
+                    task.wait(d.RequiredTime)
+                    local totalWait = workspace:GetServerTimeNow() - startWait
+                    return workspace:GetServerTimeNow() - v1 - totalWait
+                end
+            end
+
+            -- Hook PourMinigame (Auto Pour)
+            if ForgeCtrl.Minigames.PourMinigame then
+                local origPour = ForgeCtrl.Minigames.PourMinigame.Start
+                ForgeCtrl.Minigames.PourMinigame.Start = function(s, d)
+                    if not autoForgeEnabled then return origPour(s, d) end
+
+                    local v1 = workspace:GetServerTimeNow() - d.StartTime
+                    local startWait = workspace:GetServerTimeNow()
+                    task.wait(d.RequiredTime)
+                    local totalWait = workspace:GetServerTimeNow() - startWait
+                    return workspace:GetServerTimeNow() - v1 - totalWait
+                end
+            end
+
+            -- Auto Hammer setup
+            local trackedNotes = {}
+            local pendingNotes = {}
+            local childAddedConnection = nil
+
+            -- Hook HammerMinigame module
+            local HammerMinigameModule = Controllers:WaitForChild("ForgeController"):FindFirstChild("HammerMinigame")
+            if HammerMinigameModule then
+                local originalModule = require(HammerMinigameModule)
+                local originalCreateNote = originalModule.CreateNote
+
+                -- Setup ChildAdded listener on HammerMinigame GUI
+                local forgeGui = PlayerGui:WaitForChild("Forge")
+                local hammerMinigame = forgeGui:WaitForChild("HammerMinigame")
+
+                childAddedConnection = hammerMinigame.ChildAdded:Connect(function(child)
+                    if not autoForgeEnabled then return end
+
+                    task.defer(function()
+                        local frame = child:FindFirstChild("Frame")
+                        if not frame then return end
+
+                        local hasCircle = frame:FindFirstChild("Circle")
+                        local hasBorder = frame:FindFirstChild("Border")
+
+                        if hasCircle and hasBorder then
+                            -- Find matching pending note (oldest one)
+                            local noteData = table.remove(pendingNotes, 1)
+
+                            if noteData and not noteData.clicked then
+                                noteData.frame = child
+                                trackedNotes[child] = noteData
+
+                                -- Calculate exact delay until perfect moment
+                                local now = workspace:GetServerTimeNow()
+                                local delayTime = noteData.target - now
+
+                                if delayTime > 0 then
+                                    task.delay(delayTime, function()
+                                        if noteData.clicked or not autoForgeEnabled then return end
+
+                                        noteData.clicked = true
+
+                                        pcall(function()
+                                            for _, conn in pairs(getconnections(child.MouseButton1Click)) do
+                                                conn:Fire()
+                                            end
+                                        end)
+
+                                        trackedNotes[child] = nil
+                                    end)
+                                else
+                                    -- Already past target, click immediately
+                                    noteData.clicked = true
+
+                                    pcall(function()
+                                        for _, conn in pairs(getconnections(child.MouseButton1Click)) do
+                                            conn:Fire()
+                                        end
+                                    end)
+
+                                    trackedNotes[child] = nil
+                                end
+                            end
+                        end
+                    end)
+                end)
+
+                table.insert(forgeConnections, childAddedConnection)
+
+                -- Hook CreateNote to capture timing data
+                originalModule.CreateNote = function(self, arg2, arg3, arg4)
+                    if not autoForgeEnabled then
+                        return originalCreateNote(self, arg2, arg3, arg4)
+                    end
+
+                    local lifetime = arg2.Lifetime
+                    local spawnServerTime = workspace:GetServerTimeNow()
+                    local targetTime = spawnServerTime + lifetime * 25 / 44
+                    local timingIntervals = arg2.TimingIntervals or {}
+                    local perfectInterval = nil
+
+                    for _, interval in ipairs(timingIntervals) do
+                        if interval.Interval and (not perfectInterval or interval.Interval < perfectInterval) then
+                            perfectInterval = interval.Interval
+                        end
+                    end
+
+                    perfectInterval = perfectInterval or 0.05
+
+                    -- Queue the timing data
+                    local noteData = {
+                        target = targetTime,
+                        intervals = timingIntervals,
+                        perfectInterval = perfectInterval,
+                        lifetime = lifetime,
+                        frame = nil,
+                        clicked = false,
+                    }
+
+                    table.insert(pendingNotes, noteData)
+
+                    -- Cleanup old pending notes after lifetime
+                    task.delay(lifetime + 1, function()
+                        for i, note in ipairs(pendingNotes) do
+                            if note == noteData then
+                                table.remove(pendingNotes, i)
+                                break
+                            end
+                        end
+                    end)
+
+                    return originalCreateNote(self, arg2, arg3, arg4)
+                end
+            end
+
+            -- Main forge loop for auto-hammering molds
+            local forgeConnection = RunService.Heartbeat:Connect(function()
+                if not autoForgeEnabled then return end
+
+                local forgeGui = PlayerGui:FindFirstChild("Forge")
+                if not forgeGui then return end
+
+                local hammerMinigame = forgeGui:FindFirstChild("HammerMinigame")
+                if not hammerMinigame or not hammerMinigame.Visible then
+                    trackedNotes = {}
+                    return
+                end
+
+                pcall(function()
+                    -- Auto-hammer the mold
+                    for _, obj in pairs(workspace.Debris:GetChildren()) do
+                        if obj:IsA("Model") and obj.Name == "Mold" and obj:GetAttribute("IsDestroyed") ~= true then
+                            local clickDetector = obj:FindFirstChild("ClickDetector", true)
+                            if clickDetector then
+                                fireclickdetector(clickDetector)
+                            end
+                        end
+                    end
+
+                    -- Clean up old tracked notes
+                    for frame, _ in pairs(trackedNotes) do
+                        if not frame.Parent then
+                            trackedNotes[frame] = nil
+                        end
+                    end
+                end)
+            end)
+
+            table.insert(forgeConnections, forgeConnection)
+        end)
+    end
+
+    local function stopAutoForge()
+        autoForgeEnabled = false
+        for _, conn in pairs(forgeConnections) do
+            if conn then conn:Disconnect() end
+        end
+        forgeConnections = {}
     end
 
     local maxRange = 12
@@ -547,12 +919,20 @@ local function initAutoFarmTab(Window, syde)
 
     local function getPlayerInventory()
         local success, PlayerController = pcall(function()
-            return require(game.ReplicatedStorage:WaitForChild("Controllers"):WaitForChild("PlayerController"))
+            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
         end)
-        if not success or not PlayerController or not PlayerController.Replica or not PlayerController.Replica.Data then
+        if not success or not PlayerController then
+            print("[AutoFarm] Failed to get PlayerController")
             return nil
         end
-        return PlayerController.Replica.Data.Inventory
+        
+        local replica = PlayerController.Replica
+        if not replica or not replica.Data or not replica.Data.Inventory then
+            print("[AutoFarm] Failed to get replica or inventory")
+            return nil
+        end
+        
+        return replica.Data.Inventory
     end
 
     local function findBestPickaxe()
@@ -595,6 +975,8 @@ local function initAutoFarmTab(Window, syde)
     local function startAutoKill()
         if autoKillConnection then autoKillConnection:Disconnect() end
         if noclipConnection then noclipConnection:Disconnect() end
+        
+        enableNoclipCam()
         
         -- Equip weapon immediately when starting
         local function equipWeaponFromHotbar()
@@ -833,6 +1215,8 @@ local function initAutoFarmTab(Window, syde)
     end
     
     local function stopAutoKill()
+        disableNoclipCam()
+        
         if autoKillConnection then
             autoKillConnection:Disconnect()
             autoKillConnection = nil
@@ -961,62 +1345,244 @@ local function initAutoFarmTab(Window, syde)
         end
     end
 
-    -- Text Input for Parry Delay
-    AutoFarmTab:TextInput({
-        Title = 'Parry Delay',
-        PlaceHolder = 'Put "0.5" for default',
-        NumberOnly = true,
-        ClearOnLost = false,
-        CallBack = function(delay)
-            local delayNum = tonumber(delay)
-            if delayNum and delayNum >= 0.1 and delayNum <= 1.0 then
-                parryDelay = delayNum
-            end
-        end,
-    })
+    -- Initialize global variables for UI callbacks
+    _G.selectedOres = _G.selectedOres or {}
+    _G.oreAmounts = _G.oreAmounts or {}
+    _G.selectedItemType = _G.selectedItemType or "Weapon"
 
-    -- Auto Parry Toggle
-    AutoFarmTab:Toggle({
-        Title = 'Auto Parry',
-        Description = 'Automatically parries attacking NPCs',
-        Value = false,
-        CallBack = function(Value)
-            if Value then
-                startAutoParry()
-            else
-                stopAutoParry()
-            end
-        end,
-    })
+    -- Forge Automation Controls (global for Forge module access)
+    _G.selectedItemType = "Weapon"
+    _G.selectedOres = {"", "", "", ""} -- 4 ore selections
+    _G.oreAmounts = {"3", "0", "0", "0"} -- Default amounts
+    local function startForgeAutomation()
+        if forgeAutomationConnection then 
+            forgeAutomationConnection:Disconnect()
+        end
+        
+        forgeAutomationConnection = task.spawn(function()
+            while autoStartForgeEnabled do
+                -- Check if forge is open and ready
+                local success, ForgeCtrl = pcall(function()
+                    local Controllers = game.ReplicatedStorage:WaitForChild("Controllers")
+                    return require(Controllers:WaitForChild("ForgeController"))
+                end)
+                
+                if not success then
+                    task.wait(1)
+                elseif not ForgeCtrl then
+                    task.wait(1)
+                elseif not ForgeCtrl.Station then
+                    task.wait(1)
+                elseif not game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge") or not game.Players.LocalPlayer.PlayerGui.Forge.Enabled then
+                    pcall(function()
+                        local ProximityService = Knit.GetService("ProximityService")
+                        ProximityService:Forge(workspace.Proximity.Forge)
+                    end)
+                    task.wait(2) -- Wait for forge to open
+                else
+                    -- Check if a forge is currently in progress
+                    local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+                    local forgeInProgress = forgeGui and forgeGui.Enabled and not forgeGui.EndScreen.Visible
+                    
+                    if forgeInProgress then
+                        
+                        -- Wait for current forge to complete or timeout
+                        local startTime = tick()
+                        local maxWaitTime = 300 -- 5 minutes max wait
+                        
+                        while (tick() - startTime) < maxWaitTime do
+                            -- Check if EndScreen is visible (forge completed)
+                            if forgeGui and forgeGui.EndScreen.Visible then
+                                break
+                            end
+                            
+                            task.wait(0.5)
+                        end
+                        
+                        if (tick() - startTime) >= maxWaitTime then
+                        else
+                            -- Wait a bit after completion before starting new forge
+                            task.wait(2)
+                        end
+                    end
+                    
+                    -- Build ores table
+                    print("Building ores table...")
+                    local oresTable = {}
+                    for i = 1, 4 do
+                        local oreName = _G.selectedOres[i]
+                        local amount = tonumber(_G.oreAmounts[i]) or 0
+                        print("Ore " .. i .. ": " .. (oreName or "nil") .. " x " .. amount)
+                        if oreName and oreName ~= "" and amount > 0 then
+                            oresTable[oreName] = amount
+                        end
+                    end
+                    
+                    -- Check if we have enough ores
+                    local totalOres = 0
+                    for _, amount in pairs(oresTable) do
+                        totalOres = totalOres + amount
+                    end
+                    
+                    if totalOres >= 3 then
+                        -- Check if player has enough ores in inventory
+                        local inventory = getPlayerInventory()
+                        if not inventory then
+                            print("[AutoFarm] inventory unavailable, retrying...")
+                            task.wait(1)
+                        else
+                            local hasEnoughOres = true
+                            
+                            for oreName, requiredAmount in pairs(oresTable) do
+                                local currentAmount = inventory[oreName] or 0
+                                print("[AutoFarm] Inventory count for " .. oreName .. ": " .. tostring(currentAmount) .. " (need " .. tostring(requiredAmount) .. ")")
+                                if currentAmount < requiredAmount then
+                                    hasEnoughOres = false
+                                    break
+                                end
+                            end
 
-    -- Auto Equip Best Pickaxe Toggle
-    AutoFarmTab:Toggle({
-        Title = 'Auto Equip Best Pickaxe',
-        Value = false,
-        CallBack = function(Value)
-            if Value then
-                local bestPickaxe = findBestPickaxe()
-                if bestPickaxe then
-                    equipPickaxe(bestPickaxe)
+                            if hasEnoughOres then
+                                
+                                -- Get the Forge UI module to properly select ores
+                                local success, ForgeModule = pcall(function()
+                                    local UIController = Knit.GetController("UIController")
+                                    return UIController.Modules.Forge
+                                end)
+                                
+                                if success and ForgeModule then
+                                    print("ForgeModule loaded successfully")
+                                    
+                                    -- Check inventory for all selected ores
+                                    local inventory = getPlayerInventory()
+                                    if not inventory then
+                                        print("Failed to get inventory")
+                                        task.wait(1)
+                                    else
+                                        local hasEnoughOres = true
+                                        for oreName, requiredAmount in pairs(oresTable) do
+                                            local oreCount = inventory[oreName] or 0
+                                            print("Inventory count for " .. oreName .. ": " .. oreCount .. " (need " .. requiredAmount .. ")")
+                                            if oreCount < requiredAmount then
+                                                hasEnoughOres = false
+                                                print("Not enough " .. oreName)
+                                                break
+                                            end
+                                        end
+                                        
+                                        if hasEnoughOres then
+                                            -- Clear existing ores
+                                            print("Clearing existing ores...")
+                                            ForgeModule.addedOres = {}
+                                            local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+                                            if forgeGui and forgeGui.OreSelect and forgeGui.OreSelect.Forge and forgeGui.OreSelect.Forge.Ores then
+                                                for _, frame in pairs(forgeGui.OreSelect.Forge.Ores:GetChildren()) do
+                                                    if frame:IsA("GuiObject") then
+                                                        frame:Destroy()
+                                                    end
+                                                end
+                                            end
+                                            
+                                            -- Set item type
+                                            local itemType = _G.selectedItemType or "Weapon"
+                                            print("Setting item type to: " .. itemType)
+                                            ForgeModule:SelectItemType(itemType)
+                                            
+                                            -- Add ores
+                                            print("Adding ores...")
+                                            for oreName, amount in pairs(oresTable) do
+                                                print("Adding " .. amount .. "x " .. oreName)
+                                                for i = 1, amount do
+                                                    ForgeModule:AddOre(oreName)
+                                                    task.wait(0.1)
+                                                end
+                                            end
+                                            
+                                            -- Verify ores were added
+                                            local actualTotal = 0
+                                            for oreName, count in pairs(ForgeModule.addedOres) do
+                                                actualTotal = actualTotal + count
+                                                print("Added: " .. oreName .. " x" .. count)
+                                            end
+                                            print("Total ores added: " .. actualTotal)
+                                            
+                                            if actualTotal >= 3 then
+                                                -- Start forge
+                                                print("Starting forge...")
+                                                task.wait(0.5)
+                                                
+                                                local success, err = pcall(function()
+                                                    local forgeButton = game.Players.LocalPlayer.PlayerGui:WaitForChild("Forge").OreSelect.Forge
+                                                    for _, connection in pairs(getconnections(forgeButton.MouseButton1Click)) do
+                                                        connection:Fire()
+                                                    end
+                                                end)
+                                                
+                                                if success then
+                                                    print("✅ Forge started successfully!")
+                                                    
+                                                    -- Wait for forge to complete - check for EndScreen or timeout
+                                                    local startTime = tick()
+                                                    local maxWaitTime = 300 -- 5 minutes max wait
+                                                    
+                                                    while (tick() - startTime) < maxWaitTime do
+                                                        -- Check if EndScreen is visible (forge completed)
+                                                        local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+                                                        if forgeGui and forgeGui.EndScreen.Visible then
+                                                            print("Forge completed, resetting...")
+                                                            -- End the forge to reset state
+                                                            pcall(function()
+                                                                local ForgeService = Knit.GetService("ForgeService")
+                                                                ForgeService.RF.EndForge:InvokeServer()
+                                                            end)
+                                                            break
+                                                        end
+                                                        
+                                                        task.wait(0.5)
+                                                    end
+                                                    
+                                                    if (tick() - startTime) >= maxWaitTime then
+                                                        warn("Forge timed out after 5 minutes")
+                                                    end
+                                                    
+                                                    -- Wait a bit before checking again
+                                                    task.wait(1)
+                                                else
+                                                    warn("❌ Failed to start forge:", err)
+                                                    task.wait(1)
+                                                end
+                                            else
+                                                print("Not enough ores added: " .. actualTotal)
+                                                task.wait(1)
+                                            end
+                                        else
+                                            print("Not enough ores in inventory")
+                                            task.wait(5)
+                                        end
+                                    end
+                                else
+                                    print("Failed to load ForgeModule")
+                                    task.wait(1)
+                                end
+                            else
+                                -- Wait before checking again if we don't have enough ores
+                                task.wait(5)
+                            end
+                        end
+                    else
+                        task.wait(1)
+                    end
                 end
             end
-        end,
-    })
+        end)
+    end
 
-    -- Auto Claim Index Toggle
-    AutoFarmTab:Toggle({
-        Title = 'Auto Claim Index',
-        Description = 'Automatically claims unclaimed codex entries',
-        Value = false,
-        CallBack = function(Value)
-            autoClaimIndexEnabled = Value
-            if Value then
-                startAutoClaimIndex()
-            else
-                stopAutoClaimIndex()
-            end
-        end,
-    })
+    local function stopForgeAutomation()
+        if forgeAutomationConnection then
+            task.cancel(forgeAutomationConnection)
+            forgeAutomationConnection = nil
+        end
+    end
 
     -- Open Forge Button
     AutoFarmTab:Button({
@@ -1028,269 +1594,374 @@ local function initAutoFarmTab(Window, syde)
         end,
     })
 
-    AutoFarmTab:Toggle({
-        Title = 'Auto Swing',
-        Description = 'Swings Pickaxe & Weapons',
-        Value = false,
-        CallBack = function(Value)
-            if Value then
-                -- Start auto swing loop
-                autoSwingConnection = task.spawn(function()
-                    while true do
-                        local player = game.Players.LocalPlayer
-                        local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
-                        if tool then
-                            local args
-                            if tool.Name:find("Pickaxe") then
-                                args = {"Pickaxe"}
-                            else
-                                args = {"Weapon"}
-                            end
-                            pcall(function()
-                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(unpack(args))
-                            end)
-                        end
-                        task.wait(0.1) -- Adjust delay as needed
-                    end
-                end)
-            else
-                -- Stop auto swing
-                if autoSwingConnection then
-                    task.cancel(autoSwingConnection)
-                    autoSwingConnection = nil
+    -- All ores in the game
+    local allOres = {
+        -- General
+        "Stone", "Sand Stone", "Copper", "Iron", "Tin", "Silver", "Gold", "Platinum",
+        "Starite", "Galaxite", "Fichillium", "Fichilliumorite",
+        -- Island 1
+        "Poopite", "Bananite", "Cardboardite", "Mushroomite", "Aite", "Grass",
+        -- Island 2
+        "Cobalt", "Titanium", "Lapis Lazuli", "Quartz", "Amethyst", "Topaz",
+        "Diamond", "Sapphire", "Cuprite", "Emerald", "Ruby", "Rivalite",
+        "Uranium", "Mythril", "Eye Ore", "Lightite", "Volcanic Rock",
+        "Obsidian", "Fireite", "Magmaite", "Demonite", "Darkryte",
+        "Boneite", "Dark Boneite", "Slimite",
+        -- Crystals
+        "Crimson Crystal", "Blue Crystal", "Green Crystal", "Orange Crystal",
+        "Magenta Crystal", "Arcane Crystal", "Rainbow Crystal"
+    }
+
+    AutoFarmTab:Dropdown({
+        Title = 'Select Type Item',
+        Options = {"Weapon", "Armor"},
+        PlaceHolder = 'Select item type...',
+        CallBack = function(selected)
+            _G.selectedItemType = selected
+            print("Selected item type: " .. (selected or "nil"))
+        end,
+    })
+
+    -- Ore selection dropdowns
+    for i = 1, 4 do
+        AutoFarmTab:Row({
+            {
+                Type = "Dropdown",
+                Title = 'Select Item ' .. i,
+                Options = allOres,
+                PlaceHolder = 'Select ore ' .. i .. '...',
+                CallBack = function(selected)
+                    _G.selectedOres[i] = selected or ""
+                    print("Selected ore " .. i .. ": " .. (selected or "nil"))
+                end,
+            },
+            {
+                Type = "TextInput",
+                Title = 'Amount ' .. i,
+                PlaceHolder = 'Enter amount...',
+                ClearOnLost = false,
+                NumbersOnly = true,
+                CallBack = function(value)
+                    _G.oreAmounts[i] = value
+                    print("Amount " .. i .. ": " .. (value or "nil"))
+                end,
+            }
+        })
+    end
+
+    AutoFarmTab:Button({
+        Title = 'Start Quick Forge',
+        Description = 'Forge with selected ores',
+        CallBack = function()
+            print("=== Quick Forge Starting ===")
+            print("Item Type: " .. (_G.selectedItemType or "Weapon"))
+            
+            -- Build ores table
+            local oresTable = {}
+            for i = 1, 4 do
+                local oreName = _G.selectedOres[i]
+                local amount = tonumber(_G.oreAmounts[i]) or 0
+                print("Ore " .. i .. ": " .. (oreName or "nil") .. " x " .. amount)
+                if oreName and oreName ~= "" and amount > 0 then
+                    oresTable[oreName] = amount
                 end
+            end
+            
+            -- Check if we have enough ores
+            local totalOres = 0
+            for _, amount in pairs(oresTable) do
+                totalOres = totalOres + amount
+            end
+            
+            if totalOres < 3 then
+                print("Not enough ores selected (need at least 3)")
+                return
+            end
+            
+            -- Open forge if not already open
+            local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+            if not forgeGui or not forgeGui.Enabled then
+                print("Opening forge...")
+                local success, err = pcall(function()
+                    local ProximityService = Knit.GetService("ProximityService")
+                    ProximityService:Forge(workspace.Proximity.Forge)
+                end)
+                
+                if not success then
+                    warn("Failed to open forge:", err)
+                    return
+                end
+                
+                task.wait(2)
+            end
+            
+            -- Get controllers
+            local success, UIController = pcall(function()
+                return Knit.GetController("UIController")
+            end)
+            
+            if not success or not UIController then
+                warn("Failed to get UIController")
+                return
+            end
+            
+            local ForgeModule = UIController.Modules.Forge
+            if not ForgeModule then
+                warn("Forge module not loaded")
+                return
+            end
+            
+            -- Check inventory
+            local inventory = getPlayerInventory()
+            if not inventory then
+                warn("Failed to get inventory")
+                return
+            end
+            
+            local hasEnoughOres = true
+            for oreName, requiredAmount in pairs(oresTable) do
+                local oreCount = inventory[oreName] or 0
+                if oreCount < requiredAmount then
+                    warn("Not enough " .. oreName .. "! Have: " .. oreCount .. ", Need: " .. requiredAmount)
+                    hasEnoughOres = false
+                    break
+                end
+            end
+            
+            if not hasEnoughOres then
+                return
+            end
+            
+            print("Found enough ores in inventory")
+            
+            -- Clear existing ores
+            print("Clearing existing ores...")
+            ForgeModule.addedOres = {}
+            local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+            if forgeGui and forgeGui.OreSelect and forgeGui.OreSelect.Forge and forgeGui.OreSelect.Forge.Ores then
+                for _, frame in pairs(forgeGui.OreSelect.Forge.Ores:GetChildren()) do
+                    if frame:IsA("GuiObject") then
+                        frame:Destroy()
+                    end
+                end
+            end
+            
+            -- Set item type
+            local itemType = _G.selectedItemType or "Weapon"
+            print("Setting item type to: " .. itemType)
+            ForgeModule:SelectItemType(itemType)
+            
+            -- Add ores
+            print("Adding ores...")
+            for oreName, amount in pairs(oresTable) do
+                print("Adding " .. amount .. "x " .. oreName)
+                for i = 1, amount do
+                    ForgeModule:AddOre(oreName)
+                    task.wait(0.1)
+                end
+            end
+            
+            -- Verify ores were added
+            local actualTotal = 0
+            for oreName, count in pairs(ForgeModule.addedOres) do
+                actualTotal = actualTotal + count
+                print("Added: " .. oreName .. " x" .. count)
+            end
+            print("Total ores added: " .. actualTotal)
+            
+            if actualTotal < 3 then
+                warn("Failed to add enough ores! Only added: " .. actualTotal)
+                return
+            end
+            
+            -- Start forge
+            print("Starting forge...")
+            task.wait(0.5)
+            
+            local success, err = pcall(function()
+                local forgeButton = game.Players.LocalPlayer.PlayerGui:WaitForChild("Forge").OreSelect.Forge
+                for _, connection in pairs(getconnections(forgeButton.MouseButton1Click)) do
+                    connection:Fire()
+                end
+            end)
+            
+            if success then
+                print("✅ Forge started successfully!")
+                syde:Notify({
+                    Title = 'Forge Started',
+                    Content = 'Forging ' .. itemType .. ' with selected ores',
+                    Duration = 3
+                })
+            else
+                warn("❌ Failed to start forge:", err)
             end
         end,
     })
 
-    -- Auto Forge variables
-    local autoForgeEnabled = false
-    local forgeConnections = {}
-    local forgeHooked = false
-
-    local function startAutoForge()
-        if autoForgeEnabled then return end
-        autoForgeEnabled = true
-
-        -- Clean up any existing connections
-        for _, conn in pairs(forgeConnections) do
-            if conn then conn:Disconnect() end
-        end
-        forgeConnections = {}
-
-        task.spawn(function()
-            local Players = game:GetService("Players")
-            local LocalPlayer = Players.LocalPlayer
-            local PlayerGui = LocalPlayer and LocalPlayer:WaitForChild("PlayerGui")
-            local RunService = game:GetService("RunService")
-            local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-            repeat task.wait() until LocalPlayer.Character
-
-            local Controllers = ReplicatedStorage:WaitForChild("Controllers")
-            local ForgeCtrl = require(Controllers:WaitForChild("ForgeController"))
-
-            repeat task.wait(0.1) until ForgeCtrl and ForgeCtrl.Minigames
-
-            -- Hook MeltMinigame (Auto Pump)
-            if ForgeCtrl.Minigames.MeltMinigame then
-                local origMelt = ForgeCtrl.Minigames.MeltMinigame.Start
-                ForgeCtrl.Minigames.MeltMinigame.Start = function(s, d)
-                    if not autoForgeEnabled then return origMelt(s, d) end
-
-                    local v1 = workspace:GetServerTimeNow() - d.StartTime
-                    local startWait = workspace:GetServerTimeNow()
-                    task.wait(d.RequiredTime)
-                    local totalWait = workspace:GetServerTimeNow() - startWait
-                    return workspace:GetServerTimeNow() - v1 - totalWait
-                end
-            end
-
-            -- Hook PourMinigame (Auto Pour)
-            if ForgeCtrl.Minigames.PourMinigame then
-                local origPour = ForgeCtrl.Minigames.PourMinigame.Start
-                ForgeCtrl.Minigames.PourMinigame.Start = function(s, d)
-                    if not autoForgeEnabled then return origPour(s, d) end
-
-                    local v1 = workspace:GetServerTimeNow() - d.StartTime
-                    local startWait = workspace:GetServerTimeNow()
-                    task.wait(d.RequiredTime)
-                    local totalWait = workspace:GetServerTimeNow() - startWait
-                    return workspace:GetServerTimeNow() - v1 - totalWait
-                end
-            end
-
-            -- Auto Hammer setup
-            local trackedNotes = {}
-            local pendingNotes = {}
-            local childAddedConnection = nil
-
-            -- Hook HammerMinigame module
-            local HammerMinigameModule = Controllers:WaitForChild("ForgeController"):FindFirstChild("HammerMinigame")
-            if HammerMinigameModule then
-                local originalModule = require(HammerMinigameModule)
-                local originalCreateNote = originalModule.CreateNote
-
-                -- Setup ChildAdded listener on HammerMinigame GUI
-                local forgeGui = PlayerGui:WaitForChild("Forge")
-                local hammerMinigame = forgeGui:WaitForChild("HammerMinigame")
-
-                childAddedConnection = hammerMinigame.ChildAdded:Connect(function(child)
-                    if not autoForgeEnabled then return end
-
-                    task.defer(function()
-                        local frame = child:FindFirstChild("Frame")
-                        if not frame then return end
-
-                        local hasCircle = frame:FindFirstChild("Circle")
-                        local hasBorder = frame:FindFirstChild("Border")
-
-                        if hasCircle and hasBorder then
-                            -- Find matching pending note (oldest one)
-                            local noteData = table.remove(pendingNotes, 1)
-
-                            if noteData and not noteData.clicked then
-                                noteData.frame = child
-                                trackedNotes[child] = noteData
-
-                                -- Calculate exact delay until perfect moment
-                                local now = workspace:GetServerTimeNow()
-                                local delayTime = noteData.target - now
-
-                                if delayTime > 0 then
-                                    task.delay(delayTime, function()
-                                        if noteData.clicked or not autoForgeEnabled then return end
-
-                                        noteData.clicked = true
-
-                                        pcall(function()
-                                            for _, conn in pairs(getconnections(child.MouseButton1Click)) do
-                                                conn:Fire()
-                                            end
-                                        end)
-
-                                        trackedNotes[child] = nil
-                                    end)
-                                else
-                                    -- Already past target, click immediately
-                                    noteData.clicked = true
-
-                                    pcall(function()
-                                        for _, conn in pairs(getconnections(child.MouseButton1Click)) do
-                                            conn:Fire()
-                                        end
-                                    end)
-
-                                    trackedNotes[child] = nil
-                                end
-                            end
-                        end
-                    end)
-                end)
-
-                table.insert(forgeConnections, childAddedConnection)
-
-                -- Hook CreateNote to capture timing data
-                originalModule.CreateNote = function(self, arg2, arg3, arg4)
-                    if not autoForgeEnabled then
-                        return originalCreateNote(self, arg2, arg3, arg4)
-                    end
-
-                    local lifetime = arg2.Lifetime
-                    local spawnServerTime = workspace:GetServerTimeNow()
-                    local targetTime = spawnServerTime + lifetime * 25 / 44
-                    local timingIntervals = arg2.TimingIntervals or {}
-                    local perfectInterval = nil
-
-                    for _, interval in ipairs(timingIntervals) do
-                        if interval.Interval and (not perfectInterval or interval.Interval < perfectInterval) then
-                            perfectInterval = interval.Interval
-                        end
-                    end
-
-                    perfectInterval = perfectInterval or 0.05
-
-                    -- Queue the timing data
-                    local noteData = {
-                        target = targetTime,
-                        intervals = timingIntervals,
-                        perfectInterval = perfectInterval,
-                        lifetime = lifetime,
-                        frame = nil,
-                        clicked = false,
-                    }
-
-                    table.insert(pendingNotes, noteData)
-
-                    -- Cleanup old pending notes after lifetime
-                    task.delay(lifetime + 1, function()
-                        for i, note in ipairs(pendingNotes) do
-                            if note == noteData then
-                                table.remove(pendingNotes, i)
-                                break
-                            end
-                        end
-                    end)
-
-                    return originalCreateNote(self, arg2, arg3, arg4)
-                end
-            end
-
-            -- Main forge loop for auto-hammering molds
-            local forgeConnection = RunService.Heartbeat:Connect(function()
-                if not autoForgeEnabled then return end
-
-                local forgeGui = PlayerGui:FindFirstChild("Forge")
-                if not forgeGui then return end
-
-                local hammerMinigame = forgeGui:FindFirstChild("HammerMinigame")
-                if not hammerMinigame or not hammerMinigame.Visible then
-                    trackedNotes = {}
-                    return
-                end
-
-                pcall(function()
-                    -- Auto-hammer the mold
-                    for _, obj in pairs(workspace.Debris:GetChildren()) do
-                        if obj:IsA("Model") and obj.Name == "Mold" and obj:GetAttribute("IsDestroyed") ~= true then
-                            local clickDetector = obj:FindFirstChild("ClickDetector", true)
-                            if clickDetector then
-                                fireclickdetector(clickDetector)
-                            end
-                        end
-                    end
-
-                    -- Clean up old tracked notes
-                    for frame, _ in pairs(trackedNotes) do
-                        if not frame.Parent then
-                            trackedNotes[frame] = nil
-                        end
-                    end
-                end)
-            end)
-
-            table.insert(forgeConnections, forgeConnection)
-        end)
-    end
-
-    local function stopAutoForge()
-        autoForgeEnabled = false
-        for _, conn in pairs(forgeConnections) do
-            if conn then conn:Disconnect() end
-        end
-        forgeConnections = {}
-    end
-
-    -- Auto Forge Toggle
     AutoFarmTab:Toggle({
-        Title = 'Auto Forge',
-        Description = 'Automatically completes forge minigames (pump, pour, hammer)',
+        Title = 'Auto Start Forge',
+        Description = 'Automatically start forging with selected ores',
         Value = false,
-        CallBack = function(Value)
-            if Value then
-                startAutoForge()
+        CallBack = function(v)
+            autoStartForgeEnabled = v
+            if v then
+                print("[AutoFarm] Auto Forge Toggle enabled - performing initial forge...")
+                
+                -- Perform immediate forge action like the button does
+                local function performForge()
+                    print("=== Auto Forge Starting ===")
+                    print("Item Type: " .. (_G.selectedItemType or "Weapon"))
+                    
+                    -- Build ores table
+                    local oresTable = {}
+                    for i = 1, 4 do
+                        local oreName = _G.selectedOres[i]
+                        local amount = tonumber(_G.oreAmounts[i]) or 0
+                        print("Ore " .. i .. ": " .. (oreName or "nil") .. " x " .. amount)
+                        if oreName and oreName ~= "" and amount > 0 then
+                            oresTable[oreName] = amount
+                        end
+                    end
+                    
+                    -- Check if we have enough ores
+                    local totalOres = 0
+                    for _, amount in pairs(oresTable) do
+                        totalOres = totalOres + amount
+                    end
+                    
+                    if totalOres < 3 then
+                        print("Not enough ores selected (need at least 3)")
+                        return
+                    end
+                    
+                    -- Open forge if not already open
+                    local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+                    if not forgeGui or not forgeGui.Enabled then
+                        print("Opening forge...")
+                        local success, err = pcall(function()
+                            local ProximityService = Knit.GetService("ProximityService")
+                            ProximityService:Forge(workspace.Proximity.Forge)
+                        end)
+                        
+                        if not success then
+                            warn("Failed to open forge:", err)
+                            return
+                        end
+                        
+                        task.wait(2)
+                    end
+                    
+                    -- Get controllers
+                    local success, UIController = pcall(function()
+                        return Knit.GetController("UIController")
+                    end)
+                    
+                    if not success or not UIController then
+                        warn("Failed to get UIController")
+                        return
+                    end
+                    
+                    local ForgeModule = UIController.Modules.Forge
+                    if not ForgeModule then
+                        warn("Forge module not loaded")
+                        return
+                    end
+                    
+                    -- Check inventory
+                    local inventory = getPlayerInventory()
+                    if not inventory then
+                        warn("Failed to get inventory")
+                        return
+                    end
+                    
+                    local hasEnoughOres = true
+                    for oreName, requiredAmount in pairs(oresTable) do
+                        local oreCount = inventory[oreName] or 0
+                        if oreCount < requiredAmount then
+                            warn("Not enough " .. oreName .. "! Have: " .. oreCount .. ", Need: " .. requiredAmount)
+                            hasEnoughOres = false
+                            break
+                        end
+                    end
+                    
+                    if not hasEnoughOres then
+                        return
+                    end
+                    
+                    print("Found enough ores in inventory")
+                    
+                    -- Clear existing ores
+                    print("Clearing existing ores...")
+                    ForgeModule.addedOres = {}
+                    local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+                    if forgeGui and forgeGui.OreSelect and forgeGui.OreSelect.Forge and forgeGui.OreSelect.Forge.Ores then
+                        for _, frame in pairs(forgeGui.OreSelect.Forge.Ores:GetChildren()) do
+                            if frame:IsA("GuiObject") then
+                                frame:Destroy()
+                            end
+                        end
+                    end
+                    
+                    -- Set item type
+                    local itemType = _G.selectedItemType or "Weapon"
+                    print("Setting item type to: " .. itemType)
+                    ForgeModule:SelectItemType(itemType)
+                    
+                    -- Add ores
+                    print("Adding ores...")
+                    for oreName, amount in pairs(oresTable) do
+                        print("Adding " .. amount .. "x " .. oreName)
+                        for i = 1, amount do
+                            ForgeModule:AddOre(oreName)
+                            task.wait(0.1)
+                        end
+                    end
+                    
+                    -- Verify ores were added
+                    local actualTotal = 0
+                    for oreName, count in pairs(ForgeModule.addedOres) do
+                        actualTotal = actualTotal + count
+                        print("Added: " .. oreName .. " x" .. count)
+                    end
+                    print("Total ores added: " .. actualTotal)
+                    
+                    if actualTotal < 3 then
+                        warn("Failed to add enough ores! Only added: " .. actualTotal)
+                        return
+                    end
+                    
+                    -- Start forge
+                    print("Starting forge...")
+                    task.wait(0.5)
+                    
+                    local success, err = pcall(function()
+                        local forgeButton = game.Players.LocalPlayer.PlayerGui:WaitForChild("Forge").OreSelect.Forge
+                        for _, connection in pairs(getconnections(forgeButton.MouseButton1Click)) do
+                            connection:Fire()
+                        end
+                    end)
+                    
+                    if success then
+                        print("✅ Initial forge started successfully!")
+                        syde:Notify({
+                            Title = 'Auto Forge Started',
+                            Content = 'Forging ' .. itemType .. ' with selected ores',
+                            Duration = 3
+                        })
+                    else
+                        warn("❌ Failed to start initial forge:", err)
+                    end
+                end
+                
+                -- Perform initial forge
+                performForge()
+                
+                -- Then start the automation loop
+                print("[AutoFarm] Starting continuous automation loop...")
+                startForgeAutomation()
             else
-                stopAutoForge()
+                print("[AutoFarm] Auto Forge Toggle disabled - stopping automation...")
+                stopForgeAutomation()
             end
         end,
     })
@@ -2158,6 +2829,8 @@ local function initAutoFarmTab(Window, syde)
         if miningNoclipConnection then miningNoclipConnection:Disconnect() end
         if miningEquipConnection then miningEquipConnection:Disconnect() end
         
+        enableNoclipCam()
+        
         -- Equip pickaxe immediately when starting
         local function equipPickaxeFromInventory()
             pcall(function()
@@ -2499,19 +3172,13 @@ local function initAutoFarmTab(Window, syde)
                         end
                     end
                 end
-                
-                -- Control camera to remove shake
-                local camera = workspace.CurrentCamera
-                if actualRock then
-                    camera.CFrame = CFrame.new(humanoidRootPart.Position + Vector3.new(0, 5, -10), rockPosition)
-                else
-                    camera.CFrame = CFrame.new(humanoidRootPart.Position + Vector3.new(0, 5, -10), humanoidRootPart.Position + humanoidRootPart.CFrame.LookVector * 10)
-                end
             end)
         end)
     end
 
     local function stopAutoMine()
+        disableNoclipCam()
+        
         if autoMineConnection then
             autoMineConnection:Disconnect()
             autoMineConnection = nil
