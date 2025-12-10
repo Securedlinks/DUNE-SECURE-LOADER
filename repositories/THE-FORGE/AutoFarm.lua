@@ -1865,8 +1865,15 @@ local function initAutoFarmTab(Window, syde)
                                 local basicRockMatch = false
                                 local rocksToCheck = selectedRocks
                                 
-                                -- Use filtered rocks if apply filter is enabled
-                                if applyFilterToRocks and next(selectedRocksFilter) then
+                                -- Check if filtered rocks are selected in dropdown
+                                if next(selectedRocksFilter) then
+                                    -- Use filtered rocks from dropdown
+                                    rocksToCheck = {}
+                                    for rockName, _ in pairs(selectedRocksFilter) do
+                                        table.insert(rocksToCheck, rockName)
+                                    end
+                                elseif applyFilterToRocks and next(selectedRocksFilter) then
+                                    -- Use filtered rocks if apply filter is enabled
                                     rocksToCheck = {}
                                     for rockName, _ in pairs(selectedRocksFilter) do
                                         table.insert(rocksToCheck, rockName)
@@ -2030,12 +2037,21 @@ local function initAutoFarmTab(Window, syde)
 
                                 if pickaxeCaveEnabled and specificCave then
                                     -- In cave mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
-                                    if #selectedRocks == 0 then
+                                    local effectiveSelectedRocks = selectedRocks
+                                    if next(selectedRocksFilter) then
+                                        -- Use filtered rocks if any are selected in the dropdown
+                                        effectiveSelectedRocks = {}
+                                        for rockName, _ in pairs(selectedRocksFilter) do
+                                            table.insert(effectiveSelectedRocks, rockName)
+                                        end
+                                    end
+                                    
+                                    if #effectiveSelectedRocks == 0 then
                                         -- Mine all rocks with health > 0
                                         rockMatches = (rockHealth and rockHealth > 0)
                                     else
                                         -- Mine only selected rocks with health > 0
-                                        for _, selectedName in ipairs(selectedRocks) do
+                                        for _, selectedName in ipairs(effectiveSelectedRocks) do
                                             if rockName == selectedName and rockHealth and rockHealth > 0 then
                                                 rockMatches = true
                                                 break
@@ -2044,12 +2060,21 @@ local function initAutoFarmTab(Window, syde)
                                     end
                                 else
                                     -- Normal mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
-                                    if #selectedRocks == 0 then
+                                    local effectiveSelectedRocks = selectedRocks
+                                    if next(selectedRocksFilter) then
+                                        -- Use filtered rocks if any are selected in the dropdown
+                                        effectiveSelectedRocks = {}
+                                        for rockName, _ in pairs(selectedRocksFilter) do
+                                            table.insert(effectiveSelectedRocks, rockName)
+                                        end
+                                    end
+                                    
+                                    if #effectiveSelectedRocks == 0 then
                                         -- Mine all rocks with health > 0
                                         rockMatches = (rockHealth and rockHealth > 0)
                                     else
                                         -- Mine only selected rocks with health > 0
-                                        for _, selectedName in ipairs(selectedRocks) do
+                                        for _, selectedName in ipairs(effectiveSelectedRocks) do
                                             if rockName == selectedName and rockHealth and rockHealth > 0 then
                                                 rockMatches = true
                                                 break

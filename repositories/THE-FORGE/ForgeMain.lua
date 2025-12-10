@@ -1,8 +1,8 @@
-local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBailey/MyRemake/refs/heads/main/sydes45", true))()
+local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBailey/MyRemake/refs/heads/main/sydes46", true))()
 
 local Window = syde:Init({
     Title = 'Vex',
-    SubText = 'Forge v1.1.1'
+    SubText = 'Forge v1.1.2'
 })
 
 -- Create Mobile Toggle Button with ScreenGui
@@ -182,7 +182,7 @@ MainTab:Paragraph({
         ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),  -- bright white
         ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 120, 255))       -- deeper blue
     },
-    Content = '{+} Can Mine\n+ {+} Ignore IF\n+ {+} Remote Auto Forge'
+    Content = '{+} Can Mine\n{+} Ignore IF\n {+} Remote Auto Forge'
 })
 
 MainTab:Button({
