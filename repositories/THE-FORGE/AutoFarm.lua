@@ -5,105 +5,410 @@ local function initAutoFarmTab(Window, syde)
 
 local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
 
+    -- Auto Parry variables
+    local maxRange = 12
+    local parryCooldown = 0
+    local running = false
+    local conn = nil
+    local lastParryTime = 0
+    local blockScheduled = 0
+    local activeBlock = false
+
+    local RunService = game:GetService("RunService")
+    local Players = game:GetService("Players")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local TweenService = game:GetService("TweenService")
+    local Equipments = require(ReplicatedStorage.Shared.Data.Equipments)
+    local Knit = require(ReplicatedStorage.Shared.Packages.Knit)
+    local CharacterService = Knit.GetService("CharacterService")
+    local parryDelay = 0.5  -- Default delay
+    local blockDuration = 0.3
+
+    local function getRemote(name)
+        local success, result = pcall(function()
+            return ReplicatedStorage:WaitForChild("Shared", 2)
+                :WaitForChild("Packages", 2)
+                :WaitForChild("Knit", 2)
+                :WaitForChild("Services", 2)
+                :WaitForChild("ToolService", 2)
+                :WaitForChild("RF", 2)
+                :WaitForChild(name, 2)
+        end)
+        return success and result or nil
+    end
+
+    local function invokeRemote(name)
+        local remote = getRemote(name)
+        if remote then
+            pcall(function()
+                remote:InvokeServer()
+            end)
+            return true
+        end
+        return false
+    end
+
+    local function hasWeaponEquipped()
+        local player = Players.LocalPlayer
+        if not player or not player.Character then return false end
+        return player.Character:FindFirstChildWhichIsA("Tool") ~= nil
+    end
+
+    local function equipBestWeapon()
+        local player = Players.LocalPlayer
+        if not player or not player.Character then return false end
+        
+        if hasWeaponEquipped() then return true end
+        
+        local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+        local backpack = player:FindFirstChild("Backpack")
+        if not humanoid or not backpack then return false end
+
+        local priorities = {"weapon", "sword", "katana", "blade", "axe"}
+        
+        for _, priority in ipairs(priorities) do
+            for _, item in pairs(backpack:GetChildren()) do
+                if item:IsA("Tool") and item.Name:lower():find(priority) then
+                    humanoid:EquipTool(item)
+                    task.wait(0.1)
+                    return true
+                end
+            end
+        end
+
+        for _, item in pairs(backpack:GetChildren()) do
+            if item:IsA("Tool") then
+                humanoid:EquipTool(item)
+                task.wait(0.1)
+                return true
+            end
+        end
+        
+        return false
+    end
+
+    local function findClosestAttackingNPC()
+        local living = workspace:FindFirstChild("Living")
+        if not living then return nil end
+        
+        local player = Players.LocalPlayer
+        if not player or not player.Character then return nil end
+        
+        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+        if not hrp then return nil end
+
+        local closest, bestDist = nil, math.huge
+        
+        for _, model in pairs(living:GetChildren()) do
+            if model:IsA("Model") and model:GetAttribute("IsNpc") then
+                local hum = model:FindFirstChildOfClass("Humanoid")
+                local status = model:FindFirstChild("Status")
+                local attacking = status and status:FindFirstChild("Attacking")
+                
+                if hum and hum.Health > 0 and attacking and attacking:IsA("BoolValue") and attacking.Value then
+                    local npcHRP = model:FindFirstChild("HumanoidRootPart")
+                    if npcHRP then
+                        local dist = (npcHRP.Position - hrp.Position).Magnitude
+                        if dist <= maxRange and dist < bestDist then
+                            bestDist = dist
+                            closest = model
+                        end
+                    end
+                end
+            end
+        end
+        
+        return closest
+    end
+
+    local function startAutoParry()
+        if running then return end
+        running = true
+        activeBlock = false
+        blockScheduled = 0
+        
+        conn = RunService.Heartbeat:Connect(function()
+            if not running then return end
+            
+            local currentTime = tick()
+            local mob = findClosestAttackingNPC()
+            
+            if mob then
+                if not activeBlock and (currentTime - lastParryTime) >= parryCooldown then
+                    if not hasWeaponEquipped() then
+                        equipBestWeapon()
+                    end
+                    
+                    if blockScheduled == 0 then
+                        blockScheduled = currentTime + parryDelay
+                    end
+                    
+                    if currentTime >= blockScheduled then
+                        invokeRemote("StartBlock")
+                        activeBlock = true
+                        lastParryTime = currentTime
+                        blockScheduled = 0
+                        
+                        task.delay(blockDuration, function()
+                            if activeBlock then
+                                invokeRemote("StopBlock")
+                                activeBlock = false
+                            end
+                        end)
+                    end
+                end
+            else
+                blockScheduled = 0
+                if activeBlock then
+                    invokeRemote("StopBlock")
+                    activeBlock = false
+                end
+            end
+        end)
+    end
+
+    local function stopAutoParry()
+        running = false
+        if conn then
+            conn:Disconnect()
+            conn = nil
+        end
+        if activeBlock then
+            invokeRemote("StopBlock")
+            activeBlock = false
+        end
+        blockScheduled = 0
+    end
+
+
+
+    local pickaxePriorities = {"Demonic Pickaxe", "Magma Pickaxe", "Arcane Pickaxe", "Lightite Pickaxe", "Mythril Pickaxe", "Uranium Pickaxe", "Titanium Pickaxe", "Cobalt Pickaxe", "Stonewake's Pickaxe", "Platinum Pickaxe", "Gold Pickaxe", "Iron Pickaxe", "Bronze Pickaxe", "Stone Pickaxe"}
+
+    local function getPlayerInventory()
+        local success, PlayerController = pcall(function()
+            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
+        end)
+        if not success or not PlayerController then
+            print("[AutoFarm] Failed to get PlayerController")
+            return nil
+        end
+        
+        local replica = PlayerController.Replica
+        if not replica or not replica.Data or not replica.Data.Inventory then
+            print("[AutoFarm] Failed to get replica or inventory")
+            return nil
+        end
+        
+        return replica.Data.Inventory
+    end
+
+    local function findBestPickaxe()
+        local inventory = getPlayerInventory()
+        if not inventory or not inventory.Equipments then return nil end
+        
+        for _, pickaxe in ipairs(pickaxePriorities) do
+            for _, item in pairs(inventory.Equipments) do
+                if item and item.Name == pickaxe then
+                    return pickaxe
+                end
+            end
+        end
+        
+        return nil
+    end
+
+    local function equipPickaxe(pickaxeName)
+        local args = {
+            {
+                Runes = {
+                    {
+                        IsEmpty = true
+                    }
+                },
+                Name = pickaxeName
+            }
+        }
+        pcall(function()
+            game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("CharacterService"):WaitForChild("RF"):WaitForChild("EquipItem"):InvokeServer(table.unpack(args))
+        end)
+    end
+
+    -- Auto Claim Index variables
+    local autoClaimIndexEnabled = false
+    local autoClaimConnection = nil
+    local autoSwingConnection = nil
+
+    local function startAutoClaimIndex()
+        if autoClaimConnection then autoClaimConnection:Disconnect() end
+        
+        autoClaimConnection = RunService.Heartbeat:Connect(function()
+            if not autoClaimIndexEnabled then return end
+            
+            pcall(function()
+                local Players = game:GetService("Players")
+                local LocalPlayer = Players.LocalPlayer
+                
+                if not LocalPlayer then return end
+                
+                -- Get player's replica data
+                local PlayerController = require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
+                local replica = PlayerController.Replica
+                
+                if not replica or not replica.Data or not replica.Data.Codex then return end
+                
+                local codex = replica.Data.Codex
+                local CodexService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("CodexService"):WaitForChild("RF")
+                
+                -- Check and claim Ores
+                if codex.Ores then
+                    for oreName, oreData in pairs(codex.Ores) do
+                        if oreData and not oreData.IsClaimed then
+                            -- Claim this ore
+                            local success = pcall(function()
+                                local args = {oreName}
+                                CodexService:WaitForChild("ClaimOre"):InvokeServer(unpack(args))
+                            end)
+                            
+                            task.wait(0.5) -- Small delay between claims
+                        end
+                    end
+                end
+                
+                -- Check and claim Equipments
+                if codex.Equipments then
+                    for equipmentName, equipmentData in pairs(codex.Equipments) do
+                        if equipmentData and not equipmentData.IsClaimed then
+                            -- Claim this equipment
+                            local success = pcall(function()
+                                local args = {equipmentName}
+                                CodexService:WaitForChild("ClaimEquipment"):InvokeServer(unpack(args))
+                            end)
+                            
+                            task.wait(0.5) -- Small delay between claims
+                        end
+                    end
+                end
+                
+                -- Check and claim Enemies
+                if codex.Enemies then
+                    for enemyName, enemyData in pairs(codex.Enemies) do
+                        if enemyData and not enemyData.IsClaimed then
+                            -- Claim this enemy
+                            local success = pcall(function()
+                                local args = {enemyName}
+                                CodexService:WaitForChild("ClaimEnemy"):InvokeServer(unpack(args))
+                            end)
+                            
+                            task.wait(0.5) -- Small delay between claims
+                        end
+                    end
+                end
+            end)
+            
+            -- Only check every 2 seconds to avoid spam
+            task.wait(2)
+        end)
+    end
+
+    local function stopAutoClaimIndex()
+        if autoClaimConnection then
+            autoClaimConnection:Disconnect()
+            autoClaimConnection = nil
+        end
+    end
+
 -- Auto Farm Features Section
 AutoFarmTab:Section({ Title = 'Auto Farm Features', Collapsible = true })
 
-    -- Farming toggles
+    -- Auto Parry Toggle
     AutoFarmTab:Toggle({
         Title = 'Auto Parry',
-        Description = 'Automatically parry attacks from NPCs',
+        Description = 'Automatically parries attacking NPCs',
         Value = false,
-        CallBack = function(v)
-            if v then
+        CallBack = function(Value)
+            if Value then
                 startAutoParry()
             else
                 stopAutoParry()
             end
-        end
+        end,
     })
 
     AutoFarmTab:TextInput({
         Title = 'Parry Delay',
-        PlaceHolder = 'Enter parry delay (default: 0.5)',
+        PlaceHolder = 'Enter delay in seconds (default: 0.5)',
         ClearOnLost = false,
         CallBack = function(text)
             local num = tonumber(text)
-            if num and num > 0 then
+            if num and num >= 0 then
                 parryDelay = num
             end
         end,
     })
 
-    -- Auto Equip Best Weapon Toggle
-    AutoFarmTab:Toggle({
-        Title = 'Auto Equip Best Weapon',
-        Description = 'Automatically equip the best weapon from inventory',
-        Value = false,
-        CallBack = function(v)
-            if v then
-                equipBestWeapon()
-            end
-        end
-    })
-
     -- Auto Equip Best Pickaxe Toggle
     AutoFarmTab:Toggle({
         Title = 'Auto Equip Best Pickaxe',
-        Description = 'Automatically equip the best pickaxe from inventory',
         Value = false,
-        CallBack = function(v)
-            if v then
+        CallBack = function(Value)
+            if Value then
                 local bestPickaxe = findBestPickaxe()
                 if bestPickaxe then
-                    local remote = getRemote("EquipWeapon")
-                    if remote then
-                        remote:FireServer(bestPickaxe.Name)
-                    end
+                    equipPickaxe(bestPickaxe)
                 end
             end
-        end
+        end,
     })
 
     -- Auto Claim Index Toggle
     AutoFarmTab:Toggle({
         Title = 'Auto Claim Index',
-        Description = 'Automatically claim index rewards',
+        Description = 'Automatically claims unclaimed codex entries',
         Value = false,
-        CallBack = function(v)
-            if v then
-                -- Claim all available index rewards
-                for i = 1, 10 do
-                    local remote = getRemote("ClaimIndex")
-                    if remote then
-                        remote:FireServer(i)
-                    end
-                    task.wait(0.1)
-                end
+        CallBack = function(Value)
+            autoClaimIndexEnabled = Value
+            if Value then
+                startAutoClaimIndex()
+            else
+                stopAutoClaimIndex()
             end
-        end
+        end,
     })
 
-    -- Auto Swing Toggle
     AutoFarmTab:Toggle({
         Title = 'Auto Swing',
-        Description = 'Automatically swing weapon',
+        Description = 'Swings Pickaxe & Weapons',
         Value = false,
-        CallBack = function(v)
-            if v then
-                -- Start auto swing
-                autoSwingConnection = RunService.Heartbeat:Connect(function()
-                    local remote = getRemote("Swing")
-                    if remote then
-                        remote:FireServer()
+        CallBack = function(Value)
+            if Value then
+                -- Start auto swing loop
+                autoSwingConnection = task.spawn(function()
+                    while true do
+                        local player = game.Players.LocalPlayer
+                        local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
+                        if tool then
+                            local args
+                            if tool.Name:find("Pickaxe") then
+                                args = {"Pickaxe"}
+                            else
+                                args = {"Weapon"}
+                            end
+                            pcall(function()
+                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(unpack(args))
+                            end)
+                        end
+                        task.wait(0.1)
                     end
                 end)
             else
                 if autoSwingConnection then
-                    autoSwingConnection:Disconnect()
+                    pcall(function()
+                        task.cancel(autoSwingConnection)
+                    end)
                     autoSwingConnection = nil
                 end
             end
-        end
+        end,
     })
 
 AutoFarmTab:Section({ Title = 'Forging', Collapsible = true })
@@ -122,16 +427,7 @@ AutoFarmTab:Toggle({
     end,
 })
 
-    -- Auto Parry variables
-    local RunService = game:GetService("RunService")
-    local Players = game:GetService("Players")
-    local ReplicatedStorage = game:GetService("ReplicatedStorage")
-    local TweenService = game:GetService("TweenService")
-    local Equipments = require(ReplicatedStorage.Shared.Data.Equipments)
-    local Knit = require(ReplicatedStorage.Shared.Packages.Knit)
-    local CharacterService = Knit.GetService("CharacterService")
-    local parryDelay = 0.5  -- Default delay
-    local blockDuration = 0.5
+
 
     -- Farming settings variables
     local movementSpeed = 16
@@ -474,13 +770,6 @@ AutoFarmTab:Toggle({
         forgeConnections = {}
     end
 
-    local maxRange = 12
-    local parryCooldown = 0
-    local running = false
-    local conn = nil
-    local lastParryTime = 0
-    local blockScheduled = 0
-
     -- Auto Kill variables
     local autoKillEnabled = false
 
@@ -610,70 +899,6 @@ AutoFarmTab:Toggle({
         end
     end
 
-    -- Auto Parry functions
-    local function getRemote(name)
-        local success, result = pcall(function()
-            return ReplicatedStorage:WaitForChild("Shared", 2)
-                :WaitForChild("Packages", 2)
-                :WaitForChild("Knit", 2)
-                :WaitForChild("Services", 2)
-                :WaitForChild("ToolService", 2)
-                :WaitForChild("RF", 2)
-                :WaitForChild(name, 2)
-        end)
-        return success and result or nil
-    end
-
-    local function invokeRemote(name)
-        local remote = getRemote(name)
-        if remote then
-            pcall(function()
-                remote:InvokeServer()
-            end)
-            return true
-        end
-        return false
-    end
-
-    local function hasWeaponEquipped()
-        local player = Players.LocalPlayer
-        if not player or not player.Character then return false end
-        return player.Character:FindFirstChildWhichIsA("Tool") ~= nil
-    end
-
-    local function equipBestWeapon()
-        local player = Players.LocalPlayer
-        if not player or not player.Character then return false end
-        
-        if hasWeaponEquipped() then return true end
-        
-        local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-        local backpack = player:FindFirstChild("Backpack")
-        if not humanoid or not backpack then return false end
-
-        local priorities = {"weapon", "sword", "katana", "blade", "axe"}
-        
-        for _, priority in ipairs(priorities) do
-            for _, item in pairs(backpack:GetChildren()) do
-                if item:IsA("Tool") and item.Name:lower():find(priority) then
-                    humanoid:EquipTool(item)
-                    task.wait(0.1)
-                    return true
-                end
-            end
-        end
-
-        for _, item in pairs(backpack:GetChildren()) do
-            if item:IsA("Tool") then
-                humanoid:EquipTool(item)
-                task.wait(0.1)
-                return true
-            end
-        end
-        
-        return false
-    end
-
     -- Function to check if a position is too close to other players
     local function isNearOtherPlayers(position)
         if not avoidPlayerEnabled then 
@@ -760,40 +985,6 @@ AutoFarmTab:Toggle({
         hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
     end
 
-    local function findClosestAttackingNPC()
-        local living = workspace:FindFirstChild("Living")
-        if not living then return nil end
-        
-        local player = Players.LocalPlayer
-        if not player or not player.Character then return nil end
-        
-        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
-        if not hrp then return nil end
-
-        local closest, bestDist = nil, math.huge
-        
-        for _, model in pairs(living:GetChildren()) do
-            if model:IsA("Model") and model:GetAttribute("IsNpc") then
-                local hum = model:FindFirstChildOfClass("Humanoid")
-                local status = model:FindFirstChild("Status")
-                local attacking = status and status:FindFirstChild("Attacking")
-                
-                if hum and hum.Health > 0 and attacking and attacking:IsA("BoolValue") and attacking.Value then
-                    local npcHRP = model:FindFirstChild("HumanoidRootPart")
-                    if npcHRP then
-                        local dist = (npcHRP.Position - hrp.Position).Magnitude
-                        if dist <= maxRange and dist < bestDist then
-                            bestDist = dist
-                            closest = model
-                        end
-                    end
-                end
-            end
-        end
-        
-        return closest
-    end
-
     local function findClosestMobInZone(selectedMobs)
         local living = workspace:FindFirstChild("Living")
         if not living then return nil end
@@ -855,101 +1046,6 @@ AutoFarmTab:Toggle({
         return closestMob
     end
 
-    local function startAutoParry()
-        if running then return end
-        running = true
-        activeBlock = false
-        blockScheduled = 0
-        
-        conn = RunService.Heartbeat:Connect(function()
-            if not running then return end
-            
-            local currentTime = tick()
-            local mob = findClosestAttackingNPC()
-            
-            if mob then
-                if not activeBlock and (currentTime - lastParryTime) >= parryCooldown then
-                    if not hasWeaponEquipped() then
-                        equipBestWeapon()
-                    end
-                    
-                    if blockScheduled == 0 then
-                        blockScheduled = currentTime + parryDelay
-                    end
-                    
-                    if currentTime >= blockScheduled then
-                        invokeRemote("StartBlock")
-                        activeBlock = true
-                        lastParryTime = currentTime
-                        blockScheduled = 0
-                        
-                        task.delay(blockDuration, function()
-                            if activeBlock then
-                                invokeRemote("StopBlock")
-                                activeBlock = false
-                            end
-                        end)
-                    end
-                end
-            else
-                blockScheduled = 0
-                if activeBlock then
-                    invokeRemote("StopBlock")
-                    activeBlock = false
-                end
-            end
-        end)
-    end
-
-    local function stopAutoParry()
-        running = false
-        if conn then
-            conn:Disconnect()
-            conn = nil
-        end
-        if activeBlock then
-            invokeRemote("StopBlock")
-            activeBlock = false
-        end
-        blockScheduled = 0
-    end
-
-    -- Auto Equip Best Pickaxe functions
-    local pickaxePriorities = {"Demonic Pickaxe", "Magma Pickaxe", "Arcane Pickaxe", "Lightite Pickaxe", "Mythril Pickaxe", "Uranium Pickaxe", "Titanium Pickaxe", "Cobalt Pickaxe", "Stonewake's Pickaxe", "Platinum Pickaxe", "Gold Pickaxe", "Iron Pickaxe", "Bronze Pickaxe", "Stone Pickaxe"}
-
-    local function getPlayerInventory()
-        local success, PlayerController = pcall(function()
-            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
-        end)
-        if not success or not PlayerController then
-            print("[AutoFarm] Failed to get PlayerController")
-            return nil
-        end
-        
-        local replica = PlayerController.Replica
-        if not replica or not replica.Data or not replica.Data.Inventory then
-            print("[AutoFarm] Failed to get replica or inventory")
-            return nil
-        end
-        
-        return replica.Data.Inventory
-    end
-
-    local function findBestPickaxe()
-        local inventory = getPlayerInventory()
-        if not inventory or not inventory.Equipments then return nil end
-        
-        for _, pickaxe in ipairs(pickaxePriorities) do
-            for _, item in pairs(inventory.Equipments) do
-                if item and item.Name == pickaxe then
-                    return pickaxe
-                end
-            end
-        end
-        
-        return nil
-    end
-
     local function equipPickaxe(pickaxeName)
         local args = {
             {
@@ -962,7 +1058,7 @@ AutoFarmTab:Toggle({
             }
         }
         pcall(function()
-            game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("CharacterService"):WaitForChild("RF"):WaitForChild("EquipItem"):InvokeServer(unpack(args))
+            game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("CharacterService"):WaitForChild("RF"):WaitForChild("EquipItem"):InvokeServer(table.unpack(args))
         end)
     end
 
@@ -1170,7 +1266,7 @@ AutoFarmTab:Toggle({
                             -- Attack immediately
                             pcall(function()
                                 local args = {"Weapon"}
-                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(unpack(args))
+                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(table.unpack(args))
                             end)
                             
                             return
@@ -1196,7 +1292,7 @@ AutoFarmTab:Toggle({
                         if not activeBlock then
                             pcall(function()
                                 local args = {"Weapon"}
-                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(unpack(args))
+                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(table.unpack(args))
                             end)
                         end
                     end
@@ -1261,91 +1357,7 @@ AutoFarmTab:Toggle({
         end)
     end
 
-    -- Auto Claim Index variables
-    local autoClaimIndexEnabled = false
-    local autoClaimConnection = nil
-    local autoSwingConnection = nil
 
-    local function startAutoClaimIndex()
-        if autoClaimConnection then autoClaimConnection:Disconnect() end
-        
-        autoClaimConnection = RunService.Heartbeat:Connect(function()
-            if not autoClaimIndexEnabled then return end
-            
-            pcall(function()
-                local Players = game:GetService("Players")
-                local LocalPlayer = Players.LocalPlayer
-                
-                if not LocalPlayer then return end
-                
-                -- Get player's replica data
-                local PlayerController = require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
-                local replica = PlayerController.Replica
-                
-                if not replica or not replica.Data or not replica.Data.Codex then return end
-                
-                local codex = replica.Data.Codex
-                local CodexService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("CodexService"):WaitForChild("RF")
-                
-                -- Check and claim Ores
-                if codex.Ores then
-                    for oreName, oreData in pairs(codex.Ores) do
-                        if oreData and not oreData.IsClaimed then
-                            -- Claim this ore
-                            local success = pcall(function()
-                                local args = {oreName}
-                                CodexService:WaitForChild("ClaimOre"):InvokeServer(unpack(args))
-                            end)
-                            
-                            task.wait(0.5) -- Small delay between claims
-                        end
-                    end
-                end
-                
-                -- Check and claim Equipments
-                if codex.Equipments then
-                    for equipmentName, equipmentData in pairs(codex.Equipments) do
-                        if equipmentData and not equipmentData.IsClaimed then
-                            -- Claim this equipment
-                            local success = pcall(function()
-                                local args = {equipmentName}
-                                CodexService:WaitForChild("ClaimEquipment"):InvokeServer(unpack(args))
-                            end)
-                            
-                            task.wait(0.5) -- Small delay between claims
-                        end
-                    end
-                end
-                
-                -- Check and claim Enemies
-                if codex.Enemies then
-                    for enemyName, enemyData in pairs(codex.Enemies) do
-                        if enemyData and not enemyData.IsClaimed then
-                            -- Claim this enemy
-                            local success = pcall(function()
-                                local args = {enemyName}
-                                CodexService:WaitForChild("ClaimEnemy"):InvokeServer(unpack(args))
-                            end)
-                            
-                            task.wait(0.5) -- Small delay between claims
-                        end
-                    end
-                end
-            end)
-            
-            -- Only check every 2 seconds to avoid spam
-            task.wait(2)
-        end)
-    end
-
-    local function stopAutoClaimIndex()
-        if autoClaimConnection then
-            autoClaimConnection:Disconnect()
-            autoClaimConnection = nil
-        end
-    end
-
-    -- Initialize global variables for UI callbacks
     _G.selectedOres = _G.selectedOres or {}
     _G.oreAmounts = _G.oreAmounts or {}
     _G.selectedItemType = _G.selectedItemType or "Weapon"
@@ -3132,7 +3144,7 @@ AutoFarmTab:Toggle({
                             -- Mine immediately
                             pcall(function()
                                 local args = {"Pickaxe"}
-                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(unpack(args))
+                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(table.unpack(args))
                             end)
                             
                             return
@@ -3158,7 +3170,7 @@ AutoFarmTab:Toggle({
                         if isAtMiningDistance then
                             pcall(function()
                                 local args = {"Pickaxe"}
-                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(unpack(args))
+                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(table.unpack(args))
                             end)
                             
                             -- Check if rock is finished after mining
