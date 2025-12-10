@@ -33,7 +33,9 @@ local function initAutoFarmTab(Window, syde)
     local pickaxeCaveEnabled = false
     local selectedCaveLocation = nil
     local currentMobTween = nil
-    local currentFinishingRock = nil -- Rock we're finishing before avoiding players
+    local currentMiningRock = nil -- Current rock being mined for ore monitoring
+    local oreFoundInCurrentRock = false -- Whether selected ore was found in current rock
+    local abandonedRocks = {} -- Rocks abandoned due to wrong ores, with timestamps
     
     -- Farm zone variables
     local farmZoneEnabled = false
@@ -1016,6 +1018,16 @@ local function initAutoFarmTab(Window, syde)
         end,
     })
 
+    -- Open Forge Button
+    AutoFarmTab:Button({
+        Title = 'Open Forge',
+        Description = 'Opens the forge interface',
+        CallBack = function()
+            local ProximityService = Knit.GetService("ProximityService")
+            ProximityService:Forge(workspace.Proximity.Forge)
+        end,
+    })
+
     AutoFarmTab:Toggle({
         Title = 'Auto Swing',
         Description = 'Swings Pickaxe & Weapons',
@@ -1612,6 +1624,142 @@ local function initAutoFarmTab(Window, syde)
         end,
     })
 
+    -- Rock filtering variables
+    local ignoreRockIfEnabled = false
+    local applyFilterToRocks = false
+    local targetOresKeep = false
+    local selectedRocksFilter = {}
+    local selectedOresFilter = {}
+
+    AutoFarmTab:Toggle({
+        Title = 'Ignore Rock If',
+        Description = 'Ignore rocks that don\'t contain selected ores',
+        Value = false,
+        CallBack = function(v)
+            ignoreRockIfEnabled = v
+        end,
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Apply Filter to Rocks',
+        Description = 'Apply ore filtering to rock selection',
+        Value = false,
+        CallBack = function(v)
+            applyFilterToRocks = v
+        end,
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Target Ores (Keep)',
+        Description = 'Only mine rocks containing selected ores',
+        Value = false,
+        CallBack = function(v)
+            targetOresKeep = v
+        end,
+    })
+
+    -- Pickaxe power levels (based on actual Mine Power from game data)
+    local pickaxePowerLevels = {
+        ["Stone Pickaxe"] = 4,
+        ["Bronze Pickaxe"] = 7,
+        ["Iron Pickaxe"] = 10,
+        ["Gold Pickaxe"] = 16,
+        ["Platinum Pickaxe"] = 24,
+        ["Stonewake's Pickaxe"] = 33,
+        ["Cobalt Pickaxe"] = 40,
+        ["Titanium Pickaxe"] = 55,
+        ["Uranium Pickaxe"] = 67,
+        ["Mythril Pickaxe"] = 80,
+        ["Lightite Pickaxe"] = 100,
+        ["Arcane Pickaxe"] = 115,
+        ["Magma Pickaxe"] = 135,
+        ["Demonic Pickaxe"] = 175
+    }
+
+    local canMineOnlyEnabled = false
+
+    local function getCurrentPickaxePower()
+        local inventory = getPlayerInventory()
+        if not inventory or not inventory.Equipments then return 4 end -- Default to stone pickaxe power
+        
+        for _, item in pairs(inventory.Equipments) do
+            if item and item.Name and pickaxePowerLevels[item.Name] then
+                return pickaxePowerLevels[item.Name]
+            end
+        end
+        
+        return 4 -- Default to stone pickaxe power if no pickaxe found
+    end
+
+    local function canMineRock(rockModel)
+        if not canMineOnlyEnabled then return true end
+        
+        local playerPower = getCurrentPickaxePower()
+        local requiredDamage = rockModel:GetAttribute("RequiredDamage")
+        
+        -- If no RequiredDamage attribute, assume it can be mined
+        if not requiredDamage then return true end
+        
+        return playerPower >= requiredDamage
+    end
+
+    AutoFarmTab:Toggle({
+        Title = 'Can Mine',
+        Description = 'Only mine rocks your current pickaxe can break',
+        Value = false,
+        CallBack = function(v)
+            canMineOnlyEnabled = v
+        end,
+    })
+
+    -- All ores in the game
+    local allOres = {
+        -- General
+        "Stone", "Sand Stone", "Copper", "Iron", "Tin", "Silver", "Gold", "Platinum",
+        "Starite", "Galaxite", "Fichillium", "Fichilliumorite",
+        -- Island 1
+        "Poopite", "Bananite", "Cardboardite", "Mushroomite", "Aite", "Grass",
+        -- Island 2
+        "Cobalt", "Titanium", "Lapis Lazuli", "Quartz", "Amethyst", "Topaz",
+        "Diamond", "Sapphire", "Cuprite", "Emerald", "Ruby", "Rivalite",
+        "Uranium", "Mythril", "Eye Ore", "Lightite", "Volcanic Rock",
+        "Obsidian", "Fireite", "Magmaite", "Demonite", "Darkryte",
+        "Boneite", "Dark Boneite", "Slimite",
+        -- Crystals
+        "Crimson Crystal", "Blue Crystal", "Green Crystal", "Orange Crystal",
+        "Magenta Crystal", "Arcane Crystal", "Rainbow Crystal"
+    }
+
+    AutoFarmTab:Dropdown({
+        Title = 'Filter Rocks',
+        Options = allRocks,
+        PlaceHolder = 'Select rocks to filter...',
+        Multi = true,
+        CallBack = function(selected)
+            selectedRocksFilter = {}
+            if type(selected) == "table" then
+                for _, rock in ipairs(selected) do
+                    selectedRocksFilter[rock] = true
+                end
+            end
+        end,
+    })
+
+    AutoFarmTab:Dropdown({
+        Title = 'Filter Ores',
+        Options = allOres,
+        PlaceHolder = 'Select ores to target...',
+        Multi = true,
+        CallBack = function(selected)
+            selectedOresFilter = {}
+            if type(selected) == "table" then
+                for _, ore in ipairs(selected) do
+                    selectedOresFilter[ore] = true
+                end
+            end
+        end,
+    })
+
     AutoFarmTab:Dropdown({
         Title = 'Cave Location',
         Options = isForgeWorld2 and {
@@ -1704,28 +1852,87 @@ local function initAutoFarmTab(Window, syde)
                                 -- Check if this rock matches our selection criteria
                                 local rockMatches = false
                                 
+                                -- Skip rocks that were abandoned due to wrong ores (until they respawn with full health)
+                                if abandonedRocks[child] and rockHealth and rockHealth <= 0 then
+                                    rockMatches = false
+                                else
+                                    -- Remove from abandoned list if rock has respawned with health
+                                    if abandonedRocks[child] and rockHealth and rockHealth > 0 then
+                                        abandonedRocks[child] = nil
+                                    end
+                                
+                                -- First check basic rock selection
+                                local basicRockMatch = false
+                                local rocksToCheck = selectedRocks
+                                
+                                -- Use filtered rocks if apply filter is enabled
+                                if applyFilterToRocks and next(selectedRocksFilter) then
+                                    rocksToCheck = {}
+                                    for rockName, _ in pairs(selectedRocksFilter) do
+                                        table.insert(rocksToCheck, rockName)
+                                    end
+                                end
+                                
                                 if pickaxeCaveEnabled and specificCave then
                                     -- In cave mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
-                                    if #selectedRocks == 0 then
+                                    if #rocksToCheck == 0 then
                                         -- Mine all rocks with health > 0
-                                        rockMatches = (rockHealth and rockHealth > 0)
+                                        basicRockMatch = (rockHealth and rockHealth > 0)
                                     else
                                         -- Mine only selected rocks with health > 0
-                                        for _, selectedName in ipairs(selectedRocks) do
+                                        for _, selectedName in ipairs(rocksToCheck) do
                                             if rockName == selectedName and rockHealth and rockHealth > 0 then
-                                                rockMatches = true
+                                                basicRockMatch = true
                                                 break
                                             end
                                         end
                                     end
                                 else
                                     -- Normal mode: mine only selected rocks with health > 0
-                                    for _, selectedName in ipairs(selectedRocks) do
+                                    for _, selectedName in ipairs(rocksToCheck) do
                                         if rockName == selectedName and rockHealth and rockHealth > 0 then
-                                            rockMatches = true
+                                            basicRockMatch = true
                                             break
                                         end
                                     end
+                                end
+                                
+                                -- Check if player can mine this rock when "Can Mine" is enabled
+                                if basicRockMatch and canMineOnlyEnabled then
+                                    basicRockMatch = canMineRock(child)
+                                end
+                                
+                                -- Apply ore filtering if enabled
+                                if ignoreRockIfEnabled or applyFilterToRocks or targetOresKeep then
+                                    -- Check if rock contains selected ores (only ore models with "Ore" attribute)
+                                    local rockHasSelectedOre = false
+                                    
+                                    -- Check for ore models that have appeared in the rock
+                                    for _, oreModel in pairs(child:GetChildren()) do
+                                        if oreModel:IsA("Model") and oreModel:GetAttribute("Ore") then
+                                            local oreName = oreModel:GetAttribute("Ore")
+                                            if selectedOresFilter[oreName] then
+                                                rockHasSelectedOre = true
+                                                break
+                                            end
+                                        end
+                                    end
+                                    
+                                    -- Apply filtering logic
+                                    if ignoreRockIfEnabled then
+                                        -- Ignore rocks that don't contain selected ores
+                                        rockMatches = rockHasSelectedOre and basicRockMatch
+                                    elseif applyFilterToRocks then
+                                        -- Apply filter to rock selection (only mine rocks with selected ores)
+                                        rockMatches = rockHasSelectedOre and basicRockMatch
+                                    elseif targetOresKeep then
+                                        -- Target ores (keep) - only mine rocks with selected ores
+                                        rockMatches = rockHasSelectedOre and basicRockMatch
+                                    else
+                                        rockMatches = basicRockMatch
+                                    end
+                                else
+                                    rockMatches = basicRockMatch
                                 end
                                 
                                 -- Check player mining avoidance if enabled
@@ -1739,6 +1946,7 @@ local function initAutoFarmTab(Window, syde)
                                         rockMatches = false
                                     end
                                 end
+                                end -- End of abandoned rocks check
                                 
                                 if rockMatches then
                                     hasValidRock = true
@@ -1811,6 +2019,15 @@ local function initAutoFarmTab(Window, syde)
                                 -- Check if this rock matches our selection criteria
                                 local rockMatches = false
 
+                                -- Skip rocks that were abandoned due to wrong ores (until they respawn with full health)
+                                if abandonedRocks[child] and rockHealth and rockHealth <= 0 then
+                                    rockMatches = false
+                                else
+                                    -- Remove from abandoned list if rock has respawned with health
+                                    if abandonedRocks[child] and rockHealth and rockHealth > 0 then
+                                        abandonedRocks[child] = nil
+                                    end
+
                                 if pickaxeCaveEnabled and specificCave then
                                     -- In cave mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
                                     if #selectedRocks == 0 then
@@ -1841,6 +2058,35 @@ local function initAutoFarmTab(Window, syde)
                                     end
                                 end
 
+                                -- Check if player can mine this rock when "Can Mine" is enabled
+                                if rockMatches and canMineOnlyEnabled then
+                                    rockMatches = canMineRock(child)
+                                end
+
+                                -- Apply ore filtering if enabled
+                                if rockMatches and (ignoreRockIfEnabled or applyFilterToRocks or targetOresKeep) then
+                                    -- Check if rock contains selected ores
+                                    local hasSelectedOre = false
+                                    local hasAnyOre = false
+                                    
+                                    for _, oreModel in pairs(child:GetChildren()) do
+                                        if oreModel:IsA("Model") and oreModel:GetAttribute("Ore") then
+                                            hasAnyOre = true
+                                            local oreName = oreModel:GetAttribute("Ore")
+                                            if selectedOresFilter[oreName] then
+                                                hasSelectedOre = true
+                                                break
+                                            end
+                                        end
+                                    end
+                                    
+                                    -- If rock has ores but none match selected ores, abandon it
+                                    if hasAnyOre and not hasSelectedOre then
+                                        abandonedRocks[child] = tick()
+                                        rockMatches = false
+                                    end
+                                end
+
                                 -- Check player mining avoidance if enabled
                                 if rockMatches and avoidPlayerMiningEnabled then
                                     local lastHitPlayer = child:GetAttribute("LastHitPlayer")
@@ -1852,6 +2098,7 @@ local function initAutoFarmTab(Window, syde)
                                         rockMatches = false
                                     end
                                 end
+                                end -- End of abandoned rocks check
 
                                 if rockMatches then
                                     hasValidRock = true
@@ -2046,9 +2293,7 @@ local function initAutoFarmTab(Window, syde)
                     -- If no priority rocks, try other rocks
                     if not targetRock then
                         targetRock = findClosestRockInZone(otherRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
-                    end
-                    
-                    -- Store current rock for finishing if danger comes
+                    end                    -- Store current rock for finishing if danger comes
                     currentFinishingRock = targetRock
                 end
 
@@ -2076,10 +2321,31 @@ local function initAutoFarmTab(Window, syde)
                         if finishingCurrentRock then
                             currentFinishingRock = nil -- Rock is finished/destroyed
                         end
+                        currentMiningRock = nil
+                        oreFoundInCurrentRock = false
                         return
                     end
                     
-                    -- Check player mining avoidance if enabled
+                    -- Check if this is a new rock we're starting to mine
+                    if currentMiningRock ~= actualRock then
+                        currentMiningRock = actualRock
+                        oreFoundInCurrentRock = false
+                        
+                        -- Check if ore filtering is enabled and if rock already has selected ores
+                        if ignoreRockIfEnabled or applyFilterToRocks or targetOresKeep then
+                            for _, oreModel in pairs(actualRock:GetChildren()) do
+                                if oreModel:IsA("Model") and oreModel:GetAttribute("Ore") then
+                                    local oreName = oreModel:GetAttribute("Ore")
+                                    if selectedOresFilter[oreName] then
+                                        oreFoundInCurrentRock = true
+                                        break
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    
+                    -- Check player mining avoidance if enabled (this should happen regardless of ore filtering)
                     if avoidPlayerMiningEnabled then
                         local lastHitPlayer = actualRock:GetAttribute("LastHitPlayer")
                         local lastHitTime = actualRock:GetAttribute("LastHitTime") or 0
@@ -2090,6 +2356,52 @@ local function initAutoFarmTab(Window, syde)
                             return -- Skip this rock and find another one
                         end
                     end
+                    
+                    -- Monitor for ore models appearing during mining
+                    local shouldAbandonRock = false
+                    if ignoreRockIfEnabled or applyFilterToRocks or targetOresKeep then
+                        -- Check for ore models in the rock
+                        local hasAnyOreModels = false
+                        local hasSelectedOre = false
+                        
+                        for _, oreModel in pairs(actualRock:GetChildren()) do
+                            if oreModel:IsA("Model") and oreModel:GetAttribute("Ore") then
+                                hasAnyOreModels = true
+                                local oreName = oreModel:GetAttribute("Ore")
+                                if selectedOresFilter[oreName] then
+                                    hasSelectedOre = true
+                                    oreFoundInCurrentRock = true
+                                    break
+                                end
+                            end
+                        end
+                        
+                        -- If ore models have appeared but none match selected ores, abandon rock
+                        if hasAnyOreModels and not hasSelectedOre then
+                            shouldAbandonRock = true
+                        end
+                    end
+                    
+                    -- If we should abandon this rock, reset variables and exit to find next rock
+                    if shouldAbandonRock then
+                        -- Mark this rock as abandoned to avoid checking it again
+                        abandonedRocks[actualRock] = tick()
+                        
+                        -- Reset all tracking variables
+                        currentMiningRock = nil
+                        currentFinishingRock = nil
+                        oreFoundInCurrentRock = false
+                        
+                        -- Cancel any active tween
+                        if currentMiningTween then
+                            currentMiningTween:Cancel()
+                            currentMiningTween = nil
+                        end
+                        
+                        return -- Exit this heartbeat and find a new rock on next heartbeat
+                    end
+                    
+                    -- Only proceed with mining if we're not abandoning the rock
                     
                     local rockPivot = actualRock:GetPivot()
                     rockPosition = rockPivot.Position
@@ -2109,11 +2421,9 @@ local function initAutoFarmTab(Window, syde)
                     local isAtMiningDistance = math.abs(distanceToRock - math.abs(distanceOffset)) <= 3
                     
                     if distance > 1 then
-                            if distanceToRock < 30 then
+                        if distanceToRock < 30 then
                             -- Teleport to target position if rock is close, respecting offsets
-                            stop = true
                             humanoidRootPart.CFrame = CFrame.new(targetPosition, rockPosition)
-                            stop = false
                             
                             -- Clear velocities
                             humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
@@ -2158,6 +2468,8 @@ local function initAutoFarmTab(Window, syde)
                             local currentHealth = actualRock:GetAttribute("Health")
                             if currentHealth and currentHealth <= 0 then
                                 currentFinishingRock = nil -- Rock is finished
+                                currentMiningRock = nil
+                                oreFoundInCurrentRock = false
                             end
                         end
                     end

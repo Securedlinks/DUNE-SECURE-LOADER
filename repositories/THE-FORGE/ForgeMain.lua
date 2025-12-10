@@ -182,7 +182,7 @@ MainTab:Paragraph({
         ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),  -- bright white
         ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 120, 255))       -- deeper blue
     },
-    Content = '+ Fixed Globin Cave\n+ Added Mobile Toggle Button\n+ Improved UI performance'
+    Content = '{+} Can Mine\n+ {+} Ignore IF\n+ {+} Remote Auto Forge'
 })
 
 MainTab:Button({
