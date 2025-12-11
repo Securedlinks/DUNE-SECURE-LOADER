@@ -1,4 +1,4 @@
-local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBailey/MyRemake/refs/heads/main/sydes48", true))()
+local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBailey/MyRemake/refs/heads/main/sydes49", true))()
 
 local Window = syde:Init({
     Title = 'Vex',
