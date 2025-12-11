@@ -40,7 +40,7 @@ local function CreateMobileToggle()
     backgroundImage.Position = UDim2.new(0.5, 0, 0.45, 0) -- Moved down a little
     backgroundImage.Size = UDim2.new(1.2, 0, 1.2, 0) -- Made bigger
     backgroundImage.BackgroundTransparency = 1
-    backgroundImage.Image = "rbxassetid://95547103558253"
+    backgroundImage.Image = "rbxassetid://98920546840873"
     backgroundImage.ScaleType = Enum.ScaleType.Fit
     backgroundImage.SizeConstraint = Enum.SizeConstraint.RelativeXY
     backgroundImage.Rotation = 0

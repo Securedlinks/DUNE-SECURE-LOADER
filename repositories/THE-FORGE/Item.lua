@@ -39,7 +39,10 @@ local function initItemTab(Window)
     }
     
     -- Group ores UI under a border group for visual separation
-    local OresGroup = ItemTab:BorderGroup({ Title = 'Ores' })
+    local OresGroup = ItemTab:BorderGroup({ 
+        Title = 'Ores',
+        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+    })
 
     OresGroup:Dropdown({
         Title = "Select Ores to Sell",
@@ -499,7 +502,10 @@ local function initItemTab(Window)
     end
 
     -- Materials border group
-    local MaterialsGroup = ItemTab:BorderGroup({ Title = 'Materials' })
+    local MaterialsGroup = ItemTab:BorderGroup({ 
+        Title = 'Materials',
+        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+    })
 
     MaterialsGroup:Dropdown({
         Title = "Select Material",
@@ -602,7 +608,10 @@ local function initItemTab(Window)
     end
 
     -- Runes border group
-    local RunesGroup = ItemTab:BorderGroup({ Title = 'Runes' })
+    local RunesGroup = ItemTab:BorderGroup({ 
+        Title = 'Runes',
+        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+    })
 
     RunesGroup:Dropdown({
         Title = "Select Rune to Sell",
@@ -711,7 +720,10 @@ local function initItemTab(Window)
     })
 
     -- Advanced Rune Sell Border Group
-    local AdvancedRuneSellGroup = ItemTab:BorderGroup({ Title = 'Advanced Rune Sell' })
+    local AdvancedRuneSellGroup = ItemTab:BorderGroup({ 
+        Title = 'Advanced Rune Sell',
+        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+    })
 
     -- Variables for advanced rune sell
     local advancedRuneSellEnabled1 = false
@@ -2317,7 +2329,10 @@ local function initItemTab(Window)
     })
 
     -- Weapons border group
-    local WeaponsGroup = ItemTab:BorderGroup({ Title = 'Weapons' })
+    local WeaponsGroup = ItemTab:BorderGroup({ 
+        Title = 'Weapons',
+        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+    })
 
     -- Get all weapon names from Shared.Data.Equipments
     local allWeapons = {}
@@ -2455,7 +2470,10 @@ local function initItemTab(Window)
     })
 
     -- Pickaxes border group
-    local PickaxesGroup = ItemTab:BorderGroup({ Title = 'Pickaxes' })
+    local PickaxesGroup = ItemTab:BorderGroup({ 
+        Title = 'Pickaxes',
+        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+    })
 
     -- Get all pickaxe names from Shared.Data.Equipments
     local allPickaxes = {}
@@ -2590,7 +2608,10 @@ local function initItemTab(Window)
     })
 
     -- Armor border group
-    local ArmorGroup = ItemTab:BorderGroup({ Title = 'Armor' })
+    local ArmorGroup = ItemTab:BorderGroup({ 
+        Title = 'Armor',
+        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+    })
 
     -- Get all armor names from Shared.Data.Equipments
     local allArmor = {}
