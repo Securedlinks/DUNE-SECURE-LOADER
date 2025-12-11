@@ -1343,15 +1343,6 @@ AutoFarmTab:Toggle({
                         end
                     end
                 end
-                
-                -- Control camera to remove shake
-                local camera = workspace.CurrentCamera
-                if closestMob then
-                    local mobPosition = closestMob:GetPivot().Position
-                    camera.CFrame = CFrame.new(humanoidRootPart.Position + Vector3.new(0, 5, -10), mobPosition)
-                else
-                    camera.CFrame = CFrame.new(humanoidRootPart.Position + Vector3.new(0, 5, -10), humanoidRootPart.Position + humanoidRootPart.CFrame.LookVector * 10)
-                end
             end)
         end)
     end
