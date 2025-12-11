@@ -411,151 +411,10 @@ AutoFarmTab:Section({ Title = 'Auto Farm Features', Collapsible = true })
         end,
     })
 
-AutoFarmTab:Section({ Title = 'Forging', Collapsible = true })
-
--- Auto Forge Toggle
-AutoFarmTab:Toggle({
-    Title = 'Auto Forge',
-    Description = 'Automatically completes forge minigames (pump, pour, hammer)',
-    Value = false,
-    CallBack = function(Value)
-        if Value then
-            startAutoForge()
-        else
-            stopAutoForge()
-        end
-    end,
-})
-
-
-
-    -- Farming settings variables
-    local movementSpeed = 16
-    local distanceOffset = 5
-    local heightOffset = 0
-    local avoidPlayerEnabled = false
-    local avoidPlayerRange = 10
-    local avoidPlayerMiningEnabled = false
-    local selectedMobs = {}
-    local priorityMobs = {}
-    local otherMobs = {}
-    local priorityRocks = {}
-    local otherRocks = {}
-    local pickaxeCaveEnabled = false
-    local selectedCaveLocation = nil
-    local currentMobTween = nil
-    local currentMiningRock = nil -- Current rock being mined for ore monitoring
-    local oreFoundInCurrentRock = false -- Whether selected ore was found in current rock
-    local abandonedRocks = {} -- Rocks abandoned due to wrong ores, with timestamps
-    
-    -- Farm zone variables
-    local farmZoneEnabled = false
-    local centerX = 0
-    local centerY = 0
-    local centerZ = 0
-    local zoneRadius = 50
-    local zoneHeight = 20
-    local zoneVisualization = nil
-
-    -- Anti-teleport variables
-    local antiTeleportEnabled = false
-    local lastCF, heartbeatConnection
-    local movementResumeTime = 0
-
     -- Auto Forge variables
     local autoForgeEnabled = false
     local forgeConnections = {}
     local forgeHooked = false
-
-    -- Ensure we delay movement for a short time after respawn to allow the game's respawn to settle
-    local player = Players.LocalPlayer
-    if player then
-        player.CharacterAdded:Connect(function(char)
-            -- Give the game 1 second to finish respawning before our movement resumes
-            movementResumeTime = tick() + 1
-            -- reset lastCF so anti-teleport won't try to revert to old positions
-            lastCF = nil
-        end)
-    end
-
-    local function startAntiTeleport()
-        lastCF = nil
-        respawnTime = 0
-        heartbeatConnection = RunService.Heartbeat:Connect(function()
-            local player = Players.LocalPlayer
-            local character = player.Character
-            if not character then
-                lastCF = nil
-                respawnTime = 0
-                return
-            end
-            local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
-            if not humanoidRootPart then return end
-            
-            local currentCF = humanoidRootPart.CFrame
-            if not lastCF then
-                lastCF = currentCF
-                -- mark movement resume time in case CharacterAdded wasn't fired before loop ran
-                movementResumeTime = tick() + 1
-                return
-            end
-            
-            -- Wait until movementResumeTime (set on respawn) before enforcing anti-teleport
-            if tick() < movementResumeTime then return end
-            
-            local distance = (currentCF.Position - lastCF.Position).Magnitude
-            if distance > 50 then
-                humanoidRootPart.CFrame = lastCF
-            elseif distance > 0 then
-                lastCF = currentCF
-            end
-        end)
-    end
-
-    local function stopAntiTeleport()
-        if heartbeatConnection then
-            heartbeatConnection:Disconnect()
-            heartbeatConnection = nil
-        end
-    end
-
-    local function enableNoclipCam()
-        local sc = (debug and debug.setconstant) or setconstant
-        local gc = (debug and debug.getconstants) or getconstants
-        if not sc or not getgc or not gc then
-            return
-        end
-        local speaker = Players.LocalPlayer
-        local pop = speaker.PlayerScripts.PlayerModule.CameraModule.ZoomController.Popper
-        for _, v in pairs(getgc()) do
-            if type(v) == 'function' and getfenv(v).script == pop then
-                for i, v1 in pairs(gc(v)) do
-                    if tonumber(v1) == .25 then
-                        sc(v, i, 0)
-                    end
-                end
-            end
-        end
-    end
-
-    local function disableNoclipCam()
-        local sc = (debug and debug.setconstant) or setconstant
-        local gc = (debug and debug.getconstants) or getconstants
-        if not sc or not getgc or not gc then
-            return
-        end
-        local speaker = Players.LocalPlayer
-        local pop = speaker.PlayerScripts.PlayerModule.CameraModule.ZoomController.Popper
-        for _, v in pairs(getgc()) do
-            if type(v) == 'function' and getfenv(v).script == pop then
-                for i, v1 in pairs(gc(v)) do
-                    if tonumber(v1) == 0 then
-                        sc(v, i, .25)
-                    end
-                end
-            end
-        end
-    end
 
     local function startAutoForge()
         if autoForgeEnabled then return end
@@ -758,7 +617,33 @@ AutoFarmTab:Toggle({
                 end)
             end)
 
+            local EndScreen = PlayerGui:WaitForChild("Forge"):WaitForChild("EndScreen")
+            
             table.insert(forgeConnections, forgeConnection)
+            
+            -- Add monitoring for EndScreen to auto-accept
+            local endScreenConnection = EndScreen:GetPropertyChangedSignal("Visible"):Connect(function()
+                if not autoForgeEnabled then return end
+                if EndScreen.Visible then
+                    task.wait(0.5) -- Small delay
+                    if EndScreen.Stats and EndScreen.Stats.Visible then
+                        pcall(function()
+                            local acceptButton = EndScreen.Stats.Frame.AcceptButton
+                            if acceptButton and acceptButton.Visible then
+                                print("EndScreen monitoring: Found accept button, clicking...")
+                                for _, connection in pairs(getconnections(acceptButton.MouseButton1Up)) do
+                                    connection:Fire()
+                                end
+                                for _, connection in pairs(getconnections(acceptButton.MouseButton1Click)) do
+                                    connection:Fire()
+                                end
+                            end
+                        end)
+                    end
+                end
+            end)
+            
+            table.insert(forgeConnections, endScreenConnection)
         end)
     end
 
@@ -768,6 +653,147 @@ AutoFarmTab:Toggle({
             if conn then conn:Disconnect() end
         end
         forgeConnections = {}
+    end
+
+AutoFarmTab:Section({ Title = 'Forging', Collapsible = true })
+
+-- Auto Minigames Toggle
+AutoFarmTab:Toggle({
+    Title = 'Auto Minigames',
+    Description = 'Automatically completes forge minigames (pump, pour, hammer)',
+    Value = false,
+    CallBack = function(Value)
+        if Value then
+            startAutoForge()
+        else
+            stopAutoForge()
+        end
+    end,
+})
+
+
+
+    -- Farming settings variables
+    local movementSpeed = 16
+    local distanceOffset = 5
+    local heightOffset = 0
+    local avoidPlayerEnabled = false
+    local avoidPlayerRange = 10
+    local avoidPlayerMiningEnabled = false
+    local selectedMobs = {}
+    local priorityMobs = {}
+    local otherMobs = {}
+    local priorityRocks = {}
+    local otherRocks = {}
+    local pickaxeCaveEnabled = false
+    local selectedCaveLocation = nil
+    local currentMobTween = nil
+    local currentMiningRock = nil -- Current rock being mined for ore monitoring
+    local oreFoundInCurrentRock = false -- Whether selected ore was found in current rock
+    local abandonedRocks = {} -- Rocks abandoned due to wrong ores, with timestamps
+    
+    -- Farm zone variables
+    local farmZoneEnabled = false
+    local centerX = 0
+    local centerY = 0
+    local centerZ = 0
+    local zoneRadius = 50
+    local zoneHeight = 20
+    local zoneVisualization = nil
+
+    -- Anti-teleport variables
+    local antiTeleportEnabled = false
+    local lastCF, heartbeatConnection
+    local movementResumeTime = 0
+
+    -- Ensure we delay movement for a short time after respawn to allow the game's respawn to settle
+    local player = Players.LocalPlayer
+    if player then
+        player.CharacterAdded:Connect(function(char)
+            -- Give the game 1 second to finish respawning before our movement resumes
+            movementResumeTime = tick() + 1
+            -- reset lastCF so anti-teleport won't try to revert to old positions
+            lastCF = nil
+        end)
+    end
+
+    local function startAntiTeleport()
+        lastCF = nil
+        respawnTime = 0
+        heartbeatConnection = RunService.Heartbeat:Connect(function()
+            local player = Players.LocalPlayer
+            local character = player.Character
+            if not character then
+                lastCF = nil
+                respawnTime = 0
+                return
+            end
+            local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+            if not humanoidRootPart then return end
+            
+            local currentCF = humanoidRootPart.CFrame
+            if not lastCF then
+                lastCF = currentCF
+                -- mark movement resume time in case CharacterAdded wasn't fired before loop ran
+                movementResumeTime = tick() + 1
+                return
+            end
+            
+            -- Wait until movementResumeTime (set on respawn) before enforcing anti-teleport
+            if tick() < movementResumeTime then return end
+            
+            local distance = (currentCF.Position - lastCF.Position).Magnitude
+            if distance > 50 then
+                humanoidRootPart.CFrame = lastCF
+            elseif distance > 0 then
+                lastCF = currentCF
+            end
+        end)
+    end
+
+    local function stopAntiTeleport()
+        if heartbeatConnection then
+            heartbeatConnection:Disconnect()
+            heartbeatConnection = nil
+        end
+    end
+
+    local function enableNoclipCam()
+        local sc = (debug and debug.setconstant) or setconstant
+        local gc = (debug and debug.getconstants) or getconstants
+        if not sc or not getgc or not gc then
+            return
+        end
+        local speaker = Players.LocalPlayer
+        local pop = speaker.PlayerScripts.PlayerModule.CameraModule.ZoomController.Popper
+        for _, v in pairs(getgc()) do
+            if type(v) == 'function' and getfenv(v).script == pop then
+                for i, v1 in pairs(gc(v)) do
+                    if tonumber(v1) == .25 then
+                        sc(v, i, 0)
+                    end
+                end
+            end
+        end
+    end
+
+    local function disableNoclipCam()
+        local sc = (debug and debug.setconstant) or setconstant
+        local gc = (debug and debug.getconstants) or getconstants
+        if not sc or not getgc or not gc then
+            return
+        end
+        local speaker = Players.LocalPlayer
+        local pop = speaker.PlayerScripts.PlayerModule.CameraModule.ZoomController.Popper
+        for _, v in pairs(getgc()) do
+            if type(v) == 'function' and getfenv(v).script == pop then
+                for i, v1 in pairs(gc(v)) do
+                    if tonumber(v1) == 0 then
+                        sc(v, i, .25)
+                    end
+                end
+            end
+        end
     end
 
     -- Auto Kill variables
@@ -1008,7 +1034,8 @@ AutoFarmTab:Toggle({
 
                 local mobName = mobModel.Name
                 -- Strip numbers from end of name (e.g., "Zombie12345" -> "Zombie")
-                local baseName = mobName:match("^(.-)%d*$") or mobName
+                -- Also remove spaces and make lowercase for better matching
+                local baseName = string.lower( (mobName:match("^(.-)%d*$") or mobName):gsub("%s+", "") )
 
                 -- Check if mob matches selection criteria
                 local mobMatches = false
@@ -1018,7 +1045,8 @@ AutoFarmTab:Toggle({
                 else
                     -- Check if this mob is in the selected list
                     for _, selectedName in ipairs(selectedMobs) do
-                        if baseName == selectedName then
+                        local cleanSelected = string.lower(selectedName:gsub("%s+", ""))
+                        if baseName == cleanSelected then
                             mobMatches = true
                             break
                         end
@@ -1430,159 +1458,162 @@ AutoFarmTab:Toggle({
                         end
                     end
                     
-                    -- Check if we have enough ores
-                    local totalOres = 0
-                    for _, amount in pairs(oresTable) do
-                        totalOres = totalOres + amount
-                    end
-                    
-                    if totalOres >= 3 then
-                        -- Check if player has enough ores in inventory
-                        local inventory = getPlayerInventory()
-                        if not inventory then
-                            print("[AutoFarm] inventory unavailable, retrying...")
-                            task.wait(1)
-                        else
-                            local hasEnoughOres = true
-                            
-                            for oreName, requiredAmount in pairs(oresTable) do
-                                local currentAmount = inventory[oreName] or 0
-                                print("[AutoFarm] Inventory count for " .. oreName .. ": " .. tostring(currentAmount) .. " (need " .. tostring(requiredAmount) .. ")")
-                                if currentAmount < requiredAmount then
-                                    hasEnoughOres = false
-                                    break
-                                end
+                    -- Check inventory and filter to available ores
+                    local inventory = getPlayerInventory()
+                    if not inventory then
+                        print("[AutoFarm] inventory unavailable, retrying...")
+                        task.wait(1)
+                    else
+                        -- Filter to only available ores
+                        for oreName, requiredAmount in pairs(oresTable) do
+                            local available = inventory[oreName] or 0
+                            if available < requiredAmount then
+                                print("Not enough " .. oreName .. " (have " .. available .. ", need " .. requiredAmount .. ") - skipping")
+                                oresTable[oreName] = nil
                             end
-
-                            if hasEnoughOres then
+                        end
+                        
+                        -- Recalculate total ores
+                        local totalOres = 0
+                        for _, amount in pairs(oresTable) do
+                            totalOres = totalOres + amount
+                        end
+                        
+                        if totalOres >= 3 then
+                            print("Using available ores: " .. totalOres .. " total")
+                            
+                            -- Get the Forge UI module to properly select ores
+                            local success, ForgeModule = pcall(function()
+                                local UIController = Knit.GetController("UIController")
+                                return UIController.Modules.Forge
+                            end)
+                            
+                            if success and ForgeModule then
+                                print("ForgeModule loaded successfully")
                                 
-                                -- Get the Forge UI module to properly select ores
-                                local success, ForgeModule = pcall(function()
-                                    local UIController = Knit.GetController("UIController")
-                                    return UIController.Modules.Forge
-                                end)
-                                
-                                if success and ForgeModule then
-                                    print("ForgeModule loaded successfully")
-                                    
-                                    -- Check inventory for all selected ores
-                                    local inventory = getPlayerInventory()
-                                    if not inventory then
-                                        print("Failed to get inventory")
-                                        task.wait(1)
-                                    else
-                                        local hasEnoughOres = true
-                                        for oreName, requiredAmount in pairs(oresTable) do
-                                            local oreCount = inventory[oreName] or 0
-                                            print("Inventory count for " .. oreName .. ": " .. oreCount .. " (need " .. requiredAmount .. ")")
-                                            if oreCount < requiredAmount then
-                                                hasEnoughOres = false
-                                                print("Not enough " .. oreName)
-                                                break
-                                            end
-                                        end
-                                        
-                                        if hasEnoughOres then
-                                            -- Clear existing ores
-                                            print("Clearing existing ores...")
-                                            ForgeModule.addedOres = {}
-                                            local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
-                                            if forgeGui and forgeGui.OreSelect and forgeGui.OreSelect.Forge and forgeGui.OreSelect.Forge.Ores then
-                                                for _, frame in pairs(forgeGui.OreSelect.Forge.Ores:GetChildren()) do
-                                                    if frame:IsA("GuiObject") then
-                                                        frame:Destroy()
-                                                    end
-                                                end
-                                            end
-                                            
-                                            -- Set item type
-                                            local itemType = _G.selectedItemType or "Weapon"
-                                            print("Setting item type to: " .. itemType)
-                                            ForgeModule:SelectItemType(itemType)
-                                            
-                                            -- Add ores
-                                            print("Adding ores...")
-                                            for oreName, amount in pairs(oresTable) do
-                                                print("Adding " .. amount .. "x " .. oreName)
-                                                for i = 1, amount do
-                                                    ForgeModule:AddOre(oreName)
-                                                    task.wait(0.1)
-                                                end
-                                            end
-                                            
-                                            -- Verify ores were added
-                                            local actualTotal = 0
-                                            for oreName, count in pairs(ForgeModule.addedOres) do
-                                                actualTotal = actualTotal + count
-                                                print("Added: " .. oreName .. " x" .. count)
-                                            end
-                                            print("Total ores added: " .. actualTotal)
-                                            
-                                            if actualTotal >= 3 then
-                                                -- Start forge
-                                                print("Starting forge...")
-                                                task.wait(0.5)
-                                                
-                                                local success, err = pcall(function()
-                                                    local forgeButton = game.Players.LocalPlayer.PlayerGui:WaitForChild("Forge").OreSelect.Forge
-                                                    for _, connection in pairs(getconnections(forgeButton.MouseButton1Click)) do
-                                                        connection:Fire()
-                                                    end
-                                                end)
-                                                
-                                                if success then
-                                                    print("✅ Forge started successfully!")
-                                                    
-                                                    -- Wait for forge to complete - check for EndScreen or timeout
-                                                    local startTime = tick()
-                                                    local maxWaitTime = 300 -- 5 minutes max wait
-                                                    
-                                                    while (tick() - startTime) < maxWaitTime do
-                                                        -- Check if EndScreen is visible (forge completed)
-                                                        local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
-                                                        if forgeGui and forgeGui.EndScreen.Visible then
-                                                            print("Forge completed, resetting...")
-                                                            -- End the forge to reset state
-                                                            pcall(function()
-                                                                local ForgeService = Knit.GetService("ForgeService")
-                                                                ForgeService.RF.EndForge:InvokeServer()
-                                                            end)
-                                                            break
-                                                        end
-                                                        
-                                                        task.wait(0.5)
-                                                    end
-                                                    
-                                                    if (tick() - startTime) >= maxWaitTime then
-                                                        warn("Forge timed out after 5 minutes")
-                                                    end
-                                                    
-                                                    -- Wait a bit before checking again
-                                                    task.wait(1)
-                                                else
-                                                    warn("❌ Failed to start forge:", err)
-                                                    task.wait(1)
-                                                end
-                                            else
-                                                print("Not enough ores added: " .. actualTotal)
-                                                task.wait(1)
-                                            end
-                                        else
-                                            print("Not enough ores in inventory")
-                                            task.wait(5)
+                                -- Clear existing ores
+                                print("Clearing existing ores...")
+                                ForgeModule.addedOres = {}
+                                local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+                                if forgeGui and forgeGui.OreSelect and forgeGui.OreSelect.Forge and forgeGui.OreSelect.Forge.Ores then
+                                    for _, frame in pairs(forgeGui.OreSelect.Forge.Ores:GetChildren()) do
+                                        if frame:IsA("GuiObject") then
+                                            frame:Destroy()
                                         end
                                     end
+                                end
+                                
+                                -- Set item type
+                                local itemType = _G.selectedItemType or "Weapon"
+                                print("Setting item type to: " .. itemType)
+                                ForgeModule:SelectItemType(itemType)
+                                
+                                -- Add ores
+                                print("Adding ores...")
+                                for oreName, amount in pairs(oresTable) do
+                                    print("Adding " .. amount .. "x " .. oreName)
+                                    for i = 1, amount do
+                                        ForgeModule:AddOre(oreName)
+                                        task.wait(0.1)
+                                    end
+                                end
+                                
+                                -- Verify ores were added
+                                local actualTotal = 0
+                                for oreName, count in pairs(ForgeModule.addedOres) do
+                                    actualTotal = actualTotal + count
+                                    print("Added: " .. oreName .. " x" .. count)
+                                end
+                                print("Total ores added: " .. actualTotal)
+                                
+                                if actualTotal >= 3 then
+                                    -- Start forge
+                                    print("Starting forge...")
+                                    task.wait(0.5)
+                                    
+                                    local success, err = pcall(function()
+                                        local forgeButton = game.Players.LocalPlayer.PlayerGui:WaitForChild("Forge").OreSelect.Forge
+                                        for _, connection in pairs(getconnections(forgeButton.MouseButton1Click)) do
+                                            connection:Fire()
+                                        end
+                                    end)
+                                    
+                                    if success then
+                                        print("✅ Forge started successfully!")
+                                        
+                                        -- Wait for forge to complete - check for EndScreen or timeout
+                                        local startTime = tick()
+                                        local maxWaitTime = 300 -- 5 minutes max wait
+                                        
+                                        while (tick() - startTime) < maxWaitTime do
+                                            -- Check if EndScreen is visible (forge completed)
+                                            local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+                                            if forgeGui and forgeGui.EndScreen.Visible then
+                                                print("Forge completed, auto-accepting...")
+                                                -- Try to click the accept button automatically
+                                                pcall(function()
+                                                    local acceptButton = forgeGui.EndScreen.Stats.Frame.AcceptButton
+                                                    if acceptButton and acceptButton.Visible then
+                                                        print("Found accept button, clicking...")
+                                                        
+                                                        -- Method 1: Fire MouseButton1Up connections
+                                                        for _, connection in pairs(getconnections(acceptButton.MouseButton1Up)) do
+                                                            connection:Fire()
+                                                        end
+                                                        
+                                                        -- Method 2: Fire MouseButton1Click connections (backup)
+                                                        for _, connection in pairs(getconnections(acceptButton.MouseButton1Click)) do
+                                                            connection:Fire()
+                                                        end
+                                                        
+                                                        -- Method 3: Simulate input (additional backup)
+                                                        task.spawn(function()
+                                                            local VirtualInputManager = game:GetService("VirtualInputManager")
+                                                            local buttonPos = acceptButton.AbsolutePosition
+                                                            local buttonSize = acceptButton.AbsoluteSize
+                                                            local clickX = buttonPos.X + buttonSize.X / 2
+                                                            local clickY = buttonPos.Y + buttonSize.Y / 2
+                                                            
+                                                            VirtualInputManager:SendMouseButtonEvent(clickX, clickY, 0, true, game, 0)
+                                                            task.wait(0.1)
+                                                            VirtualInputManager:SendMouseButtonEvent(clickX, clickY, 0, false, game, 0)
+                                                        end)
+                                                        
+                                                        print("✓ Auto-accepted forged item!")
+                                                    else
+                                                        print("Accept button not found or not visible, using EndForge...")
+                                                        local ForgeService = Knit.GetService("ForgeService")
+                                                        ForgeService.RF.EndForge:InvokeServer()
+                                                    end
+                                                end)
+                                                break
+                                            end
+                                            
+                                            task.wait(0.5)
+                                        end
+                                        
+                                        if (tick() - startTime) >= maxWaitTime then
+                                            warn("Forge timed out after 5 minutes")
+                                        end
+                                        
+                                        -- Wait a bit before checking again
+                                        task.wait(1)
+                                    else
+                                        warn("❌ Failed to start forge:", err)
+                                        task.wait(1)
+                                    end
                                 else
-                                    print("Failed to load ForgeModule")
+                                    print("Not enough ores added: " .. actualTotal)
                                     task.wait(1)
                                 end
                             else
-                                -- Wait before checking again if we don't have enough ores
-                                task.wait(5)
+                                print("Failed to load ForgeModule")
+                                task.wait(1)
                             end
+                        else
+                            print("Not enough available ores selected (need at least 3)")
+                            task.wait(5)
                         end
-                    else
-                        task.wait(1)
                     end
                 end
             end
@@ -1730,21 +1761,27 @@ AutoFarmTab:Toggle({
                 return
             end
             
-            local hasEnoughOres = true
+            -- Filter to only available ores
             for oreName, requiredAmount in pairs(oresTable) do
-                local oreCount = inventory[oreName] or 0
-                if oreCount < requiredAmount then
-                    warn("Not enough " .. oreName .. "! Have: " .. oreCount .. ", Need: " .. requiredAmount)
-                    hasEnoughOres = false
-                    break
+                local available = inventory[oreName] or 0
+                if available < requiredAmount then
+                    print("Not enough " .. oreName .. " (have " .. available .. ", need " .. requiredAmount .. ") - skipping")
+                    oresTable[oreName] = nil
                 end
             end
             
-            if not hasEnoughOres then
+            -- Recalculate total ores
+            local totalOres = 0
+            for _, amount in pairs(oresTable) do
+                totalOres = totalOres + amount
+            end
+            
+            if totalOres < 3 then
+                print("Not enough available ores selected (need at least 3)")
                 return
             end
             
-            print("Found enough ores in inventory")
+            print("Using available ores: " .. totalOres .. " total")
             
             -- Clear existing ores
             print("Clearing existing ores...")
@@ -1886,21 +1923,27 @@ AutoFarmTab:Toggle({
                         return
                     end
                     
-                    local hasEnoughOres = true
+                    -- Filter to only available ores
                     for oreName, requiredAmount in pairs(oresTable) do
-                        local oreCount = inventory[oreName] or 0
-                        if oreCount < requiredAmount then
-                            warn("Not enough " .. oreName .. "! Have: " .. oreCount .. ", Need: " .. requiredAmount)
-                            hasEnoughOres = false
-                            break
+                        local available = inventory[oreName] or 0
+                        if available < requiredAmount then
+                            print("Not enough " .. oreName .. " (have " .. available .. ", need " .. requiredAmount .. ") - skipping")
+                            oresTable[oreName] = nil
                         end
                     end
                     
-                    if not hasEnoughOres then
+                    -- Recalculate total ores
+                    local totalOres = 0
+                    for _, amount in pairs(oresTable) do
+                        totalOres = totalOres + amount
+                    end
+                    
+                    if totalOres < 3 then
+                        print("Not enough available ores selected (need at least 3)")
                         return
                     end
                     
-                    print("Found enough ores in inventory")
+                    print("Using available ores: " .. totalOres .. " total")
                     
                     -- Clear existing ores
                     print("Clearing existing ores...")

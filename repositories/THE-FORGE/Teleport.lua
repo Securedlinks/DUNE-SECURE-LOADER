@@ -83,6 +83,42 @@ local function initTeleportTab(Window)
         ["DemoniteCaveDoor"] = CFrame.new(574.756531, 55.870861, 264.141510, -0.051280737, 0.249978587, -0.966892421, 0.279672593, 0.933022618, 0.226389065, 0.958724916, -0.258803904, -0.117758155)
     }
 
+    local player = game:GetService("Players").LocalPlayer
+
+    local lastCF, heartbeatConnection
+
+    local movementResumeTime = 0
+
+    local function startAntiTeleport()
+        local character = player.Character or player.CharacterAdded:Wait()
+        lastCF = character.HumanoidRootPart.CFrame
+        heartbeatConnection = game:GetService("RunService").Heartbeat:Connect(function()
+            if tick() < movementResumeTime then return end
+            local currentCF = character.HumanoidRootPart.CFrame
+            if (currentCF.Position - lastCF.Position).Magnitude > 10 then
+                character.HumanoidRootPart.CFrame = lastCF
+            else
+                lastCF = currentCF
+            end
+        end)
+    end
+
+    local function stopAntiTeleport()
+        if heartbeatConnection then
+            heartbeatConnection:Disconnect()
+            heartbeatConnection = nil
+        end
+    end
+
+    player.CharacterAdded:Connect(function(newCharacter)
+        if heartbeatConnection then
+            heartbeatConnection:Disconnect()
+            heartbeatConnection = nil
+        end
+        newCharacter:WaitForChild("HumanoidRootPart")
+        startAntiTeleport()
+    end)
+
     local npcLocations
     local npcOptions
     if game.PlaceId == 129009554587176 then
@@ -189,8 +225,10 @@ local function initTeleportTab(Window)
             )
 
             local tween = TweenService:Create(humanoidRootPart, tweenInfo, {CFrame = targetCFrame})
+            startAntiTeleport()
             tween:Play()
             tween.Completed:Wait()
+            stopAntiTeleport()
 
             -- Stop noclip
             if moveNoclipConnection then

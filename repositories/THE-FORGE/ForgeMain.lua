@@ -2,7 +2,7 @@ local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBa
 
 local Window = syde:Init({
     Title = 'Vex',
-    SubText = 'Forge v1.2.2'
+    SubText = 'Forge v2.2.2'
 })
 
 -- Create Mobile Toggle Button with ScreenGui
@@ -179,7 +179,7 @@ MainTab:Paragraph({
         ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),  -- bright white
         ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 120, 255))       -- deeper blue
     },
-    Content = '{+} Auto Start Forging\n{+} Auto Quest Coming Soon!'
+    Content = '{/} Fixed Auto Start Forging \n{/} Fixed Game Teleporting You'
 })
 
 MainTab:Button({
