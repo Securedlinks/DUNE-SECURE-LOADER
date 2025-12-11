@@ -179,7 +179,7 @@ MainTab:Paragraph({
         ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),  -- bright white
         ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 120, 255))       -- deeper blue
     },
-    Content = '{/} Fixed Auto Start Forging \n{/} Fixed Game Teleporting You'
+    Content = '{/} Fixed Auto Start Forging \n{/} Fixed Game Teleporting You\n Added Mine 1,2,3 Priorities\n{/} Added Kill 1,2,3 Priorities',
 })
 
 MainTab:Button({

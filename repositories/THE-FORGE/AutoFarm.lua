@@ -681,9 +681,13 @@ AutoFarmTab:Toggle({
     local avoidPlayerRange = 10
     local avoidPlayerMiningEnabled = false
     local selectedMobs = {}
-    local priorityMobs = {}
+    local priorityMobs1 = {}
+    local priorityMobs2 = {}
+    local priorityMobs3 = {}
     local otherMobs = {}
-    local priorityRocks = {}
+    local priorityRocks1 = {}
+    local priorityRocks2 = {}
+    local priorityRocks3 = {}
     local otherRocks = {}
     local pickaxeCaveEnabled = false
     local selectedCaveLocation = nil
@@ -1249,7 +1253,13 @@ AutoFarmTab:Toggle({
                 if not living then return end
                 
                 -- Find closest mob within zone (prioritizing selected mobs)
-                local closestMob = findClosestMobInZone(priorityMobs)
+                local closestMob = findClosestMobInZone(priorityMobs1)
+                if not closestMob then
+                    closestMob = findClosestMobInZone(priorityMobs2)
+                end
+                if not closestMob then
+                    closestMob = findClosestMobInZone(priorityMobs3)
+                end
                 if not closestMob then
                     closestMob = findClosestMobInZone(otherMobs)
                 end
@@ -2025,12 +2035,32 @@ AutoFarmTab:Toggle({
     AutoFarmTab:Section({ Title = 'Mob Farming', Collapsible = true })
 
     AutoFarmTab:Dropdown({
-        Title = 'Priority Mobs',
+        Title = 'Priority 1 Mobs',
         Options = isForgeWorld2 and world2Mobs or world1Mobs,
-        PlaceHolder = 'Select priority mobs to target first...',
+        PlaceHolder = 'Select highest priority mobs...',
         Multi = true,
         CallBack = function(selected)
-            priorityMobs = selected
+            priorityMobs1 = selected
+        end,
+    })
+
+    AutoFarmTab:Dropdown({
+        Title = 'Priority 2 Mobs',
+        Options = isForgeWorld2 and world2Mobs or world1Mobs,
+        PlaceHolder = 'Select medium priority mobs...',
+        Multi = true,
+        CallBack = function(selected)
+            priorityMobs2 = selected
+        end,
+    })
+
+    AutoFarmTab:Dropdown({
+        Title = 'Priority 3 Mobs',
+        Options = isForgeWorld2 and world2Mobs or world1Mobs,
+        PlaceHolder = 'Select low priority mobs...',
+        Multi = true,
+        CallBack = function(selected)
+            priorityMobs3 = selected
         end,
     })
 
@@ -2312,7 +2342,9 @@ AutoFarmTab:Toggle({
         end)
     end
 
-    local priorityRocks = {}
+    local priorityRocks1 = {}
+    local priorityRocks2 = {}
+    local priorityRocks3 = {}
     local otherRocks = {}
     local autoMineEnabled = false
     local pickaxeCaveEnabled = false
@@ -2511,17 +2543,37 @@ AutoFarmTab:Toggle({
             selectedCaveLocation = selected
         end,
     })    AutoFarmTab:Dropdown({
-        Title = 'Priority Rock',
+        Title = 'Priority 1 Rocks',
         Options = allRocks,
-        PlaceHolder = 'Select priority rocks...',
+        PlaceHolder = 'Select highest priority rocks...',
         Multi = true,
         CallBack = function(selected)
-            priorityRocks = selected
+            priorityRocks1 = selected
         end,
     })
 
     AutoFarmTab:Dropdown({
-        Title = 'Select Other Rock',
+        Title = 'Priority 2 Rocks',
+        Options = allRocks,
+        PlaceHolder = 'Select medium priority rocks...',
+        Multi = true,
+        CallBack = function(selected)
+            priorityRocks2 = selected
+        end,
+    })
+
+    AutoFarmTab:Dropdown({
+        Title = 'Priority 3 Rocks',
+        Options = allRocks,
+        PlaceHolder = 'Select low priority rocks...',
+        Multi = true,
+        CallBack = function(selected)
+            priorityRocks3 = selected
+        end,
+    })
+
+    AutoFarmTab:Dropdown({
+        Title = 'Other Rocks',
         Options = allRocks,
         PlaceHolder = 'Select other rocks...',
         Multi = true,
@@ -3041,7 +3093,17 @@ AutoFarmTab:Toggle({
                 
                 -- Find closest rock within zone (prioritizing selected rocks)
                 if not finishingCurrentRock then
-                    targetRock = findClosestRockInZone(priorityRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
+                    targetRock = findClosestRockInZone(priorityRocks1, pickaxeCaveEnabled and selectedCaveLocation or nil)
+
+                    -- If no priority 1 rocks, try priority 2 rocks
+                    if not targetRock then
+                        targetRock = findClosestRockInZone(priorityRocks2, pickaxeCaveEnabled and selectedCaveLocation or nil)
+                    end
+
+                    -- If no priority 2 rocks, try priority 3 rocks
+                    if not targetRock then
+                        targetRock = findClosestRockInZone(priorityRocks3, pickaxeCaveEnabled and selectedCaveLocation or nil)
+                    end
 
                     -- If no priority rocks, try other rocks
                     if not targetRock then
