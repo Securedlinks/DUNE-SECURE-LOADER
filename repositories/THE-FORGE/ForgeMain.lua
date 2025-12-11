@@ -174,12 +174,12 @@ local MainTab = Window:InitTab({ Title = 'Main' })
 
 MainTab:Paragraph({
     Title = 'Updates',
+    Content = 'No Issues?\n',
     Gradient = ColorSequence.new{
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(135, 206, 250)),    -- sky blue
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),  -- bright white
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 120, 255))       -- deeper blue
-    },
-    Content = '{/} Fixed Auto Start Forging \n{/} Fixed Game Teleporting You\n Added Mine 1,2,3 Priorities\n{/} Added Kill 1,2,3 Priorities',
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),    -- 0% (start): Bright red
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(220, 20, 60)), -- 50% (middle): Crimson red
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 20, 60))   -- 100% (end): Crimson red
+    }
 })
 
 MainTab:Button({
