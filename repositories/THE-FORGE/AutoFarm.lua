@@ -2436,6 +2436,32 @@ AutoFarmTab:Toggle({
     local canMineOnlyEnabled = false
 
     local function getCurrentPickaxePower()
+        -- First check replica.Data.Equipped for the equipped pickaxe
+        local success, PlayerController = pcall(function()
+            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
+        end)
+        if success and PlayerController and PlayerController.Replica and PlayerController.Replica.Data and PlayerController.Replica.Data.Equipped then
+            local equipped = PlayerController.Replica.Data.Equipped
+            -- Check for equipped pickaxe
+            if equipped.Pickaxe and equipped.Pickaxe.Name and pickaxePowerLevels[equipped.Pickaxe.Name] then
+                return pickaxePowerLevels[equipped.Pickaxe.Name]
+            end
+            -- Also check weapon in case pickaxes are stored there
+            if equipped.Weapon and equipped.Weapon.Name and pickaxePowerLevels[equipped.Weapon.Name] then
+                return pickaxePowerLevels[equipped.Weapon.Name]
+            end
+        end
+        
+        -- Fallback: check currently equipped tool
+        local player = Players.LocalPlayer
+        if player and player.Character then
+            local tool = player.Character:FindFirstChildWhichIsA("Tool")
+            if tool and tool.Name:find("Pickaxe") and pickaxePowerLevels[tool.Name] then
+                return pickaxePowerLevels[tool.Name]
+            end
+        end
+        
+        -- Fallback to inventory
         local inventory = getPlayerInventory()
         if not inventory or not inventory.Equipments then return 4 end -- Default to stone pickaxe power
         
@@ -2944,7 +2970,23 @@ AutoFarmTab:Toggle({
                 if not player or not player.Backpack or not player.Character then return end
                 local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
                 if not humanoid then return end
-                -- Find pickaxe tool in backpack
+                
+                -- Find best pickaxe in backpack using priority list
+                for _, pickaxeName in ipairs(pickaxePriorities) do
+                    for _, tool in pairs(player.Backpack:GetChildren()) do
+                        if tool:IsA("Tool") and tool.Name == pickaxeName then
+                            humanoid:EquipTool(tool)
+                            task.wait(0.1)
+                            local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
+                            if equippedTool and equippedTool.Name == pickaxeName then
+                                equippedPickaxe = equippedTool
+                            end
+                            return
+                        end
+                    end
+                end
+                
+                -- If no prioritized pickaxe found, equip any pickaxe
                 for _, tool in pairs(player.Backpack:GetChildren()) do
                     if tool:IsA("Tool") and tool.Name:find("Pickaxe") then
                         humanoid:EquipTool(tool)
@@ -2987,7 +3029,23 @@ AutoFarmTab:Toggle({
                         if currentTool and currentTool.Name:find("Pickaxe") then
                             return
                         end
-                        -- Find pickaxe tool in backpack
+                        
+                        -- Find best pickaxe in backpack using priority list
+                        for _, pickaxeName in ipairs(pickaxePriorities) do
+                            for _, tool in pairs(player.Backpack:GetChildren()) do
+                                if tool:IsA("Tool") and tool.Name == pickaxeName then
+                                    humanoid:EquipTool(tool)
+                                    task.wait(0.1)
+                                    local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
+                                    if equippedTool and equippedTool.Name == pickaxeName then
+                                        equippedPickaxe = equippedTool
+                                    end
+                                    return
+                                end
+                            end
+                        end
+                        
+                        -- If no prioritized pickaxe found, equip any pickaxe
                         for _, tool in pairs(player.Backpack:GetChildren()) do
                             if tool:IsA("Tool") and tool.Name:find("Pickaxe") then
                                 humanoid:EquipTool(tool)
@@ -3019,7 +3077,22 @@ AutoFarmTab:Toggle({
                         if not humanoid then return end
                         local currentTool = player.Character:FindFirstChildWhichIsA("Tool")
                         if not currentTool or not currentTool.Name:find("Pickaxe") then
-                            -- Try to re-equip the pickaxe from backpack
+                            -- Try to re-equip the best pickaxe from backpack
+                            for _, pickaxeName in ipairs(pickaxePriorities) do
+                                for _, tool in pairs(player.Backpack:GetChildren()) do
+                                    if tool:IsA("Tool") and tool.Name == pickaxeName then
+                                        humanoid:EquipTool(tool)
+                                        task.wait(0.1)
+                                        local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
+                                        if equippedTool and equippedTool.Name == pickaxeName then
+                                            equippedPickaxe = equippedTool
+                                        end
+                                        return
+                                    end
+                                end
+                            end
+                            
+                            -- If no prioritized pickaxe found, equip any pickaxe
                             for _, tool in pairs(player.Backpack:GetChildren()) do
                                 if tool:IsA("Tool") and tool.Name:find("Pickaxe") then
                                     humanoid:EquipTool(tool)

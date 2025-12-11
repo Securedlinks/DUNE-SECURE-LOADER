@@ -174,7 +174,7 @@ local MainTab = Window:InitTab({ Title = 'Main' })
 
 MainTab:Paragraph({
     Title = 'Updates',
-    Content = 'No Issues?\n',
+    Content = 'Fixed Can Mine\n',
     Gradient = ColorSequence.new{
         ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),    -- 0% (start): Bright red
         ColorSequenceKeypoint.new(0.5, Color3.fromRGB(220, 20, 60)), -- 50% (middle): Crimson red
