@@ -1264,6 +1264,14 @@ AutoFarmTab:Toggle({
                     closestMob = findClosestMobInZone(otherMobs)
                 end
 
+                -- Check if current target mob is still in zone
+                if closestMob and farmZoneEnabled then
+                    local mobPos = closestMob:GetPivot().Position
+                    if not isPositionInZone(mobPos) then
+                        closestMob = nil
+                    end
+                end
+
                 if closestMob then
                     -- Re-check if mob is still alive
                     local mobHumanoid = closestMob:FindFirstChildOfClass("Humanoid")
@@ -3110,6 +3118,12 @@ AutoFarmTab:Toggle({
                         targetRock = findClosestRockInZone(otherRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
                     end                    -- Store current rock for finishing if danger comes
                     currentFinishingRock = targetRock
+                end
+
+                -- Check if current target rock is still in zone
+                if targetRock and farmZoneEnabled and not isPositionInZone(targetRock.Position) then
+                    targetRock = nil
+                    currentFinishingRock = nil
                 end
 
                 if targetRock then
