@@ -13,42 +13,6 @@ local TweenService = game:GetService("TweenService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
--- ANSI Color codes for console
-local GREEN = "\27[32m"
-local RESET = "\27[0m"
-local BOLD = "\27[1m"
-
--- Function to create loading animation
-local function createLoadingAnimation(message, duration)
-    local startTime = tick()
-    local steps = 20 -- Reduced steps for better performance
-    local stepDuration = duration / steps
-    
-    print(GREEN .. BOLD .. "╔══════════════════════════════════════════════════════════╗" .. RESET)
-    print(GREEN .. BOLD .. "║                    VEX HUB LOADER                       ║" .. RESET)
-    print(GREEN .. BOLD .. "╠══════════════════════════════════════════════════════════╣" .. RESET)
-    
-    for i = 0, steps do
-        local progress = math.floor((i / steps) * 100)
-        local bar = string.rep("█", math.floor(progress / 5)) .. string.rep("░", 20 - math.floor(progress / 5))
-        local status = message .. "..."
-        
-        print(GREEN .. "║ " .. status .. string.rep(" ", 30 - #status) .. "║ " .. string.format("%3d", progress) .. "% [" .. bar .. "] ║" .. RESET)
-        
-        if i < steps then
-            wait(stepDuration)
-        end
-    end
-    
-    local endTime = tick()
-    local totalTime = endTime - startTime
-    local speed = string.format("%.2f", totalTime)
-    
-    print(GREEN .. BOLD .. "║ ✅ Authentication Complete - Time: " .. speed .. "s                    ║" .. RESET)
-    print(GREEN .. BOLD .. "╚══════════════════════════════════════════════════════════╝" .. RESET)
-    print()
-end
-
 -- Function to create notification GUI
 local function createNotification(title, message, isError)
     local screenGui = Instance.new("ScreenGui")
@@ -129,6 +93,19 @@ local function createNotification(title, message, isError)
     end)
 end
 
+-- Executor Detection
+local executorName = "Unknown"
+if identifyexecutor then
+    local name, version = identifyexecutor()
+    executorName = name or "Unknown"
+end
+
+-- Check for unsupported executors
+if executorName == "Xeno" then
+    createNotification("❌ Unsupported Executor", "Xeno executor is not supported by Vex Hub.\nPlease use a different executor.", true)
+    error("Vex Hub: Xeno executor is not supported.")
+end
+
 -- Game Detection
 local gameId = game.PlaceId
 local gameGameId = game.GameId
@@ -183,9 +160,6 @@ local function executeScript(validatedKey)
         return
     end
 
-    -- Show script loading animation
-    createLoadingAnimation("Loading The Forge Script", 1.5)
-
     spawn(function()
         local success, errorMsg = pcall(function()
             local scriptContent = game:HttpGet(scriptUrl)
@@ -199,78 +173,11 @@ local function executeScript(validatedKey)
     end)
 end
 
--- Executor detection function
-local function detectExecutor()
-    -- Check for identifyexecutor function
-    local success, name, version = pcall(function()
-        if identifyexecutor then
-            return identifyexecutor()
-        end
-        return nil, nil
-    end)
-    
-    if success and name then
-        return name, version
-    end
-    
-    -- Fallback detection methods
-    local fallbackSuccess, fallbackName = pcall(function()
-        if getgenv and pcall(function() return getgenv().Xeno end) then
-            return "Xeno"
-        end
-        
-        if syn then
-            return "Synapse"
-        end
-        
-        if KRNL_LOADED then
-            return "Krnl"
-        end
-        
-        if fluxus then
-            return "Fluxus"
-        end
-        
-        -- Check for common executor globals
-        local executorGlobals = {
-            ["Arceus"] = "Arceus X",
-            ["Oxygen"] = "Oxygen U",
-            ["ScriptWare"] = "Script-Ware",
-            ["Vega"] = "Vega X",
-            ["Evon"] = "Evon",
-            ["Codex"] = "Codex",
-            ["Delta"] = "Delta"
-        }
-        
-        for globalName, executorName in pairs(executorGlobals) do
-            if _G[globalName] or (getgenv and pcall(function() return getgenv()[globalName] end)) then
-                return executorName
-            end
-        end
-        
-        return "Unknown"
-    end)
-    
-    return fallbackName or "Unknown", "Unknown"
-end
-
 -- Main execution
 local function main()
-    -- Check for unsupported executors
-    local executorName, executorVersion = detectExecutor()
-    
-    if executorName == "Xeno" then
-        createNotification("❌ Unsupported Executor", "Xeno executor is not supported by Vex Hub.\nPlease use a supported executor.", true)
-        error("Vex Hub: Xeno executor is not supported. Please use a different executor.")
-        return
-    end
-    
-    -- Show loading animation
-    createLoadingAnimation("Authenticating & Securing API", 2.5)
-    
     -- Check if keyless mode is enabled
     if KEYLESS_MODE then
-        -- Running in keyless mode
+        print("Vex Hub: Running in keyless mode...")
         
         -- Show notification for keyless execution
         local gameName = ""
@@ -318,12 +225,11 @@ local function main()
         return
     end
     
-    -- Show key validation animation
-    createLoadingAnimation("Validating Key with Server", 1.0)
+    print("Vex Hub: Validating key...")
     
     -- Validate key with server
     if validateKeyWithServer(userKey) then
-        -- Key validation successful
+        print("Vex Hub: Key validated successfully!")
 
         -- Show correct notification for the detected game
         local gameName = ""
