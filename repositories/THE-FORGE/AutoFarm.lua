@@ -1,3 +1,23 @@
+local function antiIdleKick()
+    local speaker = game.Players.LocalPlayer
+    if getconnections then
+        for _, connection in pairs(getconnections(speaker.Idled)) do
+            if connection["Disable"] then
+                connection["Disable"](connection)
+            elseif connection["Disconnect"] then
+                connection["Disconnect"](connection)
+            end
+        end
+    else
+        speaker.Idled:Connect(function()
+            game:GetService("VirtualUser"):CaptureController()
+            game:GetService("VirtualUser"):ClickButton2(Vector2.new())
+        end)
+    end
+end
+
+antiIdleKick()
+
 local function initAutoFarmTab(Window, syde)
     -- Check place ID for game-specific modifications
     local placeId = game.PlaceId
