@@ -172,6 +172,13 @@ task.spawn(CreateMobileToggle)
 
 local MainTab = Window:InitTab({ Title = 'Main' })
 
+-- Notification about loadstring expiration
+syde:Notify({
+    Title = 'Important Notice',
+    Content = 'The loadstring won\'t work anymore in 3 days. Go to the Discord for updates!',
+    Duration = 10
+})
+
 MainTab:Paragraph({
     Title = 'Updates',
     Content = 'Fixed Can Mine\n',
