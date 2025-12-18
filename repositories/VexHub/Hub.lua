@@ -1,5 +1,5 @@
--- Vex Hub
--- Made by Vex Team
+-- Sufix Hub
+-- Made by Sufix Team
 -- Version 4.0 - The Forge Game Only
 -- Updated: 2025-08-02 - Focused on The Forge Game
 
@@ -16,7 +16,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- Function to create notification GUI
 local function createNotification(title, message, isError)
     local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "VexNotification"
+    screenGui.Name = "SufixNotification"
     screenGui.Parent = playerGui
     screenGui.ResetOnSpawn = false
     screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -102,8 +102,8 @@ end
 
 -- Check for unsupported executors
 if executorName == "Xeno" then
-    createNotification("❌ Unsupported Executor", "Xeno executor is not supported by Vex Hub.\nPlease use a different executor.", true)
-    error("Vex Hub: Xeno executor is not supported.")
+    createNotification("❌ Unsupported Executor", "Xeno executor is not supported by Sufix Hub.\nPlease use a different executor.", true)
+    error("Sufix Hub: Xeno executor is not supported.")
 end
 
 -- Game Detection
@@ -152,11 +152,11 @@ local function executeScript(validatedKey)
     end
     if isTheForge or gameName:find("FORGE") or gameName:find("THE FORGE") then
         scriptUrl = "https://dune-secure-loader.onrender.com/raw/THE-FORGE/ForgeLoader.lua?key=" .. serverKey
-        scriptName = "Vex The Forge Hub"
-        print("Vex Hub: Detected The Forge game. Loading The Forge loader...")
+        scriptName = "Sufix The Forge Hub"
+        print("Sufix Hub: Detected The Forge game. Loading The Forge loader...")
     else
         createNotification("❌ Unsupported Game", "This hub only supports The Forge games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
-        error("Vex Hub: This game is not supported. Only The Forge games are supported.")
+        error("Sufix Hub: This game is not supported. Only The Forge games are supported.")
         return
     end
 
@@ -168,7 +168,7 @@ local function executeScript(validatedKey)
         if success then
             -- Script loaded successfully
         else
-            warn("Vex Hub: Failed to load script.")
+            warn("Sufix Hub: Failed to load script.")
         end
     end)
 end
@@ -177,7 +177,7 @@ end
 local function main()
     -- Check if keyless mode is enabled
     if KEYLESS_MODE then
-        print("Vex Hub: Running in keyless mode...")
+        print("Sufix Hub: Running in keyless mode...")
         
         -- Show notification for keyless execution
         local gameName = ""
@@ -196,7 +196,7 @@ local function main()
             end
         end
         if isTheForge or gameName:find("FORGE") or gameName:find("THE FORGE") then
-            createNotification("🔓 Keyless Mode", "Loading Vex The Forge Hub...", false)
+            createNotification("🔓 Keyless Mode", "Loading Sufix The Forge Hub...", false)
         else
             createNotification("🔓 Keyless Mode", "Checking game support...", false)
         end
@@ -211,25 +211,25 @@ local function main()
     -- Check if script_key variable exists
     if not userKey then
         createNotification("⚠️ No Key Provided", "Please use the format:\nscript_key=\"YOUR_KEY_HERE\";\n(loadstring...)()", true)
-        error("Vex Hub: No key provided! Please use the format:\n" ..
+        error("Sufix Hub: No key provided! Please use the format:\n" ..
               'script_key="YOUR_KEY_HERE";\n' ..
-              '(loadstring or load)(game:HttpGet("https://ry-zen.studio/raw/VexHub/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
+              '(loadstring or load)(game:HttpGet("https://ry-zen.studio/raw/SufixHub/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
         return
     end
     
     -- Check if key is empty or placeholder
     if userKey == "" or userKey == "PASTEKEYHERE" then
         createNotification("⚠️ Invalid Key Format", "Please replace PASTEKEYHERE with your actual key.\nGet a key from: https://ry-zen.studio/", true)
-        error("Vex Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
+        error("Sufix Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
               "Get a valid key from: https://ry-zen.studio/getkey")
         return
     end
     
-    print("Vex Hub: Validating key...")
+    print("Sufix Hub: Validating key...")
     
     -- Validate key with server
     if validateKeyWithServer(userKey) then
-        print("Vex Hub: Key validated successfully!")
+        print("Sufix Hub: Key validated successfully!")
 
         -- Show correct notification for the detected game
         local gameName = ""
@@ -248,20 +248,21 @@ local function main()
             end
         end
         if isTheForge or gameName:find("FORGE") or gameName:find("THE FORGE") then
-            createNotification("✅ Key Valid", "Loading Vex The Forge Hub...", false)
+            createNotification("✅ Key Valid", "Loading Sufix The Forge Hub...", false)
         else
             createNotification("✅ Key Valid", "Checking game support...", false)
         end
 
         executeScript(userKey)
     else
-        print("Vex Hub: Invalid key!")
+        print("Sufix Hub: Invalid key!")
         createNotification("❌ Invalid Key", "Please check your key and try again.\nGet a valid key from: https://ry-zen.studio", true)
-        error("Vex Hub: Invalid key! Please check your key and try again.\n" ..
+        error("Sufix Hub: Invalid key! Please check your key and try again.\n" ..
               "Get a valid key from: https://ry-zen.studio/getkey")
     end
 end
 
 -- Execute main function
 main()
+
 

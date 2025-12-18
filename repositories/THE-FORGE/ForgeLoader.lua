@@ -1,4 +1,4 @@
--- Vex The Forge Game Loader
+-- Sufix The Forge Game Loader
 -- Loads the main The Forge script after validation
 -- Version 1.0
 
@@ -13,7 +13,7 @@ end)
 if success then
     -- The Forge Script loaded successfully
 else
-    warn("Vex Hub: Failed to load The Forge Script - " .. tostring(errorMsg))
+    warn("Sufix Hub: Failed to load The Forge Script - " .. tostring(errorMsg))
     
     -- Show error notification if possible
     pcall(function()
@@ -22,7 +22,7 @@ else
         local playerGui = player:WaitForChild("PlayerGui")
         
         local screenGui = Instance.new("ScreenGui")
-        screenGui.Name = "VexError"
+        screenGui.Name = "SufixError"
         screenGui.Parent = playerGui
         screenGui.ResetOnSpawn = false
         
@@ -51,4 +51,5 @@ else
         game:GetService("Debris"):AddItem(screenGui, 5)
     end)
 end
+
 

@@ -1,7 +1,7 @@
 local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBailey/MyRemake/refs/heads/main/sydes49", true))()
 
 local Window = syde:Init({
-    Title = 'Vex',
+    Title = 'Sufix',
     SubText = 'Forge v2.2.2'
 })
 
@@ -16,7 +16,7 @@ local function CreateMobileToggle()
     
     -- Create ScreenGui container
     local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "VexMobileToggleGui"
+    screenGui.Name = "SufixMobileToggleGui"
     screenGui.ResetOnSpawn = false
     screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     screenGui.DisplayOrder = 999999 -- HIGHEST PRIORITY
@@ -24,7 +24,7 @@ local function CreateMobileToggle()
     
     -- Mobile Toggle Button
     local mobileToggle = Instance.new("Frame")
-    mobileToggle.Name = "VexMobileToggle"
+    mobileToggle.Name = "SufixMobileToggle"
     mobileToggle.Size = UDim2.new(0, 50, 0, 50) -- Square shape
     mobileToggle.Position = UDim2.new(0.5, -25, 0.15, 0) -- Moved lower on screen
     mobileToggle.AnchorPoint = Vector2.new(0.5, 0)
@@ -42,7 +42,7 @@ local function CreateMobileToggle()
     backgroundImage.BackgroundTransparency = 1
     backgroundImage.Image = "rbxassetid://98920546840873"
     backgroundImage.ScaleType = Enum.ScaleType.Fit
-    backgroundImage.SizeConstraint = Enum.SizeConstraint.RelativeXY
+    backgroundImage.SizeConstraint = Enum.SizeConstraint.RelatiSufixY
     backgroundImage.Rotation = 0
     backgroundImage.Parent = mobileToggle
 

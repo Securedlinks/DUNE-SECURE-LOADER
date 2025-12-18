@@ -806,3 +806,4 @@ if (localStorage.getItem('vulpine_first_load') !== 'false') {
     }, 1000);
 }
 
+

@@ -1,4 +1,4 @@
--- Webhook tab for Forge Vex
+-- Webhook tab for Forge Sufix
 -- Coming soon...
 
 local function initMiscTab(Window, syde)

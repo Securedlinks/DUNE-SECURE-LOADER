@@ -3635,3 +3635,4 @@ if game:GetService("Players").LocalPlayer then
 end
 
 return initAutoFarmTab
+

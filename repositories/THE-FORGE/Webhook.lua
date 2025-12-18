@@ -57,7 +57,7 @@ local function initWebhookTab(Window, syde)
                     ["Content-Type"] = "application/json"
                 },
                 Body = game:GetService("HttpService"):JSONEncode({
-                    username = "Vex - The Forge",
+                    username = "Sufix - The Forge",
                     avatar_url = "https://i.imgur.com/djRWyJQ.jpeg",
                     content = content,
                     embeds = {{
@@ -100,7 +100,7 @@ local function initWebhookTab(Window, syde)
                     ["Content-Type"] = "application/json"
                 },
                 Body = game:GetService("HttpService"):JSONEncode({
-                    username = "Vex - The Forge",
+                    username = "Sufix - The Forge",
                     avatar_url = "https://i.imgur.com/djRWyJQ.jpeg",
                     content = content,
                     embeds = {{
@@ -308,7 +308,7 @@ local function initWebhookTab(Window, syde)
                 local playerName = player.Name
                 local avatarUrl = "https://www.roblox.com/headshot-thumbnail/image?userId=" .. player.UserId .. "&width=420&height=420&format=png"
 
-                local content = mentionEveryone and "@everyone Test webhook from Vex!" or "Test webhook from Vex!"
+                local content = mentionEveryone and "@everyone Test webhook from Sufix!" or "Test webhook from Sufix!"
 
                 local response = request({
                     Url = webhookUrl,
@@ -317,11 +317,11 @@ local function initWebhookTab(Window, syde)
                         ["Content-Type"] = "application/json"
                     },
                     Body = game:GetService("HttpService"):JSONEncode({
-                        username = "Vex - The Forge",
+                        username = "Sufix - The Forge",
                         content = content,
                         embeds = {{
-                            title = "Vex Webhook Test",
-                            description = "This is a test message from your Vex script.",
+                            title = "Sufix Webhook Test",
+                            description = "This is a test message from your Sufix script.",
                             color = 5763719, -- Blue color
                             author = {
                                 name = playerName
