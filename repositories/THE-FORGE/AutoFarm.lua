@@ -56,80 +56,239 @@ local function initAutoFarmTab(Window, syde)
     local avoidPlayerRange = 20
 
     -- ======================================================
-    -- ALWAYS ON ANTI TELEPORT + SAFE FORWARD TELEPORT
+    -- ALWAYS ON ANTI TELEPORT (Uses PropertyChangedSignal)
     -- ======================================================
 
-    local TELEPORT_THRESHOLD = 50 -- studs (game teleports > this get blocked)
+    -- Cache zero vector to avoid repeated allocations
+    local zeroVec = Vector3.new(0, 0, 0)
+    
     local lastSafeCFrame = nil
     local allowUntil = 0
-    local allowedMovementBuffer = 0.1 -- Extra buffer to prevent blocking legitimate movements
-    local antiTeleportEnabled = true -- Can be disabled during death/respawn
+    local stopAntiTeleport = false
+    local heartbeatConnection = nil
+    local propertyConnection = nil
 
     local function allowMovement(seconds)
-        allowUntil = tick() + seconds + allowedMovementBuffer
+        allowUntil = tick() + seconds
     end
     
-    -- Expose allowMovement globally for other scripts (like Item.lua sell NPC)
+    -- Expose allowMovement globally for other scripts
     getgenv().allowMovement = allowMovement
 
-    -- Wait for character
-    repeat task.wait() until player.Character
-    local character = player.Character
-    local hrp = character:WaitForChild("HumanoidRootPart")
-    lastSafeCFrame = hrp.CFrame
-
-    -- Setup death detection to disable anti-teleport
-    local function setupDeathDetection(char)
-        local hum = char:WaitForChild("Humanoid")
-        hum.Died:Connect(function()
-            -- DISABLE anti-teleport immediately when player dies
-            antiTeleportEnabled = false
+    local function startAntiTeleport()
+        local character = player.Character
+        if not character then return end
+        
+        -- Disconnect old connections first
+        if heartbeatConnection then 
+            heartbeatConnection:Disconnect()
+            heartbeatConnection = nil
+        end
+        if propertyConnection then 
+            propertyConnection:Disconnect()
+            propertyConnection = nil
+        end
+        
+        repeat 
+            RunService.Heartbeat:Wait() 
+        until character:FindFirstChildOfClass('Humanoid')
+        repeat 
+            RunService.Heartbeat:Wait() 
+        until character:FindFirstChildOfClass('Humanoid').RootPart
+        
+        local hrp = character:FindFirstChildOfClass('Humanoid').RootPart
+        if not hrp then return end
+        
+        lastSafeCFrame = hrp.CFrame
+        stopAntiTeleport = false
+        
+        -- Continuously update lastSafeCFrame
+        heartbeatConnection = RunService.Heartbeat:Connect(function()
+            if stopAntiTeleport then return end
+            if not hrp or not hrp.Parent then return end
+            
+            -- Cache CFrame to avoid multiple property accesses
+            local currentCF = hrp.CFrame
+            local currentTime = tick()
+            -- Only update safe position if within allowed window OR small movement
+            if currentTime <= allowUntil then
+                -- Whitelisted movement - update safe position
+                lastSafeCFrame = currentCF
+            else
+                -- Check if movement is small (legitimate walking)
+                if lastSafeCFrame then
+                    local distance = (currentCF.Position - lastSafeCFrame.Position).Magnitude
+                    if distance < 10 then -- Small movements are ok
+                        lastSafeCFrame = currentCF
+                    end
+                else
+                    -- Fallback: always update if lastSafeCFrame is nil
+                    lastSafeCFrame = currentCF
+                end
+            end
         end)
+        
+        -- Detect and block CFrame changes
+        propertyConnection = hrp:GetPropertyChangedSignal('CFrame'):Connect(function()
+            if stopAntiTeleport then return end
+            if not hrp or not hrp.Parent then return end
+            if not lastSafeCFrame then return end
+            
+            local currentTime = tick()
+            -- Allow whitelisted movement
+            if currentTime <= allowUntil then return end
+            
+            -- Cache CFrame to avoid multiple property accesses
+            local currentCF = hrp.CFrame
+            -- Check if this is a large teleport
+            local distance = (currentCF.Position - lastSafeCFrame.Position).Magnitude
+            if distance > 50 then -- Teleport threshold
+                stopAntiTeleport = true
+                hrp.CFrame = lastSafeCFrame
+                hrp.AssemblyLinearVelocity = zeroVec
+                hrp.AssemblyAngularVelocity = zeroVec
+                hrp.Velocity = zeroVec
+                hrp.RotVelocity = zeroVec
+                RunService.Heartbeat:Wait()
+                stopAntiTeleport = false
+            end
+        end)
+        
+        -- Disconnect on death - STOP EVERYTHING so game can respawn properly
+        local hum = character:FindFirstChildOfClass('Humanoid')
+        if hum then
+            hum.Died:Connect(function()
+                -- Stop anti-teleport completely
+                stopAntiTeleport = true
+                if heartbeatConnection then heartbeatConnection:Disconnect() end
+                if propertyConnection then propertyConnection:Disconnect() end
+            end)
+        end
     end
-    
-    setupDeathDetection(character)
 
-    -- Use RenderStepped for faster/more frequent checks (runs before rendering each frame)
-    RunService.RenderStepped:Connect(function()
-        -- Skip entirely if anti-teleport is disabled
-        if not antiTeleportEnabled then return end
+    -- Start on current character
+    if player.Character then
+        startAntiTeleport()
+    end
+
+    -- Handle respawns
+    player.CharacterAdded:Connect(function(character)
+        -- Disconnect old connections
+        if heartbeatConnection then heartbeatConnection:Disconnect() end
+        if propertyConnection then propertyConnection:Disconnect() end
+        
+        -- Clear stop flag and allow game to respawn properly
+        stopAntiTeleport = true
+        
+        -- Wait 2 seconds after respawn as requested (let game respawn first)
+        task.wait(2)
+        
+        -- Re-enable anti-teleport
+        stopAntiTeleport = false
+        startAntiTeleport()
+        
+        -- Give 1 second allowance for initial positioning
+        allowMovement(1)
+    end)
+
+    -- Cleanup on character removing
+    player.CharacterRemoving:Connect(function()
+        if heartbeatConnection then heartbeatConnection:Disconnect() end
+        if propertyConnection then propertyConnection:Disconnect() end
+        -- Note: backupMonitor stays connected (it's always active)
+    end)
+
+    -- Backup monitor: Continuously check and revert teleports (runs even if property connection fails)
+    local backupMonitor = RunService.RenderStepped:Connect(function()
+        -- Stop completely if anti-teleport is disabled (e.g., on death)
+        if stopAntiTeleport then return end
+        
+        local character = player.Character
+        if not character then return end
+        
+        local hrp = character:FindFirstChild("HumanoidRootPart")
         if not hrp or not hrp.Parent then return end
-
+        
+        local hum = character:FindFirstChildOfClass("Humanoid")
+        -- Stop if player is dead - let game handle respawn
+        if not hum or hum.Health <= 0 then 
+            stopAntiTeleport = true
+            return 
+        end
+        
+        -- Cache CFrame to avoid multiple property accesses
         local currentCF = hrp.CFrame
-        local distance = (currentCF.Position - lastSafeCFrame.Position).Magnitude
-        local currentTime = tick()
-
-        -- Block forced teleport only if distance exceeds threshold and not within allowed window
-        if distance > TELEPORT_THRESHOLD and currentTime > allowUntil then
-            hrp.CFrame = lastSafeCFrame
+        
+        if not lastSafeCFrame then
+            lastSafeCFrame = currentCF
             return
         end
-
-        -- Accept movement and update safe position
-        lastSafeCFrame = currentCF
+        
+        local currentTime = tick()
+        -- Skip if within allowed window
+        if currentTime <= allowUntil then
+            lastSafeCFrame = currentCF
+            return
+        end
+        
+        -- Check for large teleports
+        local distance = (currentCF.Position - lastSafeCFrame.Position).Magnitude
+        if distance > 50 then
+            -- Block teleport
+            hrp.CFrame = lastSafeCFrame
+            hrp.AssemblyLinearVelocity = zeroVec
+            hrp.AssemblyAngularVelocity = zeroVec
+            hrp.Velocity = zeroVec
+            hrp.RotVelocity = zeroVec
+            return
+        end
+        
+        -- Update safe position for small movements
+        if distance < 10 then
+            lastSafeCFrame = currentCF
+        end
     end)
 
-    -- Re-init on respawn
-    player.CharacterAdded:Connect(function(char)
-        character = char
-        hrp = char:WaitForChild("HumanoidRootPart")
-        
-        -- Setup death detection for new character
-        setupDeathDetection(char)
-        
-        -- Wait for character to fully load and spawn
-        task.wait(1)
-        
-        -- Reset safe position after respawn
-        lastSafeCFrame = hrp.CFrame
-        
-        -- Give extra time after respawn then re-enable anti-teleport
-        allowMovement(2)
-        task.wait(2.5)
-        antiTeleportEnabled = true
+    -- Watchdog: Check if anti-teleport is still active and restart if needed
+    task.spawn(function()
+        while true do
+            task.wait(3) -- Check every 3 seconds
+            
+            -- Only check if player has character
+            local character = player.Character
+            if character then
+                local hrp = character:FindFirstChild("HumanoidRootPart")
+                local hum = character:FindFirstChildOfClass("Humanoid")
+                
+                -- If player is alive but connections are missing, restart
+                if hrp and hum and hum.Health > 0 then
+                    local needsRestart = false
+                    
+                    -- Check if heartbeat connection is missing or disconnected
+                    if not heartbeatConnection or not heartbeatConnection.Connected then
+                        needsRestart = true
+                    end
+                    
+                    -- Check if property connection is missing or disconnected
+                    if not propertyConnection or not propertyConnection.Connected then
+                        needsRestart = true
+                    end
+                    
+                    -- Restart if needed
+                    if needsRestart then
+                        startAntiTeleport()
+                    end
+                    
+                    -- Also ensure lastSafeCFrame is set
+                    if not lastSafeCFrame then
+                        lastSafeCFrame = hrp.CFrame
+                    end
+                end
+            end
+        end
     end)
 
-    -- Anti-teleport guard enabled
+    -- Anti-teleport is ALWAYS ON (independent of farming features)
 
     -- Mob lists for different worlds
     local world1Mobs = {
@@ -324,10 +483,7 @@ local function initAutoFarmTab(Window, syde)
     local blockScheduled = 0
     local activeBlock = false
 
-    local RunService = game:GetService("RunService")
-    local Players = game:GetService("Players")
-    local ReplicatedStorage = game:GetService("ReplicatedStorage")
-    local TweenService = game:GetService("TweenService")
+    -- Services already declared at top (lines 38-41), reuse them
     local Equipments = require(ReplicatedStorage.Shared.Data.Equipments)
     local Knit = require(ReplicatedStorage.Shared.Packages.Knit)
     local CharacterService = Knit.GetService("CharacterService")
@@ -349,7 +505,6 @@ local function initAutoFarmTab(Window, syde)
     local isLockedOnMob = false
     local isTweeningToMob = false
     local isTweeningToRock = false
-    local zeroVec = Vector3.new(0, 0, 0)
 
     -- Helper: Start rock lock connection
     local function startRockLock(rock)
@@ -396,14 +551,14 @@ local function initAutoFarmTab(Window, syde)
             local rockPos = rockPivot.Position
             -- Use locked offset values (updated in real-time by sliders)
             local desiredPos = rockPos - (rockPivot.LookVector * lockedRockDistanceOffset) + Vector3.new(0, lockedRockHeightOffset, 0)
-            allowMovement(0.2)
+            -- Don't call allowMovement here - small adjustments are within threshold
             hrp.CFrame = CFrame.new(desiredPos, rockPos)
             
             -- Clear velocities to prevent drifting/shaking
-            hrp.Velocity = Vector3.new(0, 0, 0)
-            hrp.RotVelocity = Vector3.new(0, 0, 0)
-            hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-            hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+            hrp.Velocity = zeroVec
+            hrp.RotVelocity = zeroVec
+            hrp.AssemblyLinearVelocity = zeroVec
+            hrp.AssemblyAngularVelocity = zeroVec
         end)
     end
 
@@ -411,7 +566,7 @@ local function initAutoFarmTab(Window, syde)
     local MAX_HEIGHT = 180
     local TELEPORT_UP_AMOUNT = 130
     local function teleportUp(hrp)
-        if not hrp then return end
+        if not hrp then return hrp and hrp.Position.Y or 0 end
         local currentHeight = hrp.Position.Y
         local desiredHeight = math.min(currentHeight + TELEPORT_UP_AMOUNT, MAX_HEIGHT)
         if desiredHeight > currentHeight then
@@ -423,6 +578,7 @@ local function initAutoFarmTab(Window, syde)
             hrp.AssemblyLinearVelocity = zeroVec
             hrp.AssemblyAngularVelocity = zeroVec
         end
+        return desiredHeight  -- Return the new height directly
     end
 
     -- Equip weapon function
@@ -671,12 +827,24 @@ local function initAutoFarmTab(Window, syde)
 
 
 
+    -- Cache PlayerController to avoid repeated requires
+    local cachedPlayerController = nil
+    local function getPlayerController()
+        if not cachedPlayerController then
+            local success, result = pcall(function()
+                return require(ReplicatedStorage:WaitForChild("Controllers"):WaitForChild("PlayerController"))
+            end)
+            if success then
+                cachedPlayerController = result
+            end
+        end
+        return cachedPlayerController
+    end
+
     -- Get player inventory from PlayerController
     local function getPlayerInventory()
-        local success, PlayerController = pcall(function()
-            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
-        end)
-        if not success or not PlayerController then
+        local PlayerController = getPlayerController()
+        if not PlayerController then
             return nil
         end
         
@@ -691,10 +859,8 @@ local function initAutoFarmTab(Window, syde)
     -- Get current pickaxe power level
     local function getCurrentPickaxePower()
         -- First check replica.Data.Equipped for the equipped pickaxe
-        local success, PlayerController = pcall(function()
-            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
-        end)
-        if success and PlayerController and PlayerController.Replica and PlayerController.Replica.Data and PlayerController.Replica.Data.Equipped then
+        local PlayerController = getPlayerController()
+        if PlayerController and PlayerController.Replica and PlayerController.Replica.Data and PlayerController.Replica.Data.Equipped then
             local equipped = PlayerController.Replica.Data.Equipped
             -- Check for equipped pickaxe
             if equipped.Pickaxe and equipped.Pickaxe.Name and pickaxePowerLevels[equipped.Pickaxe.Name] then
@@ -707,9 +873,9 @@ local function initAutoFarmTab(Window, syde)
         end
         
         -- Fallback: check currently equipped tool
-        local player = Players.LocalPlayer
-        if player and player.Character then
-            local tool = player.Character:FindFirstChildWhichIsA("Tool")
+        local character = player.Character
+        if character then
+            local tool = character:FindFirstChildWhichIsA("Tool")
             if tool and tool.Name:find("Pickaxe") and pickaxePowerLevels[tool.Name] then
                 return pickaxePowerLevels[tool.Name]
             end
@@ -741,17 +907,24 @@ local function initAutoFarmTab(Window, syde)
         return playerPower >= requiredDamage
     end
 
+    -- Cache remotes to avoid repeated WaitForChild calls
+    local cachedRemotes = {}
     local function getRemote(name)
-        local success, result = pcall(function()
-            return ReplicatedStorage:WaitForChild("Shared", 2)
-                :WaitForChild("Packages", 2)
-                :WaitForChild("Knit", 2)
-                :WaitForChild("Services", 2)
-                :WaitForChild("ToolService", 2)
-                :WaitForChild("RF", 2)
-                :WaitForChild(name, 2)
-        end)
-        return success and result or nil
+        if not cachedRemotes[name] then
+            local success, result = pcall(function()
+                return ReplicatedStorage:WaitForChild("Shared", 2)
+                    :WaitForChild("Packages", 2)
+                    :WaitForChild("Knit", 2)
+                    :WaitForChild("Services", 2)
+                    :WaitForChild("ToolService", 2)
+                    :WaitForChild("RF", 2)
+                    :WaitForChild(name, 2)
+            end)
+            if success then
+                cachedRemotes[name] = result
+            end
+        end
+        return cachedRemotes[name]
     end
 
     local function invokeRemote(name)
@@ -816,21 +989,7 @@ local function initAutoFarmTab(Window, syde)
 
     local pickaxePriorities = {"Demonic Pickaxe", "Magma Pickaxe", "Arcane Pickaxe", "Lightite Pickaxe", "Mythril Pickaxe", "Uranium Pickaxe", "Titanium Pickaxe", "Cobalt Pickaxe", "Stonewake's Pickaxe", "Platinum Pickaxe", "Gold Pickaxe", "Iron Pickaxe", "Bronze Pickaxe", "Stone Pickaxe"}
 
-    local function getPlayerInventory()
-        local success, PlayerController = pcall(function()
-            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
-        end)
-        if not success or not PlayerController then
-            return nil
-        end
-        
-        local replica = PlayerController.Replica
-        if not replica or not replica.Data or not replica.Data.Inventory then
-            return nil
-        end
-        
-        return replica.Data.Inventory
-    end
+    -- getPlayerInventory already defined above (line 813), reuse it
 
     local function findBestPickaxe()
         local inventory = getPlayerInventory()
@@ -863,28 +1022,46 @@ local function initAutoFarmTab(Window, syde)
         end)
     end
 
+    -- Cache workspace folders to avoid repeated FindFirstChild calls
+    local cachedLiving = workspace:FindFirstChild("Living")
+    local cachedRocks = workspace:FindFirstChild("Rocks")
+    
+    -- Update cached references periodically (every 5 seconds)
+    task.spawn(function()
+        while true do
+            task.wait(5)
+            cachedLiving = workspace:FindFirstChild("Living")
+            cachedRocks = workspace:FindFirstChild("Rocks")
+        end
+    end)
+
     local function findClosestAttackingNPC()
-        local living = workspace:FindFirstChild("Living")
+        local living = cachedLiving or workspace:FindFirstChild("Living")
         if not living then return nil end
         
-        local player = Players.LocalPlayer
-        if not player or not player.Character then return nil end
+        local character = player.Character
+        if not character then return nil end
         
-        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+        local hrp = character:FindFirstChild("HumanoidRootPart")
         if not hrp then return nil end
+        
+        -- Cache player position
+        local playerPos = hrp.Position
 
         local closest, bestDist = nil, math.huge
         
         for _, model in pairs(living:GetChildren()) do
             if model:IsA("Model") and model:GetAttribute("IsNpc") then
                 local hum = model:FindFirstChildOfClass("Humanoid")
+                if not hum or hum.Health <= 0 then continue end
+                
                 local status = model:FindFirstChild("Status")
                 local attacking = status and status:FindFirstChild("Attacking")
                 
-                if hum and hum.Health > 0 and attacking and attacking:IsA("BoolValue") and attacking.Value then
+                if attacking and attacking:IsA("BoolValue") and attacking.Value then
                     local npcHRP = model:FindFirstChild("HumanoidRootPart")
                     if npcHRP then
-                        local dist = (npcHRP.Position - hrp.Position).Magnitude
+                        local dist = (npcHRP.Position - playerPos).Magnitude
                         if dist <= maxRange and dist < bestDist then
                             bestDist = dist
                             closest = model
@@ -1115,14 +1292,17 @@ local function initAutoFarmTab(Window, syde)
 
     -- Mob detection function
     local function findClosestMobInZone(selectedMobs, distanceMode)
-        local living = workspace:FindFirstChild("Living")
+        local living = cachedLiving or workspace:FindFirstChild("Living")
         if not living then return nil end
 
-        local player = Players.LocalPlayer
-        if not player or not player.Character then return nil end
+        local character = player.Character
+        if not character then return nil end
 
-        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+        local hrp = character:FindFirstChild("HumanoidRootPart")
         if not hrp then return nil end
+        
+        -- Cache player position
+        local playerPos = hrp.Position
 
         local closestMob = nil
         local closestDistance = math.huge
@@ -1232,14 +1412,17 @@ local function initAutoFarmTab(Window, syde)
 
     -- Find closest mob within a specific range (for Kill If In Danger)
     local function findClosestMobInRange(maxRange)
-        local living = workspace:FindFirstChild("Living")
+        local living = cachedLiving or workspace:FindFirstChild("Living")
         if not living then return nil end
 
-        local player = Players.LocalPlayer
-        if not player or not player.Character then return nil end
+        local character = player.Character
+        if not character then return nil end
 
-        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+        local hrp = character:FindFirstChild("HumanoidRootPart")
         if not hrp then return nil end
+        
+        -- Cache player position
+        local playerPos = hrp.Position
 
         local closestMob = nil
         local closestDistance = math.huge
@@ -1267,18 +1450,31 @@ local function initAutoFarmTab(Window, syde)
 
     -- Rock detection function
     local function findClosestRockInZone(selectedRocks, specificCave)
-        local player = Players.LocalPlayer
         local character = player.Character
         if not character then return nil end
 
         local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
         if not humanoidRootPart then return nil end
 
-        local rocksFolder = workspace:FindFirstChild("Rocks")
+        local rocksFolder = cachedRocks or workspace:FindFirstChild("Rocks")
         if not rocksFolder then return nil end
 
         local closestRock = nil
         local closestDistance = math.huge
+        
+        -- Cache player position to avoid repeated property access
+        local playerPos = humanoidRootPart.Position
+        local localPlayerName = player.Name
+
+        -- Pre-calculate effective selected rocks (same logic used in all three branches)
+        local effectiveSelectedRocks = selectedRocks
+        if applyFilterToRocks and next(selectedRocksFilter) then
+            effectiveSelectedRocks = {}
+            for rName, _ in pairs(selectedRocksFilter) do
+                table.insert(effectiveSelectedRocks, rName)
+            end
+        end
+        local hasSelectedRocks = #effectiveSelectedRocks > 0
 
         -- Determine which rock areas to search
         local rockAreas = {}
@@ -1322,67 +1518,15 @@ local function initAutoFarmTab(Window, syde)
                                         abandonedRocks[child] = nil
                                     end
 
-                                    if pickaxeCaveEnabled and specificCave then
-                                        -- In cave mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
-                                        local effectiveSelectedRocks = selectedRocks
-                                        if applyFilterToRocks and next(selectedRocksFilter) then
-                                            -- Use filtered rocks if apply filter is enabled and rocks are selected
-                                            effectiveSelectedRocks = {}
-                                            for rName, _ in pairs(selectedRocksFilter) do
-                                                table.insert(effectiveSelectedRocks, rName)
-                                            end
-                                        end
-                                        
-                                        if #effectiveSelectedRocks == 0 then
-                                            -- Mine all rocks with health > 0
-                                            rockMatches = (rockHealth and rockHealth > 0)
-                                        else
-                                            -- Mine only selected rocks with health > 0
-                                            for _, selectedName in ipairs(effectiveSelectedRocks) do
-                                                if rockName == selectedName and rockHealth and rockHealth > 0 then
-                                                    rockMatches = true
-                                                    break
-                                                end
-                                            end
-                                        end
-                                    elseif farmZoneEnabled then
-                                        -- Farm zone mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
-                                        local effectiveSelectedRocks = selectedRocks
-                                        if applyFilterToRocks and next(selectedRocksFilter) then
-                                            effectiveSelectedRocks = {}
-                                            for rName, _ in pairs(selectedRocksFilter) do
-                                                table.insert(effectiveSelectedRocks, rName)
-                                            end
-                                        end
-                                        
-                                        if #effectiveSelectedRocks == 0 then
-                                            rockMatches = (rockHealth and rockHealth > 0)
-                                        else
-                                            for _, selectedName in ipairs(effectiveSelectedRocks) do
-                                                if rockName == selectedName and rockHealth and rockHealth > 0 then
-                                                    rockMatches = true
-                                                    break
-                                                end
-                                            end
-                                        end
+                                    -- Unified rock matching logic (same for all modes)
+                                    if not hasSelectedRocks then
+                                        -- Mine all rocks with health > 0
+                                        rockMatches = (rockHealth and rockHealth > 0)
                                     else
-                                        -- Normal mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
-                                        local effectiveSelectedRocks = selectedRocks
-                                        if applyFilterToRocks and next(selectedRocksFilter) then
-                                            -- Use filtered rocks if apply filter is enabled and rocks are selected
-                                            effectiveSelectedRocks = {}
-                                            for rName, _ in pairs(selectedRocksFilter) do
-                                                table.insert(effectiveSelectedRocks, rName)
-                                            end
-                                        end
-                                        
-                                        if #effectiveSelectedRocks == 0 then
-                                            -- Mine all rocks with health > 0
-                                            rockMatches = (rockHealth and rockHealth > 0)
-                                        else
-                                            -- Mine only selected rocks with health > 0
+                                        -- Mine only selected rocks with health > 0
+                                        if rockHealth and rockHealth > 0 then
                                             for _, selectedName in ipairs(effectiveSelectedRocks) do
-                                                if rockName == selectedName and rockHealth and rockHealth > 0 then
+                                                if rockName == selectedName then
                                                     rockMatches = true
                                                     break
                                                 end
@@ -1422,22 +1566,19 @@ local function initAutoFarmTab(Window, syde)
                                     -- Check player mining avoidance if enabled
                                     if rockMatches and avoidPlayerMiningEnabled then
                                         local lastHitPlayer = child:GetAttribute("LastHitPlayer")
-                                        local lastHitTime = child:GetAttribute("LastHitTime") or 0
-                                        local currentTime = tick()
-
-                                        -- Skip rock if another player mined it recently (within 10 seconds)
-                                        if lastHitPlayer and lastHitPlayer ~= Players.LocalPlayer.Name and (currentTime - lastHitTime) <= 10 then
-                                            rockMatches = false
+                                        if lastHitPlayer and lastHitPlayer ~= localPlayerName then
+                                            local lastHitTime = child:GetAttribute("LastHitTime") or 0
+                                            if (tick() - lastHitTime) <= 10 then
+                                                rockMatches = false
+                                            end
                                         end
                                     end
                                 end -- End of abandoned rocks check
 
                                 if rockMatches then
                                     -- Check if spawn location is within farm zone
-                                    if farmZoneEnabled and not isPositionInZone(spawnLocation.Position) then
-                                        -- Skip this rock, outside zone
-                                    else
-                                        local distance = (spawnLocation.Position - humanoidRootPart.Position).Magnitude
+                                    if not farmZoneEnabled or isPositionInZone(spawnLocation.Position) then
+                                        local distance = (spawnLocation.Position - playerPos).Magnitude
                                         if distance < closestDistance then
                                             closestDistance = distance
                                             closestRock = child
@@ -1555,98 +1696,93 @@ local function initAutoFarmTab(Window, syde)
         enableNoclipCam()
         equipPickaxeFromHotbar()
 
-        -- Death handling - cancel tweens immediately on death
-        if miningDiedConnection then miningDiedConnection:Disconnect(); miningDiedConnection = nil end
-        local localPlayer = Players.LocalPlayer
-        if localPlayer and localPlayer.Character then
-            local hum = localPlayer.Character:FindFirstChildOfClass("Humanoid")
-            if hum then
-                miningDiedConnection = hum.Died:Connect(function()
-                    -- Cancel any active mining tween immediately
-                    if currentMiningTween then
-                        currentMiningTween:Cancel()
-                        currentMiningTween = nil
-                    end
-                    if rockLockConnection then
-                        rockLockConnection:Disconnect()
-                        rockLockConnection = nil
-                    end
-                    lastPositionedRock = nil
-                end)
-            end
+        -- Death handler (matches Auto Kill structure)
+        if miningDeathConnection then
+            miningDeathConnection:Disconnect()
+            miningDeathConnection = nil
         end
-
-        -- Respawn handling
-        if miningDeathConnection then miningDeathConnection:Disconnect(); miningDeathConnection = nil end
-        local localPlayer = Players.LocalPlayer
-        if localPlayer then
-            miningDeathConnection = localPlayer.CharacterAdded:Connect(function(newChar)
-                if not autoMineEnabled then return end
-                
-                -- Anti-teleport already disabled by Died event, will re-enable after respawn complete
-                
-                -- Cancel any active mining tween and rock lock
-                if currentMiningTween then
-                    currentMiningTween:Cancel()
-                    currentMiningTween = nil
-                end
-                if rockLockConnection then
-                    rockLockConnection:Disconnect()
-                    rockLockConnection = nil
-                end
-                lastPositionedRock = nil
-                isTweeningToRock = false
-                
-                -- Reset Kill If In Danger state
-                isKillingDangerMob = false
-                dangerMobTarget = nil
-                
-                -- Pause mining until respawn settles
-                miningRespawnPaused = true
-                
-                -- Wait for humanoid to exist, then equip pickaxe while waiting
-                task.spawn(function()
-                    local humanoid = newChar:WaitForChild("Humanoid", 5)
-                    local newHRP = newChar:WaitForChild("HumanoidRootPart", 5)
-                    if humanoid and newHRP then
-                        -- Reset camera to follow new humanoid
-                        local camera = workspace.CurrentCamera
-                        camera.CameraType = Enum.CameraType.Custom
-                        camera.CameraSubject = humanoid
+        if miningDiedConnection then
+            miningDiedConnection:Disconnect()
+            miningDiedConnection = nil
+        end
+        
+        do
+            local pl = Players.LocalPlayer
+            if pl and pl.Character then
+                local hum = pl.Character:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    miningDiedConnection = hum.Died:Connect(function()
+                        -- STOP EVERYTHING - Let game respawn properly
+                        stopAntiTeleport = true
                         
-                        -- Clear any residual velocities on new character
-                        newHRP.Velocity = Vector3.new(0, 0, 0)
-                        newHRP.RotVelocity = Vector3.new(0, 0, 0)
-                        newHRP.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                        newHRP.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-                        
-                        -- Re-enable noclip and noclip camera after respawn
-                        enableNoclip()
-                        enableNoclipCam()
-                        
-                        -- Equip pickaxe while waiting
-                        task.wait(0.5)
-                        equipPickaxeFromHotbar()
-                        
-                        -- Wait additional time after respawn (longer for Teleport mode)
-                        local waitTime = (farmingMode == 'Teleport') and 5 or 2
-                        task.wait(waitTime)
-                        
-                        -- In teleport mode, teleport up before resuming mining
-                        if farmingMode == 'Teleport' then
-                            teleportUp(newHRP)
-                            -- Clear velocities again after teleport
-                            newHRP.Velocity = Vector3.new(0, 0, 0)
-                            newHRP.RotVelocity = Vector3.new(0, 0, 0)
-                            newHRP.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                            newHRP.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                        -- Complete cleanup
+                        if currentMiningTween then
+                            currentMiningTween:Cancel()
+                            currentMiningTween = nil
                         end
-                    end
-                    
-                    -- Resume mining
-                    miningRespawnPaused = false
-                end)
-            end)
+                        if rockLockConnection then
+                            rockLockConnection:Disconnect()
+                            rockLockConnection = nil
+                        end
+                        
+                        -- Clear all rock tracking
+                        lastPositionedRock = nil
+                        isTweeningToRock = false
+                        lastUsedDistanceOffset = 0
+                        lastUsedHeightOffset = 0
+                        
+                        -- Reset Kill If In Danger state
+                        isKillingDangerMob = false
+                        dangerMobTarget = nil
+                        
+                        equippedPickaxe = nil
+                        
+                        -- Pause mining during respawn
+                        miningRespawnPaused = true
+
+                        -- Wait for respawn
+                        local newCharacter = pl.CharacterAdded:Wait()
+                        
+                        if newCharacter then
+                            local newHumanoid = newCharacter:WaitForChild("Humanoid", 5)
+                            local newHRP = newCharacter:WaitForChild("HumanoidRootPart", 5)
+                            
+                            if newHumanoid and newHRP then
+                                -- Reset camera to follow new humanoid
+                                local camera = workspace.CurrentCamera
+                                camera.CameraType = Enum.CameraType.Custom
+                                camera.CameraSubject = newHumanoid
+                                
+                                -- Reset all state IMMEDIATELY to allow new tweens
+                                lastPositionedRock = nil
+                                isTweeningToRock = false
+                                lastUsedDistanceOffset = 0
+                                lastUsedHeightOffset = 0
+                                isKillingDangerMob = false
+                                dangerMobTarget = nil
+                                equippedPickaxe = nil
+                                
+                                equipPickaxeFromHotbar()
+                                
+                                -- Wait for respawn to settle (let game respawn first)
+                                local waitTime = (farmingMode == 'Teleport') and 2 or 1
+                                task.wait(waitTime)
+                                
+                                -- Re-enable anti-teleport after respawn
+                                stopAntiTeleport = false
+                                
+                                -- Resume mining
+                                miningRespawnPaused = false
+                                
+                                -- Restart mining (will handle teleporting up if needed)
+                                if autoMineEnabled then
+                                    startAutoMine()
+                                end
+                            end
+                        end
+                    end)
+                end
+            end
         end
 
         -- Ensure pickaxe stays equipped (check every 0.5s)
@@ -1734,10 +1870,10 @@ local function initAutoFarmTab(Window, syde)
                             humanoidRootPart.CFrame = CFrame.new(targetPos, mobPos)
                             
                             -- Clear velocities
-                            humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.Velocity = zeroVec
+                            humanoidRootPart.RotVelocity = zeroVec
+                            humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                            humanoidRootPart.AssemblyAngularVelocity = zeroVec
                             
                             -- Look at mob with camera
                             local camera = workspace.CurrentCamera
@@ -1809,6 +1945,12 @@ local function initAutoFarmTab(Window, syde)
                             currentMiningTween = nil
                         end
                         isTweeningToRock = false
+                        
+                        -- Disconnect rock lock when moving to new rock
+                        if rockLockConnection then
+                            rockLockConnection:Disconnect()
+                            rockLockConnection = nil
+                        end
 
                         local distance = (targetPosition - humanoidRootPart.Position).Magnitude
 
@@ -1819,10 +1961,10 @@ local function initAutoFarmTab(Window, syde)
                                 lastPositionedRock = targetRock
                                 
                                 -- Clear velocities
-                                humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                                humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                                humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                                humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.Velocity = zeroVec
+                                humanoidRootPart.RotVelocity = zeroVec
+                                humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                                humanoidRootPart.AssemblyAngularVelocity = zeroVec
                                 
                                 startRockLock(targetRock)
                             elseif distance > 20 then
@@ -1852,10 +1994,10 @@ local function initAutoFarmTab(Window, syde)
                                         lastPositionedRock = targetRock
                                         
                                         -- Clear velocities
-                                        hrp.Velocity = Vector3.new(0, 0, 0)
-                                        hrp.RotVelocity = Vector3.new(0, 0, 0)
-                                        hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                                        hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                                        hrp.Velocity = zeroVec
+                                        hrp.RotVelocity = zeroVec
+                                        hrp.AssemblyLinearVelocity = zeroVec
+                                        hrp.AssemblyAngularVelocity = zeroVec
                                         
                                         startRockLock(targetRock)
                                     end
@@ -1864,19 +2006,25 @@ local function initAutoFarmTab(Window, syde)
                                 allowMovement(0.3) -- whitelist movement with buffer
                                 humanoidRootPart.CFrame = CFrame.new(targetPosition, rockPosition)
                                 -- Clear velocities
-                                humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                                humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                                humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                                humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.Velocity = zeroVec
+                                humanoidRootPart.RotVelocity = zeroVec
+                                humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                                humanoidRootPart.AssemblyAngularVelocity = zeroVec
                                 
                                 lastPositionedRock = targetRock
                                 startRockLock(targetRock)
                             end
                         elseif farmingMode == 'Teleport' then
-                            teleportUp(humanoidRootPart)
+                            -- Teleport up and get the new height immediately
+                            local currentHeight = teleportUp(humanoidRootPart)
+                            
+                            -- Clear velocities immediately to prevent falling
+                            humanoidRootPart.Velocity = zeroVec
+                            humanoidRootPart.RotVelocity = zeroVec
+                            humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                            humanoidRootPart.AssemblyAngularVelocity = zeroVec
 
-                            -- Get target height and current height
-                            local currentHeight = humanoidRootPart.Position.Y
+                            -- Get target height
                             local targetHeight = targetPosition.Y
                             
                             -- Determine movement height - can tween up, but not down
@@ -1894,6 +2042,12 @@ local function initAutoFarmTab(Window, syde)
                             
                             -- Allow movement for entire tween duration + buffer
                             allowMovement(tweenTime + 1)
+                            
+                            -- Clear velocities one more time right before tween starts
+                            humanoidRootPart.Velocity = zeroVec
+                            humanoidRootPart.RotVelocity = zeroVec
+                            humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                            humanoidRootPart.AssemblyAngularVelocity = zeroVec
                             
                             currentMiningTween = TweenService:Create(humanoidRootPart, TweenInfo.new(tweenTime, Enum.EasingStyle.Linear), {CFrame = CFrame.new(targetXZ, rockXZ)})
                             currentMiningTween:Play()
@@ -1962,10 +2116,10 @@ local function initAutoFarmTab(Window, syde)
                         -- Reposition instantly
                         humanoidRootPart.CFrame = CFrame.new(newTargetPosition, rockPosition)
                         -- Clear velocities
-                        humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                        humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                        humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                        humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                        humanoidRootPart.Velocity = zeroVec
+                        humanoidRootPart.RotVelocity = zeroVec
+                        humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                        humanoidRootPart.AssemblyAngularVelocity = zeroVec
                         
                         -- Recalculate mining distance after repositioning
                         distanceToRock = (rockPosition - humanoidRootPart.Position).Magnitude
@@ -2044,6 +2198,8 @@ local function initAutoFarmTab(Window, syde)
                     part.CanCollide = false
                     part.Velocity = zeroVec
                     part.RotVelocity = zeroVec
+                    part.AssemblyLinearVelocity = zeroVec
+                    part.AssemblyAngularVelocity = zeroVec
                 end
             end
         end)
@@ -2128,8 +2284,8 @@ local function initAutoFarmTab(Window, syde)
                 local hum = pl.Character:FindFirstChildOfClass("Humanoid")
                 if hum then
                     deathConnection = hum.Died:Connect(function()
-                        -- Disable anti-teleport immediately to allow game respawn
-                        antiTeleportEnabled = false
+                        -- STOP EVERYTHING - Let game respawn properly
+                        stopAntiTeleport = true
                         
                         -- Complete cleanup
                         stopAutoKill()
@@ -2172,28 +2328,32 @@ local function initAutoFarmTab(Window, syde)
                                 camera.CameraType = Enum.CameraType.Custom
                                 camera.CameraSubject = newHumanoid
                                 
-                                equipWeaponFromHotbar()
-                                if autoMineEnabled then
-                                    equipPickaxeFromHotbar()
-                                end
-                                -- Wait longer in teleport mode to prevent anti-cheat detection
-                                local waitTime = (farmingMode == 'Teleport') and 5 or 2
-                                task.wait(waitTime)
-                                
-                                -- Reset all state before restarting
+                                -- Reset all state IMMEDIATELY to allow new tweens
                                 lastPositionedMob = nil
                                 isLockedOnMob = false
                                 isTweeningToMob = false
+                                isTweeningToRock = false
                                 lastPositionedRock = nil
                                 lastUsedDistanceOffset = 0
                                 lastUsedHeightOffset = 0
                                 equippedWeapon = nil
                                 equippedPickaxe = nil
                                 
+                                equipWeaponFromHotbar()
+                                if autoMineEnabled then
+                                    equipPickaxeFromHotbar()
+                                end
+                                -- Wait for respawn to settle (let game respawn first)
+                                local waitTime = (farmingMode == 'Teleport') and 2 or 1
+                                task.wait(waitTime)
+                                
+                                -- Re-enable anti-teleport after respawn
+                                stopAntiTeleport = false
+                                
                                 -- Resume farming
                                 farmingRespawnPaused = false
                                 
-                                -- Start completely fresh (don't teleport up immediately)
+                                -- Restart farming systems (they will handle teleporting up if needed)
                                 if autoKillEnabled then
                                     startAutoKill()
                                 end
@@ -2286,14 +2446,14 @@ local function initAutoFarmTab(Window, syde)
                             local lockedMobPos = lockedPivot.Position
                             local lockedTargetPos = lockedMobPos + (lockedPivot.LookVector * lockedMobDistanceOffset) + Vector3.new(0, lockedMobHeightOffset, 0)
                             
-                            allowMovement(0.2) -- whitelist movement with buffer
+                            -- Don't call allowMovement here - small adjustments are within threshold
                             humanoidRootPart.CFrame = CFrame.new(lockedTargetPos, lockedMobPos)
                             
                             -- Clear velocities
-                            humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.Velocity = zeroVec
+                            humanoidRootPart.RotVelocity = zeroVec
+                            humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                            humanoidRootPart.AssemblyAngularVelocity = zeroVec
                             
                             -- Attack while locked
                             if not (running and findClosestAttackingNPC()) then
@@ -2330,14 +2490,14 @@ local function initAutoFarmTab(Window, syde)
                             local lockedMobPos = lockedPivot.Position
                             local lockedTargetPos = lockedMobPos + (lockedPivot.LookVector * lockedMobDistanceOffset) + Vector3.new(0, lockedMobHeightOffset, 0)
                             
-                            allowMovement(0.2) -- whitelist movement with buffer
+                            -- Don't call allowMovement here - small adjustments are within threshold
                             humanoidRootPart.CFrame = CFrame.new(lockedTargetPos, lockedMobPos)
                             
                             -- Clear velocities
-                            humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.Velocity = zeroVec
+                            humanoidRootPart.RotVelocity = zeroVec
+                            humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                            humanoidRootPart.AssemblyAngularVelocity = zeroVec
                             
                             -- Attack while locked
                             if not (running and findClosestAttackingNPC()) then
@@ -2459,16 +2619,23 @@ local function initAutoFarmTab(Window, syde)
                             isTweeningToMob = false
                         end
 
-                        -- In teleport mode, teleport up before moving to new mob
-                        if farmingMode == 'Teleport' then
-                            teleportUp(humanoidRootPart)
-                        end
-
                         local mobPivot = closestMob:GetPivot()
                         local mobPosition = mobPivot.Position
                         local mobLookVector = mobPivot.LookVector
 
                         targetPosition = mobPosition + (mobLookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+
+                        -- In teleport mode, teleport up before moving to new mob
+                        local currentHeight = humanoidRootPart.Position.Y
+                        if farmingMode == 'Teleport' then
+                            currentHeight = teleportUp(humanoidRootPart)
+                            
+                            -- Clear velocities immediately to prevent falling
+                            humanoidRootPart.Velocity = zeroVec
+                            humanoidRootPart.RotVelocity = zeroVec
+                            humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                            humanoidRootPart.AssemblyAngularVelocity = zeroVec
+                        end
 
                         local distance = (targetPosition - humanoidRootPart.Position).Magnitude
 
@@ -2500,10 +2667,10 @@ local function initAutoFarmTab(Window, syde)
                                 -- Close enough, teleport and lock on immediately
                                 allowMovement(0.3) -- whitelist movement with buffer
                                 humanoidRootPart.CFrame = CFrame.new(targetPosition, mobPosition)
-                                humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                                humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                                humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                                humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.Velocity = zeroVec
+                                humanoidRootPart.RotVelocity = zeroVec
+                                humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                                humanoidRootPart.AssemblyAngularVelocity = zeroVec
                                 lastPositionedMob = closestMob
                                 isLockedOnMob = true
                                 -- Capture offsets at lock time
@@ -2511,8 +2678,8 @@ local function initAutoFarmTab(Window, syde)
                                 lockedMobHeightOffset = heightOffset
                             end
                         elseif farmingMode == 'Teleport' then
-                            -- Keep current high position (we already teleported up)
-                            local currentHeight = humanoidRootPart.Position.Y
+                            -- Use the height we got from teleportUp (already at high altitude)
+                            -- currentHeight is already set from the teleportUp call above
                             
                             -- Tween horizontally at current height (staying high)
                             local targetXZ = Vector3.new(mobPosition.X + (mobLookVector.X * distanceOffset), currentHeight, mobPosition.Z + (mobLookVector.Z * distanceOffset))
@@ -2523,6 +2690,12 @@ local function initAutoFarmTab(Window, syde)
                             
                             -- Allow movement for entire tween duration + buffer
                             allowMovement(tweenTime + 1)
+                            
+                            -- Clear velocities one more time right before tween starts
+                            humanoidRootPart.Velocity = zeroVec
+                            humanoidRootPart.RotVelocity = zeroVec
+                            humanoidRootPart.AssemblyLinearVelocity = zeroVec
+                            humanoidRootPart.AssemblyAngularVelocity = zeroVec
                             
                             currentMobTween = TweenService:Create(humanoidRootPart, TweenInfo.new(tweenTime, Enum.EasingStyle.Linear), {CFrame = CFrame.new(targetXZ, mobXZ)})
                             currentMobTween:Play()
@@ -2564,10 +2737,10 @@ local function initAutoFarmTab(Window, syde)
 
                                         local teleportPos = Vector3.new(finalPosition.X, desiredY, finalPosition.Z)
                                         hrp.CFrame = CFrame.new(teleportPos, finalPivot.Position)
-                                        hrp.Velocity = Vector3.new(0, 0, 0)
-                                        hrp.RotVelocity = Vector3.new(0, 0, 0)
-                                        hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                                        hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                                        hrp.Velocity = zeroVec
+                                        hrp.RotVelocity = zeroVec
+                                        hrp.AssemblyLinearVelocity = zeroVec
+                                        hrp.AssemblyAngularVelocity = zeroVec
                                         
                                         lastPositionedMob = closestMob
                                         isLockedOnMob = true
