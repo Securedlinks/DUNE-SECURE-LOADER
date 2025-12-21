@@ -1,6 +1,18 @@
 local function initItemTab(Window)
     local ItemTab = Window:InitTab({ Title = 'Item' })
 
+    -- Load ItemTypes if not already loaded (required for auto sell functionality)
+    if not _G.ItemTypes then
+        local ReplicatedStorage = game:GetService("ReplicatedStorage")
+        local success, itemTypesModule = pcall(function()
+            return require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ItemTypes"))
+        end)
+        if success and itemTypesModule then
+            itemTypesModule:Init()
+            _G.ItemTypes = itemTypesModule
+        end
+    end
+
     -- Define Notifier for compatibility
     local Notifier = {new = function(data) 
         if Window and Window.Notify then
@@ -435,103 +447,90 @@ local function initItemTab(Window)
     local autoSellEnabled = false
     local autoSellConnection = nil
     
+    local function doAutoSellOnce()
+        pcall(function()
+            local PlayerController = require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
+            local replica = PlayerController.Replica
+            
+            if not replica or not replica.Data or not replica.Data.Inventory then return end
+            
+            -- Determine stash count and capacity using same rules as the game's Inventory module
+            local function getStashCountAndCapacity(rep)
+                local count = 0
+                if rep and rep.Data and rep.Data.Inventory then
+                    local inv = rep.Data.Inventory
+                    -- Count ores using _G.ItemTypes (same as game)
+                    for oreName, qty in pairs(inv) do
+                        if type(oreName) == "string" and _G.ItemTypes[oreName] and _G.ItemTypes[oreName][1] == "Ore" then
+                            count = count + (tonumber(qty) or 0)
+                        end
+                    end
+
+                    -- Count misc items (runes, potions) similar to Inventory.CalculateTotal
+                    if type(inv.Misc) == "table" then
+                        for _, item in pairs(inv.Misc) do
+                            local id = item.Id
+                            if id and _G.ItemTypes[id] and _G.ItemTypes[id][1] == "Rune" then
+                                count = count + 1
+                            end
+                        end
+                        for _, item in pairs(inv.Misc) do
+                            local name = item.Name
+                            if name and _G.ItemTypes[name] and _G.ItemTypes[name][1] == "Potion" then
+                                count = count + (item.Quantity or 1)
+                            end
+                        end
+                    end
+                end
+
+                -- Capacity follows GetBagCapacity(): 100 + Level*2, doubled by DoubleStorage gamepass
+                local capacity = 100
+                if rep and rep.Data and rep.Data.Level then
+                    capacity = capacity + (tonumber(rep.Data.Level) or 0) * 2
+                end
+                if rep and rep.Data and rep.Data.Gamepasses and rep.Data.Gamepasses.DoubleStorage then
+                    capacity = capacity * 2
+                end
+
+                return count, capacity
+            end
+
+            local stashCount, stashCapacity = getStashCountAndCapacity(replica)
+
+            if stashCount >= stashCapacity then
+                -- Build basket of ALL ores in inventory (not just selected ones)
+                local basket = {}
+                local hasOresToSell = false
+                for oreName, qty in pairs(replica.Data.Inventory) do
+                    if type(oreName) == "string" and _G.ItemTypes[oreName] and _G.ItemTypes[oreName][1] == "Ore" then
+                        if qty and type(qty) == "number" and qty > 0 then
+                            basket[oreName] = qty
+                            hasOresToSell = true
+                        end
+                    end
+                end
+
+                if hasOresToSell then
+                    local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
+                    local args = {"SellConfirm", { Basket = basket }}
+                    local success, result = pcall(function()
+                        return DialogueService:WaitForChild("RF"):WaitForChild("RunCommand"):InvokeServer(unpack(args))
+                    end)
+                    if success and Notifier then
+                        local totalOres = 0
+                        for _, qty in pairs(basket) do totalOres = totalOres + qty end
+                        Notifier.new({ Title = "Auto Sold", Content = "Sold " .. totalOres .. " ores (stash full)", Duration = 2, Icon = "95448792622941" })
+                    end
+                end
+            end
+        end)
+    end
+
     local function startAutoSell()
         if autoSellConnection then autoSellConnection:Disconnect() end
-        
         autoSellConnection = game:GetService("RunService").Heartbeat:Connect(function()
             if not autoSellEnabled then return end
-            
-            pcall(function()
-                local PlayerController = require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
-                local replica = PlayerController.Replica
-                
-                if not replica or not replica.Data or not replica.Data.Inventory then return end
-                
-                -- Determine stash count and capacity using same rules as the game's Inventory module
-                local function getStashCountAndCapacity(rep)
-                    local count = 0
-                    if rep and rep.Data and rep.Data.Inventory then
-                        local inv = rep.Data.Inventory
-                        -- Count ores using _G.ItemTypes (same as game)
-                        for oreName, qty in pairs(inv) do
-                            if type(oreName) == "string" and _G.ItemTypes[oreName] and _G.ItemTypes[oreName][1] == "Ore" then
-                                count = count + (tonumber(qty) or 0)
-                            end
-                        end
-
-                        -- Count misc items (runes, potions) similar to Inventory.CalculateTotal
-                        if type(inv.Misc) == "table" then
-                            for _, item in pairs(inv.Misc) do
-                                local id = item.Id
-                                if id and _G.ItemTypes[id] and _G.ItemTypes[id][1] == "Rune" then
-                                    count = count + 1
-                                end
-                            end
-                            for _, item in pairs(inv.Misc) do
-                                local name = item.Name
-                                if name and _G.ItemTypes[name] and _G.ItemTypes[name][1] == "Potion" then
-                                    count = count + (item.Quantity or 1)
-                                end
-                            end
-                        end
-                    end
-
-                    -- Capacity follows GetBagCapacity(): 100 + Level*2, doubled by DoubleStorage gamepass
-                    local capacity = 100
-                    if rep and rep.Data and rep.Data.Level then
-                        capacity = capacity + (tonumber(rep.Data.Level) or 0) * 2
-                    end
-                    if rep and rep.Data and rep.Data.Gamepasses and rep.Data.Gamepasses.DoubleStorage then
-                        capacity = capacity * 2
-                    end
-
-                    return count, capacity
-                end
-
-                local stashCount, stashCapacity = getStashCountAndCapacity(replica)
-
-                if stashCount >= stashCapacity then
-                    
-                    -- Build basket of ALL ores in inventory (not just selected ones)
-                    local basket = {}
-                    local hasOresToSell = false
-                    
-                    -- Sell ALL ores that are in inventory and classified as "Ore"
-                    for oreName, qty in pairs(replica.Data.Inventory) do
-                        if type(oreName) == "string" and _G.ItemTypes[oreName] and _G.ItemTypes[oreName][1] == "Ore" then
-                            if qty and type(qty) == "number" and qty > 0 then
-                                basket[oreName] = qty
-                                hasOresToSell = true
-                            end
-                        end
-                    end
-                    
-                    if hasOresToSell then
-                        
-                        -- Sell the ores directly
-                        local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
-                        local args = {
-                            "SellConfirm",
-                            {
-                                Basket = basket
-                            }
-                        }
-                        local success, result = pcall(function()
-                            return DialogueService:WaitForChild("RF"):WaitForChild("RunCommand"):InvokeServer(unpack(args))
-                        end)
-                        
-                        if success then
-                            if Notifier then
-                                local totalOres = 0
-                                for _, qty in pairs(basket) do
-                                    totalOres = totalOres + qty
-                                end
-                                Notifier.new({ Title = "Auto Sold", Content = "Sold " .. totalOres .. " ores (stash full)", Duration = 2, Icon = "95448792622941" })
-                            end
-                        end
-                    end
-                end
-            end)
+            doAutoSellOnce()
         end)
     end
     
@@ -550,6 +549,10 @@ local function initItemTab(Window)
             autoSellEnabled = v
             if v then
                 startAutoSell()
+                -- Run an immediate check once when enabling so stash-full sells happen right away
+                task.spawn(function()
+                    doAutoSellOnce()
+                end)
             else
                 stopAutoSell()
             end
