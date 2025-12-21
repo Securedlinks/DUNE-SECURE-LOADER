@@ -1825,11 +1825,24 @@ local function initAutoFarmTab(Window, syde)
                                     local freshRockPos = freshPivot.Position
                                     local freshTargetPos = freshRockPos - (freshPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
                                     
-                                    -- Teleport down to rock
-                                    allowMovement(0.10)
-                                    hrp.CFrame = CFrame.new(freshTargetPos, freshRockPos)
+                                    -- Teleport down to rock (robust: raycast to find safe Y)
+                                    allowMovement(0.5)
+
+                                    local rayOrigin = freshTargetPos + Vector3.new(0, 50, 0)
+                                    local rayDir = Vector3.new(0, -200, 0)
+                                    local rayParams = RaycastParams.new()
+                                    rayParams.FilterType = Enum.RaycastFilterType.Blacklist
+                                    rayParams.FilterDescendantsInstances = {character}
+                                    local rr = workspace:Raycast(rayOrigin, rayDir, rayParams)
+                                    local desiredY = freshTargetPos.Y
+                                    if rr and rr.Position then
+                                        desiredY = rr.Position.Y + 2
+                                    end
+
+                                    local teleportPos = Vector3.new(freshTargetPos.X, desiredY, freshTargetPos.Z)
+                                    hrp.CFrame = CFrame.new(teleportPos, freshRockPos)
                                     lastPositionedRock = targetRock
-                                    
+
                                     hrp.Velocity = zeroVec
                                     hrp.RotVelocity = zeroVec
                                     hrp.AssemblyLinearVelocity = zeroVec
@@ -2427,11 +2440,27 @@ local function initAutoFarmTab(Window, syde)
                                         local hrp = pl.Character:FindFirstChild("HumanoidRootPart")
                                         if not hrp then return end
                                         
-                                        -- Teleport down to the mob position
+                                        -- Teleport down to the mob position (robust: raycast for ground if needed)
                                         local finalPivot = closestMob:GetPivot()
                                         local finalPosition = finalPivot.Position + (finalPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
-                                        
-                                        hrp.CFrame = CFrame.new(finalPosition, finalPivot.Position)
+
+                                        -- Allow short bypass for anti-teleport protection
+                                        allowMovement(0.5)
+
+                                        -- Raycast down from above target to find safe Y near mob
+                                        local rayOrigin = finalPosition + Vector3.new(0, 50, 0)
+                                        local rayDir = Vector3.new(0, -200, 0)
+                                        local rayParams = RaycastParams.new()
+                                        rayParams.FilterType = Enum.RaycastFilterType.Blacklist
+                                        rayParams.FilterDescendantsInstances = {character}
+                                        local rr = workspace:Raycast(rayOrigin, rayDir, rayParams)
+                                        local desiredY = finalPosition.Y
+                                        if rr and rr.Position then
+                                            desiredY = rr.Position.Y + 2 -- small offset above hit
+                                        end
+
+                                        local teleportPos = Vector3.new(finalPosition.X, desiredY, finalPosition.Z)
+                                        hrp.CFrame = CFrame.new(teleportPos, finalPivot.Position)
                                         hrp.Velocity = Vector3.new(0, 0, 0)
                                         hrp.RotVelocity = Vector3.new(0, 0, 0)
                                         hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
