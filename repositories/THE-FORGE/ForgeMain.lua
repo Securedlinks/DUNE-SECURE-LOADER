@@ -1,226 +1,239 @@
-local syde = loadstring(game:HttpGet("https://raw.githubusercontent.com/TawainBailey/MyRemake/refs/heads/main/sydes49", true))()
+--====================================================
+-- LOAD SYDE UI
+--====================================================
+local syde = loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/TawainBailey/MyRemake/refs/heads/main/sydes50",
+    true
+))()
 
 local Window = syde:Init({
-    Title = 'Sufix',
-    SubText = 'Forge v2.2.2'
+    Title = "Sufix",
+    SubText = "Forge v2.1.9"
 })
 
--- Create Mobile Toggle Button with ScreenGui
+--====================================================
+-- MOBILE TOGGLE + ANTI AFK + FPS DISPLAY (1s update)
+--====================================================
 local function CreateMobileToggle()
-    local coregui = game:GetService("CoreGui")
-    local tweenservice = game:GetService("TweenService")
-    local userinput = game:GetService("UserInputService")
-    
-    -- Wait for library to load
+    local CoreGui = game:GetService("CoreGui")
+    local TweenService = game:GetService("TweenService")
+    local UserInputService = game:GetService("UserInputService")
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local VirtualUser = game:GetService("VirtualUser")
+
     task.wait(1)
-    
-    -- Create ScreenGui container
-    local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "SufixMobileToggleGui"
-    screenGui.ResetOnSpawn = false
-    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    screenGui.DisplayOrder = 999999 -- HIGHEST PRIORITY
-    screenGui.Parent = coregui
-    
-    -- Mobile Toggle Button
-    local mobileToggle = Instance.new("Frame")
-    mobileToggle.Name = "SufixMobileToggle"
-    mobileToggle.Size = UDim2.new(0, 50, 0, 50) -- Square shape
-    mobileToggle.Position = UDim2.new(0.5, -25, 0.15, 0) -- Moved lower on screen
-    mobileToggle.AnchorPoint = Vector2.new(0.5, 0)
-    mobileToggle.BackgroundColor3 = Color3.new(0, 0, 0) -- Black background
-    mobileToggle.BackgroundTransparency = 0
-    mobileToggle.BorderSizePixel = 0
-    mobileToggle.ZIndex = 10
-    mobileToggle.Parent = screenGui
 
-    -- Background image
-    local backgroundImage = Instance.new("ImageLabel")
-    backgroundImage.AnchorPoint = Vector2.new(0.5, 0.5)
-    backgroundImage.Position = UDim2.new(0.5, 0, 0.45, 0) -- Moved down a little
-    backgroundImage.Size = UDim2.new(1.2, 0, 1.2, 0) -- Made bigger
-    backgroundImage.BackgroundTransparency = 1
-    backgroundImage.Image = "rbxassetid://98920546840873"
-    backgroundImage.ScaleType = Enum.ScaleType.Fit
-    backgroundImage.SizeConstraint = Enum.SizeConstraint.RelatiSufixY
-    backgroundImage.Rotation = 0
-    backgroundImage.Parent = mobileToggle
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 4)
-    corner.Parent = mobileToggle
-
-    -- Removed grey outline
-
-    -- Text in the middle
-    local textLabel = Instance.new("TextLabel")
-    textLabel.Size = UDim2.new(1, 0, 1, 0)
-    textLabel.Position = UDim2.new(0.5, 0, 0.5, 0)
-    textLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-    textLabel.BackgroundTransparency = 1
-    textLabel.Text = "" -- No text
-    textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    textLabel.TextSize = 14
-    textLabel.Font = Enum.Font.SourceSansBold
-    textLabel.TextStrokeTransparency = 0.5
-    textLabel.ZIndex = 11
-    textLabel.Parent = mobileToggle
-
-    local button = Instance.new("TextButton")
-    button.Size = UDim2.new(1, 0, 1, 0)
-    button.BackgroundTransparency = 1
-    button.Text = ""
-    button.ZIndex = 12
-    button.Parent = mobileToggle
-
-    -- Get the Library UI
-    local Library = coregui:FindFirstChild("sydeUILoader")
-
-
-    -- Click to toggle
-    button.MouseButton1Click:Connect(function()
-     
-        if Library then
-            Library.Enabled = not Library.Enabled
-            
-            -- Bounce effect
-            tweenservice:Create(mobileToggle, TweenInfo.new(0.15, Enum.EasingStyle.Quad), {
-                Size = UDim2.new(0, 45, 0, 45)
-            }):Play()
-            task.wait(0.15)
-            tweenservice:Create(mobileToggle, TweenInfo.new(0.2, Enum.EasingStyle.Elastic), {
-                Size = UDim2.new(0, 50, 0, 50)
-            }):Play()
-        end
-    end)
-
-    -- Hover effects
-    button.MouseEnter:Connect(function()
-        tweenservice:Create(mobileToggle, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
-            Size = UDim2.new(0, 55, 0, 55)
-        }):Play()
-    end)
-
-    button.MouseLeave:Connect(function()
-        tweenservice:Create(mobileToggle, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
-            Size = UDim2.new(0, 50, 0, 50)
-        }):Play()
-    end)
-
-    -- Dragging functionality
-    local dragging = false
-    local dragStart, startPos
-
-    local function getConstrainedPosition(newPos)
-        local screenSize = workspace.CurrentCamera.ViewportSize
-        local buttonSize = mobileToggle.AbsoluteSize
-
-        -- Calculate absolute position
-        local absX = newPos.X.Offset
-        local absY = newPos.Y.Offset
-
-        -- Constrain to screen bounds
-        local minX = 0
-        local maxX = screenSize.X - buttonSize.X
-        local minY = 0
-        local maxY = screenSize.Y - buttonSize.Y
-
-        local clampedX = math.clamp(absX, minX, maxX)
-        local clampedY = math.clamp(absY, minY, maxY)
-
-        return UDim2.new(0, clampedX, 0, clampedY)
+    -- Remove existing mobile pill if it exists
+    local existingPill = CoreGui:FindFirstChild("VexMobilePill")
+    if existingPill then
+        existingPill:Destroy()
     end
 
+    -- ScreenGui
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "VexMobilePill"
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 999999
+    gui.Parent = CoreGui
+
+    _G.mobilePill = gui
+
+    -- Pill container (smaller on right)
+    local fullWidth = 260
+    local rightSideShrink = 60 -- smaller from right
+    local pill = Instance.new("Frame")
+    pill.Size = UDim2.new(0, fullWidth - rightSideShrink, 0, 44) -- 200 width
+    pill.Position = UDim2.new(0.5, -130, 0.1, 0) -- left side fixed
+    pill.AnchorPoint = Vector2.new(0.5, 0)
+    pill.BackgroundColor3 = Color3.fromRGB(20, 20, 22)
+    pill.BackgroundTransparency = 0.6
+    pill.BorderSizePixel = 0
+    pill.Parent = gui
+
+    Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(90, 90, 95) -- made outline a bit more grey
+stroke.Thickness = 1
+stroke.Parent = pill
+
+
+    -- Icon
+    local icon = Instance.new("ImageLabel")
+    icon.BackgroundTransparency = 1
+    icon.Size = UDim2.new(0, 45, 0, 45)
+    icon.Position = UDim2.new(0, 12, 0.5, 1)
+    icon.AnchorPoint = Vector2.new(0, 0.5)
+    icon.Image = "rbxassetid://125403346405161"
+    icon.Parent = pill
+
+    -- Label text (moved closer to left)
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.Position = UDim2.new(0, 55, 0, 0)
+    label.Size = UDim2.new(1, -60, 1, 0)
+    label.RichText = true
+    label.Text = 'Anti-AFK • <font color="rgb(80, 220, 120)">Active</font>'
+    label.TextColor3 = Color3.fromRGB(220, 220, 220)
+    label.Font = Enum.Font.GothamMedium
+    label.TextSize = 15
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = pill
+
+    -- Click layer
+    local button = Instance.new("TextButton")
+    button.BackgroundTransparency = 1
+    button.Size = UDim2.new(1, 0, 1, 0)
+    button.Text = ""
+    button.Parent = pill
+
+    local Library = CoreGui:FindFirstChild("sydeUILoader")
+
+    -- Toggle UI
+    button.MouseButton1Click:Connect(function()
+        ToggleUI()
+    end)
+
+    -- Dragging
+    local dragging, dragStart, startPos = false
+
     button.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
-            
-            -- Convert to absolute position
-            local screenSize = workspace.CurrentCamera.ViewportSize
-            local absX = screenSize.X * mobileToggle.Position.X.Scale + mobileToggle.Position.X.Offset
-            local absY = screenSize.Y * mobileToggle.Position.Y.Scale + mobileToggle.Position.Y.Offset
-            mobileToggle.Position = UDim2.new(0, absX, 0, absY)
-            startPos = mobileToggle.Position
+            startPos = pill.Position
         end
     end)
 
     button.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
             dragging = false
         end
     end)
 
-    userinput.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStart
-            local newPos = UDim2.new(
+            pill.Position = UDim2.new(
                 startPos.X.Scale,
                 startPos.X.Offset + delta.X,
                 startPos.Y.Scale,
                 startPos.Y.Offset + delta.Y
             )
-            mobileToggle.Position = getConstrainedPosition(newPos)
         end
     end)
 
-   
+    -- Anti-AFK
+    Players.LocalPlayer.Idled:Connect(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+        label.Text = 'Anti-AFK • <font color="rgb(255, 180, 80)">Blocked Kick</font>'
+        task.wait(1.2)
+        label.Text = 'Anti-AFK • <font color="rgb(80, 220, 120)">Active</font>'
+    end)
+
+    -- FPS label (hidden by default)
+    local fpsLabel = Instance.new("TextLabel")
+    fpsLabel.BackgroundTransparency = 1
+    fpsLabel.TextColor3 = Color3.fromRGB(80, 220, 120)
+    fpsLabel.Font = Enum.Font.GothamMedium
+    fpsLabel.TextSize = 15
+    fpsLabel.TextXAlignment = Enum.TextXAlignment.Right
+    fpsLabel.AnchorPoint = Vector2.new(1, 0.5)
+    fpsLabel.Position = UDim2.new(1, -10, 0.5, 0)
+    fpsLabel.Text = ""
+    fpsLabel.Visible = false
+    fpsLabel.Parent = pill
+
+    -- Hover effect (expand right and show FPS)
+    local function AddHoverEffect(target)
+        local hoverTweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        local leaveTweenInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        
+        local originalWidth = target.Size.X.Offset
+        local hoverWidth = originalWidth + 60 -- expand right for FPS
+
+        target.MouseEnter:Connect(function()
+            TweenService:Create(target, hoverTweenInfo, {
+                Size = UDim2.new(target.Size.X.Scale, hoverWidth, target.Size.Y.Scale, target.Size.Y.Offset)
+            }):Play()
+            fpsLabel.Visible = true
+        end)
+        
+        target.MouseLeave:Connect(function()
+            TweenService:Create(target, leaveTweenInfo, {
+                Size = UDim2.new(target.Size.X.Scale, originalWidth, target.Size.Y.Scale, target.Size.Y.Offset)
+            }):Play()
+            fpsLabel.Visible = false
+        end)
+    end
+
+    AddHoverEffect(pill)
+
+    -- Update FPS every 1 second
+    local lastTime = tick()
+    local frameCount = 0
+    RunService.RenderStepped:Connect(function()
+        if fpsLabel.Visible then
+            frameCount = frameCount + 1
+            local now = tick()
+            if now - lastTime >= 0.5 then
+                local fps = math.floor(frameCount / (now - lastTime))
+                fpsLabel.Text = fps .. " FPS"
+                lastTime = now
+                frameCount = 0
+            end
+        else
+            lastTime = tick()
+            frameCount = 0
+        end
+    end)
 end
 
--- Create the mobile toggle button
 task.spawn(CreateMobileToggle)
 
-local MainTab = Window:InitTab({ Title = 'Main' })
-
--- Notification about loadstring expiration
-syde:Notify({
-    Title = 'Important Notice',
-    Content = 'The loadstring won\'t work anymore in 3 days. Go to the Discord for updates!',
-    Duration = 10
-})
+--====================================================
+-- MAIN TAB
+--====================================================
+local MainTab = Window:InitTab({ Title = "Main" })
 
 MainTab:Paragraph({
-    Title = 'Updates',
-    Content = 'Fixed Can Mine\n',
+    Title = "Updates",
+    Content = "+ Fixed Globin Cave\n",
     Gradient = ColorSequence.new{
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),    -- 0% (start): Bright red
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(220, 20, 60)), -- 50% (middle): Crimson red
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 20, 60))   -- 100% (end): Crimson red
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 123, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(25, 25, 112))
     }
 })
 
 MainTab:Button({
-    Title = 'Join Discord',
+    Title = "Join Discord",
     CallBack = function()
         setclipboard("https://discord.gg/vPTnRsaEMy")
         syde:Notify({
-            Title = 'Discord Link Copied',
-            Content = 'The Discord invite link has been copied to your clipboard!',
+            Title = "Discord Link Copied",
+            Content = "Copied to clipboard!",
             Duration = 3
         })
-    end,
+    end
 })
 
--- Load Auto Farm tab from external script
-local autoFarmInit = loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/AutoFarm.lua?key=U2VjdXJlQXV0aEtleQ"))()
-autoFarmInit(Window, syde)
-
--- Load Item tab from external script
-local itemInit = loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/Item.lua?key=U2VjdXJlQXV0aEtleQ"))()
-itemInit(Window, syde)
-
--- Load Visual tab from external script
-local visualInit = loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/Visual.lua?key=U2VjdXJlQXV0aEtleQ"))()
-visualInit(Window, syde)
-
--- Load Teleport tab from local script
-local teleportInit = loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/Teleport.lua?key=U2VjdXJlQXV0aEtleQ"))()
-teleportInit(Window, syde)
-
--- Load misc tab
-local miscInit = loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/Misc.lua?key=U2VjdXJlQXV0aEtleQ"))()
-miscInit(Window, syde)
-
--- Load webhook tab
-local webhookInit = loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/Webhook.lua?key=U2VjdXJlQXV0aEtleQ"))()
-webhookInit(Window, syde)
+--====================================================
+-- LOAD ALL TABS
+--====================================================
+loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/AutoFarm.lua?key=U2VjdXJlQXV0aEtleQ"))()(Window, syde)
+--Item
+loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/Item.lua?key=U2VjdXJlQXV0aEtleQ"))()(Window, syde)
+--Visual
+loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/Visual.lua?key=U2VjdXJlQXV0aEtleQ"))()(Window, syde)
+-- teleport
+loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/Teleport.lua?key=U2VjdXJlQXV0aEtleQ"))()(Window, syde)
+-- Misc
+loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/Misc.lua?key=U2VjdXJlQXV0aEtleQ"))()(Window, syde)
+--Webhook
+loadstring(game:HttpGet("https://apisecured.live/raw/THE-FORGE/Webhook.lua?key=U2VjdXJlQXV0aEtleQ"))()(Window, syde)

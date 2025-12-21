@@ -19,11 +19,264 @@ end
 antiIdleKick()
 
 local function initAutoFarmTab(Window, syde)
+    if not Window then
+        return
+    end
+
+    if not Window.InitTab then
+        return
+    end
+
+    if not game then
+        return
+    end
+
     -- Check place ID for game-specific modifications
     local placeId = game.PlaceId
     local isForgeWorld2 = (placeId == 129009554587176)
 
-local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
+    local RunService = game:GetService("RunService")
+    local Players = game:GetService("Players")
+    local TweenService = game:GetService("TweenService")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local player = Players.LocalPlayer
+    
+    local ToolActivatedRemote = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated")
+
+    local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
+
+    -- Farming variables
+    local movementSpeed = 50
+    local distanceOffset = 5
+    local heightOffset = 0
+    local farmingMode = 'Tween'
+    local lookAtMobEnabled = false
+    local lookAtRockEnabled = false
+    local avoidPlayerEnabled = false
+    local avoidPlayerRange = 20
+
+    -- ======================================================
+    -- ALWAYS ON ANTI TELEPORT + SAFE FORWARD TELEPORT
+    -- ======================================================
+
+    local TELEPORT_THRESHOLD = 50 -- studs (game teleports > this get blocked)
+    local lastSafeCFrame = nil
+    local allowUntil = 0
+
+    local function allowMovement(seconds)
+        allowUntil = tick() + seconds
+    end
+    
+    -- Expose allowMovement globally for other scripts (like Item.lua sell NPC)
+    getgenv().allowMovement = allowMovement
+
+    -- Wait for character
+    repeat task.wait() until player.Character
+    local character = player.Character
+    local hrp = character:WaitForChild("HumanoidRootPart")
+    lastSafeCFrame = hrp.CFrame
+
+    RunService.Heartbeat:Connect(function()
+        if not hrp then return end
+
+        local currentCF = hrp.CFrame
+        local distance = (currentCF.Position - lastSafeCFrame.Position).Magnitude
+
+        -- Block forced teleport
+        if distance > TELEPORT_THRESHOLD and tick() > allowUntil then
+            hrp.CFrame = lastSafeCFrame
+            return
+        end
+
+        -- Accept movement
+        lastSafeCFrame = currentCF
+    end)
+
+    -- Re-init on respawn
+    player.CharacterAdded:Connect(function(char)
+        character = char
+        hrp = char:WaitForChild("HumanoidRootPart")
+        lastSafeCFrame = hrp.CFrame
+    end)
+
+    -- Anti-teleport guard enabled
+
+    -- Mob lists for different worlds
+    local world1Mobs = {
+        "Zombie",
+        "Elite Zombie",
+        "Delver Zombie",
+        "Brute Zombie"
+    }
+
+    local world2Mobs = {
+        "Bomber",
+        "Skeleton Rogue",
+        "Axe Skeleton",
+        "Deathaxe Skeleton",
+        "Elite Rogue Skeleton",
+        "Elite Deathaxe Skeleton",
+        "Reaper",
+        "Slime",
+        "Blazing Slime"
+    }
+
+    -- Mob selection variables
+    local priorityMobs1 = {}
+    local priorityMobs2 = {}
+    local priorityMobs3 = {}
+    local otherMobs = {}
+
+    -- Auto Kill variable
+    local autoKillEnabled = false
+    getgenv().autoKillEnabled = false
+
+    -- Respawn pause variables
+    local farmingRespawnPaused = false
+    local miningRespawnPaused = false
+
+    -- Mining connections
+    local miningDeathConnection = nil
+    local miningDiedConnection = nil
+    local world1Rocks = {
+        "Pebble",
+        "Rock",
+        "Boulder",
+        "Lucky Block"
+    }
+
+    local world2Rocks = {
+        "Basalt Rock",
+        "Basalt Core",
+        "Basalt Vein",
+        "Volcanic Rock",
+        "Light Crystal",
+        "Earth Crystal",
+        "Violet Crystal",
+        "Crimson Crystal",
+        "Cyan Crystal"
+    }
+
+    -- Rock selection variables
+    local selectedRocks = {}
+
+    -- Abandoned rocks tracking (rocks abandoned due to wrong ores, with timestamps)
+    local abandonedRocks = {}
+    local ABANDONED_ROCK_TIMEOUT = 60
+
+    -- Periodic cleanup of abandoned rocks (every 30 seconds)
+    task.spawn(function()
+        while true do
+            task.wait(30)
+            local now = tick()
+            for rock, timestamp in pairs(abandonedRocks) do
+                if not rock or not rock.Parent or (now - timestamp) > ABANDONED_ROCK_TIMEOUT then
+                    abandonedRocks[rock] = nil
+                end
+            end
+        end
+    end)
+
+    -- Auto Mine variable
+    local autoMineEnabled = false
+    getgenv().autoMineEnabled = false
+
+    -- Kill If In Danger variable
+    local killIfInDangerEnabled = false
+    local DANGER_RANGE = 8 -- studs
+    local isKillingDangerMob = false
+    local dangerMobTarget = nil
+
+    -- Avoid Player Mining variable
+    local avoidPlayerMiningEnabled = false
+
+    -- Farm zone variables
+    local farmZoneEnabled = false
+    local centerX = 0
+    local centerY = 0
+    local centerZ = 0
+    local zoneRadius = 50
+    local zoneHeight = 20
+    local zoneVisualization = nil
+
+    -- Mine Cave variables
+    local pickaxeCaveEnabled = false
+    local selectedCaveLocation = isForgeWorld2 and "Island2CaveDeep" or "Island1CaveDeep"
+
+    -- Pickaxe priorities
+    local pickaxePriorities = {"Demonic Pickaxe", "Magma Pickaxe", "Arcane Pickaxe", "Lightite Pickaxe", "Mythril Pickaxe", "Uranium Pickaxe", "Titanium Pickaxe", "Cobalt Pickaxe", "Stonewake's Pickaxe", "Platinum Pickaxe", "Gold Pickaxe", "Iron Pickaxe", "Bronze Pickaxe", "Stone Pickaxe"}
+
+    -- Pickaxe power levels (based on actual Mine Power from game data)
+    local pickaxePowerLevels = {
+        ["Stone Pickaxe"] = 4,
+        ["Bronze Pickaxe"] = 7,
+        ["Iron Pickaxe"] = 10,
+        ["Gold Pickaxe"] = 16,
+        ["Platinum Pickaxe"] = 24,
+        ["Stonewake's Pickaxe"] = 33,
+        ["Cobalt Pickaxe"] = 40,
+        ["Titanium Pickaxe"] = 55,
+        ["Uranium Pickaxe"] = 67,
+        ["Mythril Pickaxe"] = 80,
+        ["Lightite Pickaxe"] = 100,
+        ["Arcane Pickaxe"] = 115,
+        ["Magma Pickaxe"] = 135,
+        ["Demonic Pickaxe"] = 175
+    }
+
+    -- Can Mine variable
+    local canMineOnlyEnabled = false
+
+    -- Rock filtering variables
+    local ignoreRockIfEnabled = false
+    local applyFilterToRocks = false
+    local targetOresKeep = false
+    local selectedRocksFilter = {}
+    local selectedOresFilter = {}
+
+    -- All ores in the game
+    local allOres = {
+        -- General
+        "Stone", "Sand Stone", "Copper", "Iron", "Tin", "Silver", "Gold", "Platinum",
+        "Starite", "Galaxite", "Fichillium", "Fichilliumorite",
+        -- Island 1
+        "Poopite", "Bananite", "Cardboardite", "Mushroomite", "Aite", "Grass",
+        -- Island 2
+        "Cobalt", "Titanium", "Lapis Lazuli", "Quartz", "Amethyst", "Topaz",
+        "Diamond", "Sapphire", "Cuprite", "Emerald", "Ruby", "Rivalite",
+        "Uranium", "Mythril", "Eye Ore", "Lightite", "Volcanic Rock",
+        "Obsidian", "Fireite", "Magmaite", "Demonite", "Darkryte",
+        "Boneite", "Dark Boneite", "Slimite",
+        -- Crystals
+        "Crimson Crystal", "Blue Crystal", "Green Crystal", "Orange Crystal",
+        "Magenta Crystal", "Arcane Crystal", "Rainbow Crystal"
+    }
+
+    -- Pickaxe variable
+    local equippedPickaxe = nil
+
+    -- Auto Kill connections and tweens
+    local autoKillConnection = nil
+    local currentMobTween = nil
+    local currentMiningTween = nil
+    local miningEquipConnection = nil
+    local noclipConnection = nil
+    local followLockConnection = nil
+    local followLockTween = nil
+    local followLockPrevWalkSpeed = nil
+    local followLockPrevPlatformStand = nil
+    local deathConnection = nil
+    local rockLockConnection = nil
+    local mobLockConnection = nil
+
+    -- Positioning control
+    local lastPositionedMob = nil
+    local lastPositionedRock = nil
+    local lastUsedDistanceOffset = 0
+    local lastUsedHeightOffset = 0
+
+    -- Weapon variables
+    local equippedWeapon = nil
 
     -- Auto Parry variables
     local maxRange = 12
@@ -43,6 +296,388 @@ local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
     local CharacterService = Knit.GetService("CharacterService")
     local parryDelay = 0.5  -- Default delay
     local blockDuration = 0.3
+
+    -- Auto Dodge variables
+    local autoDodgeEnabled = false
+    local dodgeConnection = nil
+    local lastDodgeTime = 0
+    local dodgeDelay = 0.5  -- Default delay
+
+    -- Auto Claim Index variables
+    local autoClaimIndexEnabled = false
+    local autoClaimConnection = nil
+
+    -- Sky platform for teleport mode
+    local skyPlatform = nil
+    local isLockedOnMob = false
+    local isTweeningToMob = false
+    local isTweeningToRock = false
+    local zeroVec = Vector3.new(0, 0, 0)
+
+    -- Helper: Start rock lock connection
+    local function startRockLock(rock)
+        if rockLockConnection then
+            rockLockConnection:Disconnect()
+            rockLockConnection = nil
+        end
+        rockLockConnection = RunService.RenderStepped:Connect(function()
+            if not rock or not rock.Parent then
+                if rockLockConnection then rockLockConnection:Disconnect(); rockLockConnection = nil end
+                lastPositionedRock = nil
+                isTweeningToRock = false
+                return
+            end
+            local hp = rock:GetAttribute("Health")
+            if not hp or hp <= 0 then
+                if rockLockConnection then rockLockConnection:Disconnect(); rockLockConnection = nil end
+                lastPositionedRock = nil
+                isTweeningToRock = false
+                return
+            end
+            local char = player.Character
+            if not char then return end
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if not hrp then return end
+            local rockPivot = rock:GetPivot()
+            local rockPos = rockPivot.Position
+            local desiredPos = rockPos - (rockPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+            allowMovement(0.10)
+            hrp.CFrame = CFrame.new(desiredPos, rockPos)
+        end)
+    end
+
+    -- Helper: Teleport player up (for Teleport mode)
+    local MAX_HEIGHT = 180
+    local TELEPORT_UP_AMOUNT = 130
+    local function teleportUp(hrp)
+        if not hrp then return end
+        local currentHeight = hrp.Position.Y
+        local desiredHeight = math.min(currentHeight + TELEPORT_UP_AMOUNT, MAX_HEIGHT)
+        if desiredHeight > currentHeight then
+            allowMovement(0.10)
+            hrp.CFrame = CFrame.new(hrp.Position.X, desiredHeight, hrp.Position.Z)
+            hrp.Velocity = zeroVec
+            hrp.RotVelocity = zeroVec
+            hrp.AssemblyLinearVelocity = zeroVec
+            hrp.AssemblyAngularVelocity = zeroVec
+        end
+    end
+
+    -- Equip weapon function
+    local function equipWeaponFromHotbar()
+        pcall(function()
+            local player = Players.LocalPlayer
+            if not player or not player.Backpack or not player.Character then return end
+            local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+            if not humanoid then return end
+            for _, tool in pairs(player.Backpack:GetChildren()) do
+                if tool:IsA("Tool") and tool.Name == "Weapon" then
+                    humanoid:EquipTool(tool)
+                    task.wait(0.1)
+                    local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
+                    if equippedTool then
+                        equippedWeapon = equippedTool
+                    end
+                    return
+                end
+            end
+        end)
+    end
+
+    -- Equip pickaxe function
+    local function equipPickaxeFromHotbar()
+        pcall(function()
+            local player = Players.LocalPlayer
+            if not player or not player.Backpack or not player.Character then return end
+            local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+            if not humanoid then return end
+            -- If already holding a pickaxe, prefer keeping it
+            local currentTool = player.Character:FindFirstChildWhichIsA("Tool")
+            if currentTool and currentTool.Name:find("Pickaxe") then
+                equippedPickaxe = currentTool
+                return
+            end
+            
+            -- Find best pickaxe in backpack using priority list
+            for _, pickaxeName in ipairs(pickaxePriorities) do
+                for _, tool in pairs(player.Backpack:GetChildren()) do
+                    if tool:IsA("Tool") and tool.Name == pickaxeName then
+                        humanoid:EquipTool(tool)
+                        task.wait(0.1)
+                        local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
+                        if equippedTool and equippedTool.Name == pickaxeName then
+                            equippedPickaxe = equippedTool
+                        end
+                        return
+                    end
+                end
+            end
+            
+            -- If no prioritized pickaxe found, equip any pickaxe
+            for _, tool in pairs(player.Backpack:GetChildren()) do
+                if tool:IsA("Tool") and tool.Name:find("Pickaxe") then
+                    humanoid:EquipTool(tool)
+                    task.wait(0.1)
+                    local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
+                    if equippedTool and equippedTool.Name:find("Pickaxe") then
+                        equippedPickaxe = equippedTool
+                    end
+                    return
+                end
+            end
+        end)
+    end
+
+    -- Sky platform functions
+    local function createSkyPlatform()
+        if skyPlatform then return end
+        
+        pcall(function()
+            local part = Instance.new("Part")
+            part.Size = Vector3.new(10, 1, 10)
+            part.Position = isForgeWorld2 and Vector3.new(-211.05, 270.64, -47.23) or Vector3.new(-220.62, 31.53, 173.57)
+            part.Anchored = true
+            part.CanCollide = false
+            part.Transparency = 1
+            part.Name = "SkyPlatform"
+            part.Parent = workspace
+            
+            skyPlatform = part
+        end)
+    end
+
+    local function removeSkyPlatform()
+        if skyPlatform then
+            pcall(function()
+                skyPlatform:Destroy()
+            end)
+            skyPlatform = nil
+        end
+    end
+
+    -- Farm zone helper functions
+    local function isPositionInZone(position)
+        if not farmZoneEnabled then return true end
+        local center = Vector3.new(centerX, centerY, centerZ)
+        local distance = (position - center).Magnitude
+        local heightDiff = math.abs(position.Y - centerY)
+        return distance <= zoneRadius and heightDiff <= (zoneHeight / 2)
+    end
+
+    local function createZoneVisualization()
+        if zoneVisualization then
+            zoneVisualization:Destroy()
+            zoneVisualization = nil
+        end
+
+        local center = Vector3.new(centerX, centerY, centerZ)
+        local color = Color3.fromRGB(0, 120, 255)
+        local segments = 32
+
+        zoneVisualization = Instance.new("Part")
+        zoneVisualization.Size = Vector3.new(1, 1, 1)
+        zoneVisualization.Transparency = 1
+        zoneVisualization.CanCollide = false
+        zoneVisualization.Anchored = true
+        zoneVisualization.Position = center
+        zoneVisualization.Parent = workspace
+
+        local function createBeam(a0, a1)
+            local beam = Instance.new("Beam")
+            beam.Attachment0 = a0
+            beam.Attachment1 = a1
+            beam.FaceCamera = true
+            beam.Width0 = 0.25
+            beam.Width1 = 0.25
+            beam.Color = ColorSequence.new(color)
+            beam.LightEmission = 1
+            beam.LightInfluence = 0
+            beam.Transparency = NumberSequence.new(0)
+            beam.ZOffset = 10
+            beam.Parent = zoneVisualization
+        end
+
+        local bottomAttachments = {}
+        for i = 1, segments do
+            local angle = (i / segments) * math.pi * 2
+            local x = math.cos(angle) * zoneRadius
+            local z = math.sin(angle) * zoneRadius
+            local y = -zoneHeight / 2
+
+            local attach = Instance.new("Attachment")
+            attach.Position = Vector3.new(x, y, z)
+            attach.Parent = zoneVisualization
+            table.insert(bottomAttachments, attach)
+        end
+
+        local topAttachments = {}
+        for i = 1, segments do
+            local angle = (i / segments) * math.pi * 2
+            local x = math.cos(angle) * zoneRadius
+            local z = math.sin(angle) * zoneRadius
+            local y = zoneHeight / 2
+
+            local attach = Instance.new("Attachment")
+            attach.Position = Vector3.new(x, y, z)
+            attach.Parent = zoneVisualization
+            table.insert(topAttachments, attach)
+        end
+
+        for i = 1, #bottomAttachments do
+            local current = bottomAttachments[i]
+            local nextAttach = bottomAttachments[i % #bottomAttachments + 1]
+            createBeam(current, nextAttach)
+        end
+
+        for i = 1, #topAttachments do
+            local current = topAttachments[i]
+            local nextAttach = topAttachments[i % #topAttachments + 1]
+            createBeam(current, nextAttach)
+        end
+
+        for i = 1, segments do
+            createBeam(bottomAttachments[i], topAttachments[i])
+        end
+    end
+
+    local function destroyZoneVisualization()
+        if zoneVisualization then
+            zoneVisualization:Destroy()
+            zoneVisualization = nil
+        end
+    end
+
+    local function updateZoneVisualization()
+        if farmZoneEnabled then
+            destroyZoneVisualization()
+            createZoneVisualization()
+        end
+    end
+
+    -- Function to check if local player should move away from other players
+    local function shouldAvoidPlayers()
+        if not avoidPlayerEnabled then return false end
+        
+        local localPlayer = Players.LocalPlayer
+        local character = localPlayer.Character
+        if not character then return false end
+        
+        local hrp = character:FindFirstChild("HumanoidRootPart")
+        if not hrp then return false end
+        
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= localPlayer and player.Character then
+                local otherHrp = player.Character:FindFirstChild("HumanoidRootPart")
+                if otherHrp then
+                    local distance = (hrp.Position - otherHrp.Position).Magnitude
+                    if distance <= avoidPlayerRange then
+                        return otherHrp.Position -- Return the position to move away from
+                    end
+                end
+            end
+        end
+        return false
+    end
+
+    -- Function to move away from a threatening player
+    local function moveAwayFromPlayer(threatPosition)
+        local localPlayer = Players.LocalPlayer
+        local character = localPlayer.Character
+        if not character then return end
+        
+        local hrp = character:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        
+        -- Calculate direction away from the threat
+        local awayDirection = (hrp.Position - threatPosition).Unit
+        local targetPosition = hrp.Position + (awayDirection * (avoidPlayerRange + 10)) -- Move well beyond the range
+        
+        -- Cancel any existing tweens
+        if currentMobTween then
+            currentMobTween:Cancel()
+            currentMobTween = nil
+        end
+        if currentMiningTween then
+            currentMiningTween:Cancel()
+            currentMiningTween = nil
+        end
+        
+        -- Move away instantly
+        allowMovement(0.10) -- whitelist only this movement
+        hrp.CFrame = CFrame.new(targetPosition)
+    end
+
+
+
+    -- Get player inventory from PlayerController
+    local function getPlayerInventory()
+        local success, PlayerController = pcall(function()
+            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
+        end)
+        if not success or not PlayerController then
+            return nil
+        end
+        
+        local replica = PlayerController.Replica
+        if not replica or not replica.Data or not replica.Data.Inventory then
+            return nil
+        end
+        
+        return replica.Data.Inventory
+    end
+
+    -- Get current pickaxe power level
+    local function getCurrentPickaxePower()
+        -- First check replica.Data.Equipped for the equipped pickaxe
+        local success, PlayerController = pcall(function()
+            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
+        end)
+        if success and PlayerController and PlayerController.Replica and PlayerController.Replica.Data and PlayerController.Replica.Data.Equipped then
+            local equipped = PlayerController.Replica.Data.Equipped
+            -- Check for equipped pickaxe
+            if equipped.Pickaxe and equipped.Pickaxe.Name and pickaxePowerLevels[equipped.Pickaxe.Name] then
+                return pickaxePowerLevels[equipped.Pickaxe.Name]
+            end
+            -- Also check weapon in case pickaxes are stored there
+            if equipped.Weapon and equipped.Weapon.Name and pickaxePowerLevels[equipped.Weapon.Name] then
+                return pickaxePowerLevels[equipped.Weapon.Name]
+            end
+        end
+        
+        -- Fallback: check currently equipped tool
+        local player = Players.LocalPlayer
+        if player and player.Character then
+            local tool = player.Character:FindFirstChildWhichIsA("Tool")
+            if tool and tool.Name:find("Pickaxe") and pickaxePowerLevels[tool.Name] then
+                return pickaxePowerLevels[tool.Name]
+            end
+        end
+        
+        -- Fallback to inventory
+        local inventory = getPlayerInventory()
+        if not inventory or not inventory.Equipments then return 4 end
+        
+        for _, item in pairs(inventory.Equipments) do
+            if item and item.Name and pickaxePowerLevels[item.Name] then
+                return pickaxePowerLevels[item.Name]
+            end
+        end
+        
+        return 4 -- Default to stone pickaxe power if no pickaxe found
+    end
+
+    -- Check if player can mine a rock based on pickaxe power
+    local function canMineRock(rockModel)
+        if not canMineOnlyEnabled then return true end
+        
+        local playerPower = getCurrentPickaxePower()
+        local requiredDamage = rockModel:GetAttribute("RequiredDamage")
+        
+        -- If no RequiredDamage attribute, assume it can be mined
+        if not requiredDamage then return true end
+        
+        return playerPower >= requiredDamage
+    end
 
     local function getRemote(name)
         local success, result = pcall(function()
@@ -66,6 +701,16 @@ local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
             return true
         end
         return false
+    end
+
+    local function invokeDodge(direction, sign)
+        local args = {
+            direction,
+            sign
+        }
+        pcall(function()
+            game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("CharacterService"):WaitForChild("RF"):WaitForChild("Dash"):InvokeServer(unpack(args))
+        end)
     end
 
     local function hasWeaponEquipped()
@@ -107,6 +752,55 @@ local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
         return false
     end
 
+    local pickaxePriorities = {"Demonic Pickaxe", "Magma Pickaxe", "Arcane Pickaxe", "Lightite Pickaxe", "Mythril Pickaxe", "Uranium Pickaxe", "Titanium Pickaxe", "Cobalt Pickaxe", "Stonewake's Pickaxe", "Platinum Pickaxe", "Gold Pickaxe", "Iron Pickaxe", "Bronze Pickaxe", "Stone Pickaxe"}
+
+    local function getPlayerInventory()
+        local success, PlayerController = pcall(function()
+            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
+        end)
+        if not success or not PlayerController then
+            return nil
+        end
+        
+        local replica = PlayerController.Replica
+        if not replica or not replica.Data or not replica.Data.Inventory then
+            return nil
+        end
+        
+        return replica.Data.Inventory
+    end
+
+    local function findBestPickaxe()
+        local inventory = getPlayerInventory()
+        if not inventory or not inventory.Equipments then return nil end
+        
+        for _, pickaxe in ipairs(pickaxePriorities) do
+            for _, item in pairs(inventory.Equipments) do
+                if item and item.Name == pickaxe then
+                    return pickaxe
+                end
+            end
+        end
+        
+        return nil
+    end
+
+    local function equipPickaxe(pickaxeName)
+        local args = {
+            {
+                Runes = {
+                    {
+                        IsEmpty = true
+                    }
+                },
+                Name = pickaxeName
+            }
+        }
+        pcall(function()
+            game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("CharacterService"):WaitForChild("RF"):WaitForChild("EquipItem"):InvokeServer(table.unpack(args))
+        end)
+    end
+
     local function findClosestAttackingNPC()
         local living = workspace:FindFirstChild("Living")
         if not living then return nil end
@@ -146,6 +840,11 @@ local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
         running = true
         activeBlock = false
         blockScheduled = 0
+        
+        -- Disable auto dodge if enabled
+        if autoDodgeEnabled then
+            stopAutoDodge()
+        end
         
         conn = RunService.Heartbeat:Connect(function()
             if not running then return end
@@ -200,63 +899,95 @@ local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
         blockScheduled = 0
     end
 
-
-
-    local pickaxePriorities = {"Demonic Pickaxe", "Magma Pickaxe", "Arcane Pickaxe", "Lightite Pickaxe", "Mythril Pickaxe", "Uranium Pickaxe", "Titanium Pickaxe", "Cobalt Pickaxe", "Stonewake's Pickaxe", "Platinum Pickaxe", "Gold Pickaxe", "Iron Pickaxe", "Bronze Pickaxe", "Stone Pickaxe"}
-
-    local function getPlayerInventory()
-        local success, PlayerController = pcall(function()
-            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
-        end)
-        if not success or not PlayerController then
-            print("[AutoFarm] Failed to get PlayerController")
-            return nil
+    local function startAutoDodge()
+        if autoDodgeEnabled then return end
+        autoDodgeEnabled = true
+        
+        -- Disable auto parry if enabled
+        if running then
+            stopAutoParry()
         end
         
-        local replica = PlayerController.Replica
-        if not replica or not replica.Data or not replica.Data.Inventory then
-            print("[AutoFarm] Failed to get replica or inventory")
-            return nil
-        end
-        
-        return replica.Data.Inventory
-    end
-
-    local function findBestPickaxe()
-        local inventory = getPlayerInventory()
-        if not inventory or not inventory.Equipments then return nil end
-        
-        for _, pickaxe in ipairs(pickaxePriorities) do
-            for _, item in pairs(inventory.Equipments) do
-                if item and item.Name == pickaxe then
-                    return pickaxe
+        dodgeConnection = RunService.Heartbeat:Connect(function()
+            if not autoDodgeEnabled then return end
+            
+            local currentTime = tick()
+            if currentTime - lastDodgeTime < dodgeDelay then return end
+            
+            local mob = findClosestAttackingNPC()
+            if mob then
+                local player = Players.LocalPlayer
+                local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+                if not hrp then return end
+                
+                local mobHRP = mob:FindFirstChild("HumanoidRootPart")
+                if not mobHRP then return end
+                
+                local direction, sign
+                
+                -- If auto kill is enabled, always dodge backwards (away from mob) while staying locked on
+                if autoKillEnabled and isLockedOnMob then
+                    -- We're facing the mob, so dodge backwards
+                    direction = "LookVector"
+                    sign = "-"
+                else
+                    -- Normal dodge logic based on mob position
+                    local toMob = (mobHRP.Position - hrp.Position).Unit
+                    local lookDir = hrp.CFrame.LookVector
+                    local rightDir = hrp.CFrame.RightVector
+                    
+                    local forwardDot = toMob:Dot(lookDir)
+                    local rightDot = toMob:Dot(rightDir)
+                    
+                    if math.abs(forwardDot) > math.abs(rightDot) then
+                        -- Front or back
+                        if forwardDot > 0 then
+                            -- Front, dodge back
+                            direction = "LookVector"
+                            sign = "-"
+                        else
+                            -- Back, dodge forward
+                            direction = "LookVector"
+                            sign = "+"
+                        end
+                    else
+                        -- Left or right
+                        if rightDot > 0 then
+                            -- Right, dodge left
+                            direction = "RightVector"
+                            sign = "-"
+                        else
+                            -- Left, dodge right
+                            direction = "RightVector"
+                            sign = "+"
+                        end
+                    end
+                end
+                
+                -- Cancel any active mob tween before dodging
+                if currentMobTween then
+                    currentMobTween:Cancel()
+                    currentMobTween = nil
+                end
+                
+                invokeDodge(direction, sign)
+                lastDodgeTime = currentTime
+                
+                -- If auto kill is enabled, briefly unlock to allow dodge movement then re-lock
+                if autoKillEnabled and isLockedOnMob then
+                    isTweeningToMob = false  -- Allow position update after dodge
                 end
             end
-        end
-        
-        return nil
-    end
-
-    local function equipPickaxe(pickaxeName)
-        local args = {
-            {
-                Runes = {
-                    {
-                        IsEmpty = true
-                    }
-                },
-                Name = pickaxeName
-            }
-        }
-        pcall(function()
-            game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("CharacterService"):WaitForChild("RF"):WaitForChild("EquipItem"):InvokeServer(table.unpack(args))
         end)
     end
 
-    -- Auto Claim Index variables
-    local autoClaimIndexEnabled = false
-    local autoClaimConnection = nil
-    local autoSwingConnection = nil
+    local function stopAutoDodge()
+        autoDodgeEnabled = false
+        if dodgeConnection then
+            dodgeConnection:Disconnect()
+            dodgeConnection = nil
+        end
+    end
 
     local function startAutoClaimIndex()
         if autoClaimConnection then autoClaimConnection:Disconnect() end
@@ -308,42 +1039,1604 @@ local AutoFarmTab = Window:InitTab({ Title = 'Auto Farm' })
                         end
                     end
                 end
-                
-                -- Check and claim Enemies
-                if codex.Enemies then
-                    for enemyName, enemyData in pairs(codex.Enemies) do
-                        if enemyData and not enemyData.IsClaimed then
-                            -- Claim this enemy
-                            local success = pcall(function()
-                                local args = {enemyName}
-                                CodexService:WaitForChild("ClaimEnemy"):InvokeServer(unpack(args))
-                            end)
-                            
-                            task.wait(0.5) -- Small delay between claims
-                        end
-                    end
-                end
             end)
-            
-            -- Only check every 2 seconds to avoid spam
-            task.wait(2)
         end)
     end
 
     local function stopAutoClaimIndex()
+        autoClaimIndexEnabled = false
         if autoClaimConnection then
             autoClaimConnection:Disconnect()
             autoClaimConnection = nil
         end
     end
 
--- Auto Farm Features Section
-AutoFarmTab:Section({ Title = 'Auto Farm Features', Collapsible = true })
+    -- Mob detection function
+    local function findClosestMobInZone(selectedMobs, distanceMode)
+        local living = workspace:FindFirstChild("Living")
+        if not living then return nil end
+
+        local player = Players.LocalPlayer
+        if not player or not player.Character then return nil end
+
+        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+        if not hrp then return nil end
+
+        local closestMob = nil
+        local closestDistance = math.huge
+
+        -- If farm zone is enabled, ignore mob selection and target all mobs in zone
+        if farmZoneEnabled then
+            for _, mobModel in pairs(living:GetChildren()) do
+                if mobModel:IsA("Model") and mobModel:GetAttribute("IsNpc") then
+                    local mobHumanoid = mobModel:FindFirstChildOfClass("Humanoid")
+                    if not mobHumanoid or mobHumanoid.Health <= 0 then
+                        continue
+                    end
+
+                    local mobPivot = mobModel:GetPivot()
+                    if mobPivot then
+                        -- Check if mob is within farm zone
+                        if not isPositionInZone(mobPivot.Position) then
+                            continue
+                        end
+
+                        local distance = math.huge
+                        if distanceMode == 'XZ' then
+                            local mobXZ = Vector3.new(mobPivot.Position.X, 0, mobPivot.Position.Z)
+                            local hrpXZ = Vector3.new(hrp.Position.X, 0, hrp.Position.Z)
+                            distance = (mobXZ - hrpXZ).Magnitude
+                        else
+                            distance = (mobPivot.Position - hrp.Position).Magnitude
+                        end
+                        if distance < closestDistance then
+                            closestDistance = distance
+                            closestMob = mobModel
+                        end
+                    end
+                end
+            end
+            return closestMob
+        end
+
+        -- First, check if we have selected mobs and prioritize them
+        if #selectedMobs > 0 then
+            for _, selectedName in ipairs(selectedMobs) do
+                local cleanSelected = string.lower(selectedName:gsub("%s+", ""))
+                for _, mobModel in pairs(living:GetChildren()) do
+                    if mobModel:IsA("Model") and mobModel:GetAttribute("IsNpc") then
+                        local mobHumanoid = mobModel:FindFirstChildOfClass("Humanoid")
+                        if not mobHumanoid or mobHumanoid.Health <= 0 then
+                            continue
+                        end
+
+                        local mobName = mobModel.Name
+                        local baseName = string.lower((mobName:match("^(.-)%d*$") or mobName):gsub("%s+", ""))
+
+                        if baseName == cleanSelected then
+                            local mobPivot = mobModel:GetPivot()
+                            if mobPivot then
+                                local distance = math.huge
+                                if distanceMode == 'XZ' then
+                                    local mobXZ = Vector3.new(mobPivot.Position.X, 0, mobPivot.Position.Z)
+                                    local hrpXZ = Vector3.new(hrp.Position.X, 0, hrp.Position.Z)
+                                    distance = (mobXZ - hrpXZ).Magnitude
+                                else
+                                    distance = (mobPivot.Position - hrp.Position).Magnitude
+                                end
+                                if distance < closestDistance then
+                                    closestDistance = distance
+                                    closestMob = mobModel
+                                end
+                            end
+                        end
+                    end
+                end
+                -- If we found a mob from selected list, return it immediately
+                if closestMob then
+                    return closestMob
+                end
+            end
+        else
+            -- If no selected mobs, check all mobs
+            for _, mobModel in pairs(living:GetChildren()) do
+                if mobModel:IsA("Model") and mobModel:GetAttribute("IsNpc") then
+                    local mobHumanoid = mobModel:FindFirstChildOfClass("Humanoid")
+                    if not mobHumanoid or mobHumanoid.Health <= 0 then
+                        continue
+                    end
+
+                    local mobPivot = mobModel:GetPivot()
+                    if mobPivot then
+                        local distance = math.huge
+                        if distanceMode == 'XZ' then
+                            local mobXZ = Vector3.new(mobPivot.Position.X, 0, mobPivot.Position.Z)
+                            local hrpXZ = Vector3.new(hrp.Position.X, 0, hrp.Position.Z)
+                            distance = (mobXZ - hrpXZ).Magnitude
+                        else
+                            distance = (mobPivot.Position - hrp.Position).Magnitude
+                        end
+                        if distance < closestDistance then
+                            closestDistance = distance
+                            closestMob = mobModel
+                        end
+                    end
+                end
+            end
+        end
+
+        return closestMob
+    end
+
+    -- Find closest mob within a specific range (for Kill If In Danger)
+    local function findClosestMobInRange(maxRange)
+        local living = workspace:FindFirstChild("Living")
+        if not living then return nil end
+
+        local player = Players.LocalPlayer
+        if not player or not player.Character then return nil end
+
+        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+        if not hrp then return nil end
+
+        local closestMob = nil
+        local closestDistance = math.huge
+
+        for _, mobModel in pairs(living:GetChildren()) do
+            if mobModel:IsA("Model") and mobModel:GetAttribute("IsNpc") then
+                local mobHumanoid = mobModel:FindFirstChildOfClass("Humanoid")
+                if not mobHumanoid or mobHumanoid.Health <= 0 then
+                    continue
+                end
+
+                local mobPivot = mobModel:GetPivot()
+                if mobPivot then
+                    local distance = (mobPivot.Position - hrp.Position).Magnitude
+                    if distance <= maxRange and distance < closestDistance then
+                        closestDistance = distance
+                        closestMob = mobModel
+                    end
+                end
+            end
+        end
+
+        return closestMob, closestDistance
+    end
+
+    -- Rock detection function
+    local function findClosestRockInZone(selectedRocks, specificCave)
+        local player = Players.LocalPlayer
+        local character = player.Character
+        if not character then return nil end
+
+        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+        if not humanoidRootPart then return nil end
+
+        local rocksFolder = workspace:FindFirstChild("Rocks")
+        if not rocksFolder then return nil end
+
+        local closestRock = nil
+        local closestDistance = math.huge
+
+        -- Determine which rock areas to search
+        local rockAreas = {}
+        if pickaxeCaveEnabled and specificCave then
+            -- Only search the selected cave
+            rockAreas = {specificCave}
+        else
+            -- Search all areas for the current world
+            if isForgeWorld2 then
+                rockAreas = {
+                    "Island2CaveDanger1", "Island2CaveDanger2", "Island2CaveDanger3", "Island2CaveDanger4",
+                    "Island2CaveDangerClosed", "Island2CaveDeep", "Island2CaveLavaClosed", "Island2CaveMid",
+                    "Island2CaveStart", "Island2GoblinCave", "Island2VolcanicDepths"
+                }
+            else
+                rockAreas = {"Island1CaveDeep", "Island1CaveMid", "Island1CaveStart", "Roof"}
+            end
+        end
+
+        for _, areaName in pairs(rockAreas) do
+            local area = rocksFolder:FindFirstChild(areaName)
+            if area then
+                for _, spawnLocation in pairs(area:GetChildren()) do
+                    if spawnLocation:IsA("BasePart") and spawnLocation.Name == "SpawnLocation" then
+                        -- Check if this spawn location has rocks with health > 0
+                        local hasValidRock = false
+                        for _, child in pairs(spawnLocation:GetChildren()) do
+                            if child:IsA("Model") then
+                                local rockName = child.Name
+                                local rockHealth = child:GetAttribute("Health")
+
+                                -- Check if this rock matches our selection criteria
+                                local rockMatches = false
+
+                                -- Skip rocks that were abandoned due to wrong ores (until they respawn with full health)
+                                if abandonedRocks[child] and rockHealth and rockHealth <= 0 then
+                                    rockMatches = false
+                                else
+                                    -- Remove from abandoned list if rock has respawned with health
+                                    if abandonedRocks[child] and rockHealth and rockHealth > 0 then
+                                        abandonedRocks[child] = nil
+                                    end
+
+                                    if pickaxeCaveEnabled and specificCave then
+                                        -- In cave mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
+                                        local effectiveSelectedRocks = selectedRocks
+                                        if applyFilterToRocks and next(selectedRocksFilter) then
+                                            -- Use filtered rocks if apply filter is enabled and rocks are selected
+                                            effectiveSelectedRocks = {}
+                                            for rName, _ in pairs(selectedRocksFilter) do
+                                                table.insert(effectiveSelectedRocks, rName)
+                                            end
+                                        end
+                                        
+                                        if #effectiveSelectedRocks == 0 then
+                                            -- Mine all rocks with health > 0
+                                            rockMatches = (rockHealth and rockHealth > 0)
+                                        else
+                                            -- Mine only selected rocks with health > 0
+                                            for _, selectedName in ipairs(effectiveSelectedRocks) do
+                                                if rockName == selectedName and rockHealth and rockHealth > 0 then
+                                                    rockMatches = true
+                                                    break
+                                                end
+                                            end
+                                        end
+                                    elseif farmZoneEnabled then
+                                        -- Farm zone mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
+                                        local effectiveSelectedRocks = selectedRocks
+                                        if applyFilterToRocks and next(selectedRocksFilter) then
+                                            effectiveSelectedRocks = {}
+                                            for rName, _ in pairs(selectedRocksFilter) do
+                                                table.insert(effectiveSelectedRocks, rName)
+                                            end
+                                        end
+                                        
+                                        if #effectiveSelectedRocks == 0 then
+                                            rockMatches = (rockHealth and rockHealth > 0)
+                                        else
+                                            for _, selectedName in ipairs(effectiveSelectedRocks) do
+                                                if rockName == selectedName and rockHealth and rockHealth > 0 then
+                                                    rockMatches = true
+                                                    break
+                                                end
+                                            end
+                                        end
+                                    else
+                                        -- Normal mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
+                                        local effectiveSelectedRocks = selectedRocks
+                                        if applyFilterToRocks and next(selectedRocksFilter) then
+                                            -- Use filtered rocks if apply filter is enabled and rocks are selected
+                                            effectiveSelectedRocks = {}
+                                            for rName, _ in pairs(selectedRocksFilter) do
+                                                table.insert(effectiveSelectedRocks, rName)
+                                            end
+                                        end
+                                        
+                                        if #effectiveSelectedRocks == 0 then
+                                            -- Mine all rocks with health > 0
+                                            rockMatches = (rockHealth and rockHealth > 0)
+                                        else
+                                            -- Mine only selected rocks with health > 0
+                                            for _, selectedName in ipairs(effectiveSelectedRocks) do
+                                                if rockName == selectedName and rockHealth and rockHealth > 0 then
+                                                    rockMatches = true
+                                                    break
+                                                end
+                                            end
+                                        end
+                                    end
+
+                                    -- Check if player can mine this rock when "Can Mine" is enabled
+                                    if rockMatches and canMineOnlyEnabled then
+                                        rockMatches = canMineRock(child)
+                                    end
+
+                                    -- Apply ore filtering if enabled
+                                    if rockMatches and (ignoreRockIfEnabled or applyFilterToRocks or targetOresKeep) then
+                                        -- Check if rock contains selected ores
+                                        local hasSelectedOre = false
+                                        local hasAnyOre = false
+                                        
+                                        for _, oreModel in pairs(child:GetChildren()) do
+                                            if oreModel:IsA("Model") and oreModel:GetAttribute("Ore") then
+                                                hasAnyOre = true
+                                                local oreName = oreModel:GetAttribute("Ore")
+                                                if selectedOresFilter[oreName] then
+                                                    hasSelectedOre = true
+                                                    break
+                                                end
+                                            end
+                                        end
+                                        
+                                        -- If rock has ores but none match selected ores, abandon it
+                                        if hasAnyOre and not hasSelectedOre then
+                                            abandonedRocks[child] = tick()
+                                            rockMatches = false
+                                        end
+                                    end
+
+                                    -- Check player mining avoidance if enabled
+                                    if rockMatches and avoidPlayerMiningEnabled then
+                                        local lastHitPlayer = child:GetAttribute("LastHitPlayer")
+                                        local lastHitTime = child:GetAttribute("LastHitTime") or 0
+                                        local currentTime = tick()
+
+                                        -- Skip rock if another player mined it recently (within 10 seconds)
+                                        if lastHitPlayer and lastHitPlayer ~= Players.LocalPlayer.Name and (currentTime - lastHitTime) <= 10 then
+                                            rockMatches = false
+                                        end
+                                    end
+                                end -- End of abandoned rocks check
+
+                                if rockMatches then
+                                    -- Check if spawn location is within farm zone
+                                    if farmZoneEnabled and not isPositionInZone(spawnLocation.Position) then
+                                        -- Skip this rock, outside zone
+                                    else
+                                        local distance = (spawnLocation.Position - humanoidRootPart.Position).Magnitude
+                                        if distance < closestDistance then
+                                            closestDistance = distance
+                                            closestRock = child
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        return closestRock
+    end
+
+    -- Noclip helper function forward declarations
+    local enableNoclip, disableNoclip
+    local enableNoclipCam, disableNoclipCam
+    
+    local function stopAutoKill()
+        if autoKillConnection then
+            autoKillConnection:Disconnect()
+            autoKillConnection = nil
+        end
+        if currentMobTween then
+            currentMobTween:Cancel()
+            currentMobTween = nil
+        end
+        if followLockTween then
+            followLockTween:Cancel()
+            followLockTween = nil
+        end
+        disableNoclip()
+        
+        local camera = workspace.CurrentCamera
+        camera.CameraType = Enum.CameraType.Custom
+        camera.CameraSubject = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        
+        lastPositionedMob = nil
+        isLockedOnMob = false
+        isTweeningToMob = false
+        
+        if followLockConnection then
+            followLockConnection:Disconnect()
+            followLockConnection = nil
+        end
+        
+        if mobLockConnection then
+            mobLockConnection:Disconnect()
+            mobLockConnection = nil
+        end
+        
+        if deathConnection then
+            deathConnection:Disconnect()
+            deathConnection = nil
+        end
+        
+        pcall(function()
+            local pl = Players.LocalPlayer
+            if pl and pl.Character then
+                local humanoid = pl.Character:FindFirstChildOfClass("Humanoid")
+                if humanoid then
+                    humanoid.WalkSpeed = followLockPrevWalkSpeed or humanoid.WalkSpeed
+                    humanoid.PlatformStand = followLockPrevPlatformStand or humanoid.PlatformStand
+                    followLockPrevWalkSpeed = nil
+                    followLockPrevPlatformStand = nil
+                end
+            end
+        end)
+    end
+
+    -- Mining functions
+    local autoMineConnection = nil
+    local currentMiningRock = nil
+
+    local function stopAutoMine()
+        if autoMineConnection then
+            autoMineConnection:Disconnect()
+            autoMineConnection = nil
+        end
+        if miningEquipConnection then
+            miningEquipConnection:Disconnect()
+            miningEquipConnection = nil
+        end
+        if currentMiningTween then
+            currentMiningTween:Cancel()
+            currentMiningTween = nil
+        end
+        if rockLockConnection then
+            rockLockConnection:Disconnect()
+            rockLockConnection = nil
+        end
+        if miningDeathConnection then
+            miningDeathConnection:Disconnect()
+            miningDeathConnection = nil
+        end
+        if miningDiedConnection then
+            miningDiedConnection:Disconnect()
+            miningDiedConnection = nil
+        end
+        miningRespawnPaused = false
+        isTweeningToRock = false
+        disableNoclip()
+        currentMiningRock = nil
+        lastPositionedRock = nil
+        lastUsedDistanceOffset = 0
+        lastUsedHeightOffset = 0
+    end
+
+    local function startAutoMine()
+        stopAutoMine()
+
+        enableNoclip()
+        enableNoclipCam()
+        equipPickaxeFromHotbar()
+
+        -- Death handling - cancel tweens immediately on death
+        if miningDiedConnection then miningDiedConnection:Disconnect(); miningDiedConnection = nil end
+        local localPlayer = Players.LocalPlayer
+        if localPlayer and localPlayer.Character then
+            local hum = localPlayer.Character:FindFirstChildOfClass("Humanoid")
+            if hum then
+                miningDiedConnection = hum.Died:Connect(function()
+                    -- Cancel any active mining tween immediately
+                    if currentMiningTween then
+                        currentMiningTween:Cancel()
+                        currentMiningTween = nil
+                    end
+                    if rockLockConnection then
+                        rockLockConnection:Disconnect()
+                        rockLockConnection = nil
+                    end
+                    lastPositionedRock = nil
+                end)
+            end
+        end
+
+        -- Respawn handling
+        if miningDeathConnection then miningDeathConnection:Disconnect(); miningDeathConnection = nil end
+        local localPlayer = Players.LocalPlayer
+        if localPlayer then
+            miningDeathConnection = localPlayer.CharacterAdded:Connect(function(newChar)
+                if not autoMineEnabled then return end
+                
+                -- Turn off anti-teleport immediately to allow respawn
+                antiTeleportProtectionActive = false
+                
+                -- Cancel any active mining tween and rock lock
+                if currentMiningTween then
+                    currentMiningTween:Cancel()
+                    currentMiningTween = nil
+                end
+                if rockLockConnection then
+                    rockLockConnection:Disconnect()
+                    rockLockConnection = nil
+                end
+                lastPositionedRock = nil
+                isTweeningToRock = false
+                
+                -- Reset Kill If In Danger state
+                isKillingDangerMob = false
+                dangerMobTarget = nil
+                
+                -- Pause mining until respawn settles
+                miningRespawnPaused = true
+                
+                -- Wait for humanoid to exist, then equip pickaxe while waiting
+                task.spawn(function()
+                    local humanoid = newChar:WaitForChild("Humanoid", 5)
+                    if humanoid then
+                        -- Equip pickaxe while waiting
+                        task.wait(0.5)
+                        equipPickaxeFromHotbar()
+                        
+                        -- Wait additional time after respawn (longer for Teleport mode)
+                        local waitTime = (farmingMode == 'Teleport') and 5 or 2
+                        task.wait(waitTime)
+                    end
+                    
+                    -- Resume mining
+                    miningRespawnPaused = false
+                end)
+            end)
+        end
+
+        -- Ensure pickaxe stays equipped (check every 0.5s)
+        if miningEquipConnection then miningEquipConnection:Disconnect(); miningEquipConnection = nil end
+        local miningEquipAcc = 0
+        miningEquipConnection = RunService.Heartbeat:Connect(function(dt)
+            miningEquipAcc = miningEquipAcc + dt
+            if miningEquipAcc < 0.5 then return end
+            miningEquipAcc = 0
+            if not autoMineEnabled then return end
+            local char = player.Character
+            if not char then return end
+            local currentTool = char:FindFirstChildWhichIsA("Tool")
+            if not currentTool or not currentTool.Name:find("Pickaxe") then
+                equipPickaxeFromHotbar()
+            end
+        end)
+
+        autoMineConnection = RunService.Heartbeat:Connect(function()
+            if not autoMineEnabled then return end
+            
+            -- Skip farming if respawn pause is active (Tween mode death handling)
+            if miningRespawnPaused then return end
+
+            pcall(function()
+                local player = Players.LocalPlayer
+                local character = player.Character
+                if not character then return end
+
+                local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+                local humanoid = character:FindFirstChild("Humanoid")
+                if not humanoid or not humanoidRootPart then return end
+
+                -- Check if we need to avoid other players
+                local threatPosition = shouldAvoidPlayers()
+                if threatPosition then
+                    moveAwayFromPlayer(threatPosition)
+                    lastPositionedRock = nil
+                    return -- Don't do normal farming while avoiding players
+                end
+
+                -- Kill If In Danger: Check for mobs within range
+                if killIfInDangerEnabled then
+                    local dangerMob, dangerDistance = findClosestMobInRange(DANGER_RANGE)
+                    
+                    if dangerMob then
+                        -- First time entering danger mode - setup
+                        if not isKillingDangerMob then
+                            isKillingDangerMob = true
+                            dangerMobTarget = dangerMob
+                            
+                            -- Cancel mining tween if active
+                            if currentMiningTween then
+                                currentMiningTween:Cancel()
+                                currentMiningTween = nil
+                            end
+                            isTweeningToRock = false
+                            
+                            -- Disconnect rock lock
+                            if rockLockConnection then
+                                rockLockConnection:Disconnect()
+                                rockLockConnection = nil
+                            end
+                            lastPositionedRock = nil
+                            
+                            -- Equip weapon for combat
+                            equipWeaponFromHotbar()
+                        end
+                        
+                        -- Update target if current one died
+                        dangerMobTarget = dangerMob
+                        
+                        -- Get mob info
+                        local mobHumanoid = dangerMob:FindFirstChildOfClass("Humanoid")
+                        if mobHumanoid and mobHumanoid.Health > 0 then
+                            local mobPivot = dangerMob:GetPivot()
+                            local mobPos = mobPivot.Position
+                            local mobLookVector = mobPivot.LookVector
+                            
+                            -- Position behind mob (like auto kill does)
+                            local targetPos = mobPos + (mobLookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                            
+                            -- Lock onto mob and face it
+                            allowMovement(0.10)
+                            humanoidRootPart.CFrame = CFrame.new(targetPos, mobPos)
+                            
+                            -- Clear velocities
+                            humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                            
+                            -- Look at mob with camera
+                            local camera = workspace.CurrentCamera
+                            camera.CameraType = Enum.CameraType.Follow
+                            camera.CameraSubject = mobHumanoid
+                            
+                            -- Attack the mob
+                            pcall(function()
+                                local args = {"Weapon"}
+                                ToolActivatedRemote:InvokeServer(unpack(args))
+                            end)
+                            
+                            return -- Don't mine while killing danger mob
+                        end
+                    else
+                        -- No danger mob found, reset kill state
+                        if isKillingDangerMob then
+                            isKillingDangerMob = false
+                            dangerMobTarget = nil
+                            
+                            -- Re-equip pickaxe for mining
+                            equipPickaxeFromHotbar()
+                            
+                            -- Reset camera to normal
+                            local camera = workspace.CurrentCamera
+                            camera.CameraType = Enum.CameraType.Custom
+                            camera.CameraSubject = humanoid
+                        end
+                    end
+                end
+
+                local camera = workspace.CurrentCamera
+                if lookAtRockEnabled and autoMineEnabled then
+                    camera.CameraType = Enum.CameraType.Follow
+                    local closestRock = findClosestRockInZone(selectedRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
+                    if closestRock then
+                        camera.CameraSubject = closestRock
+                    end
+                else
+                    camera.CameraType = Enum.CameraType.Custom
+                    camera.CameraSubject = humanoid
+                end
+
+                local targetRock = findClosestRockInZone(selectedRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
+
+                if targetRock then
+                    local rockPivot = targetRock:GetPivot()
+                    local rockPosition = rockPivot.Position
+                    local rockLookVector = rockPivot.LookVector
+
+                    -- Calculate target position (behind rock relative to look direction)
+                    local targetPosition = rockPosition - (rockLookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                    
+                    -- Update tracking variables
+                    lastUsedDistanceOffset = distanceOffset
+                    lastUsedHeightOffset = heightOffset
+
+                    -- Check if we're at the correct mining distance from rock
+                    local distanceToRock = (rockPosition - humanoidRootPart.Position).Magnitude
+                    local isAtMiningDistance = math.abs(distanceToRock - math.abs(distanceOffset)) <= 3
+
+                    -- Only move to rock if not already positioned at one and not currently tweening
+                    if targetRock ~= lastPositionedRock and not isTweeningToRock then
+                        if currentMiningTween then
+                            currentMiningTween:Cancel()
+                            currentMiningTween = nil
+                        end
+                        isTweeningToRock = false
+
+                        local distance = (targetPosition - humanoidRootPart.Position).Magnitude
+
+                        if farmingMode == 'Tween' then
+                            if distanceToRock < 30 then
+                                -- Teleport to target position if rock is close, respecting offsets
+                                humanoidRootPart.CFrame = CFrame.new(targetPosition, rockPosition)
+                                lastPositionedRock = targetRock
+                                
+                                -- Clear velocities
+                                humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                                
+                                startRockLock(targetRock)
+                            elseif distance > 20 then
+                                local tweenTime = math.max(distance / movementSpeed, 0.1)
+                                
+                                -- Allow movement for entire tween duration + buffer
+                                allowMovement(tweenTime + 1)
+                                
+                                currentMiningTween = TweenService:Create(humanoidRootPart, TweenInfo.new(tweenTime, Enum.EasingStyle.Linear), {CFrame = CFrame.new(targetPosition, rockPosition)})
+                                currentMiningTween:Play()
+                                
+                                -- When over rock, start locking onto rock
+                                currentMiningTween.Completed:Connect(function(playbackState)
+                                    if playbackState ~= Enum.PlaybackState.Completed then return end
+                                    if farmingMode ~= 'Tween' then return end
+                                    if not autoMineEnabled then return end
+                                    
+                                    if targetRock and targetRock.Parent then
+                                        -- Verify player and character still exist
+                                        local pl = Players.LocalPlayer
+                                        if not pl or not pl.Character then return end
+                                        local hrp = pl.Character:FindFirstChild("HumanoidRootPart")
+                                        if not hrp then return end
+                                        
+                                        lastPositionedRock = targetRock
+                                        
+                                        -- Clear velocities
+                                        hrp.Velocity = Vector3.new(0, 0, 0)
+                                        hrp.RotVelocity = Vector3.new(0, 0, 0)
+                                        hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                                        hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                                        
+                                        startRockLock(targetRock)
+                                    end
+                                end)
+                            else
+                                allowMovement(0.10) -- whitelist only this movement
+                                humanoidRootPart.CFrame = CFrame.new(targetPosition, rockPosition)
+                                -- Clear velocities
+                                humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                                
+                                lastPositionedRock = targetRock
+                                startRockLock(targetRock)
+                            end
+                        elseif farmingMode == 'Teleport' then
+                            teleportUp(humanoidRootPart)
+
+                            -- Get target height and current height
+                            local currentHeight = humanoidRootPart.Position.Y
+                            local targetHeight = targetPosition.Y
+                            
+                            -- Determine movement height - can tween up, but not down
+                            local movementHeight = currentHeight
+                            if targetHeight > currentHeight then
+                                movementHeight = targetHeight
+                            end
+                            
+                            -- Tween horizontally (and up if needed) to rock
+                            local targetXZ = Vector3.new(targetPosition.X, movementHeight, targetPosition.Z)
+                            local rockXZ = Vector3.new(rockPosition.X, movementHeight, rockPosition.Z)
+                            
+                            local horizontalDist = (Vector2.new(rockPosition.X, rockPosition.Z) - Vector2.new(humanoidRootPart.Position.X, humanoidRootPart.Position.Z)).Magnitude
+                            local tweenTime = math.max(horizontalDist / movementSpeed, 0.1)
+                            
+                            -- Allow movement for entire tween duration + buffer
+                            allowMovement(tweenTime + 1)
+                            
+                            currentMiningTween = TweenService:Create(humanoidRootPart, TweenInfo.new(tweenTime, Enum.EasingStyle.Linear), {CFrame = CFrame.new(targetXZ, rockXZ)})
+                            currentMiningTween:Play()
+                            isTweeningToRock = true
+                            
+                            -- When over rock, teleport down and start mining
+                            currentMiningTween.Completed:Connect(function(playbackState)
+                                isTweeningToRock = false
+                                if playbackState ~= Enum.PlaybackState.Completed then return end
+                                if farmingMode ~= 'Teleport' then return end
+                                if not autoMineEnabled then return end
+                                
+                                if targetRock and targetRock.Parent then
+                                    local pl = Players.LocalPlayer
+                                    if not pl or not pl.Character then return end
+                                    local hrp = pl.Character:FindFirstChild("HumanoidRootPart")
+                                    if not hrp then return end
+                                    
+                                    -- Re-get rock position fresh
+                                    local freshPivot = targetRock:GetPivot()
+                                    local freshRockPos = freshPivot.Position
+                                    local freshTargetPos = freshRockPos - (freshPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                                    
+                                    -- Teleport down to rock
+                                    allowMovement(0.10)
+                                    hrp.CFrame = CFrame.new(freshTargetPos, freshRockPos)
+                                    lastPositionedRock = targetRock
+                                    
+                                    hrp.Velocity = zeroVec
+                                    hrp.RotVelocity = zeroVec
+                                    hrp.AssemblyLinearVelocity = zeroVec
+                                    hrp.AssemblyAngularVelocity = zeroVec
+                                    
+                                    startRockLock(targetRock)
+                                end
+                            end)
+                        end
+
+                        lastPositionedRock = targetRock
+                    end
+
+                    -- Check if offsets changed and reposition if needed
+                    if lastPositionedRock and (distanceOffset ~= lastUsedDistanceOffset or heightOffset ~= lastUsedHeightOffset) then
+                        local rockPivot = lastPositionedRock:GetPivot()
+                        local rockPosition = rockPivot.Position
+                        local rockLookVector = rockPivot.LookVector
+                        local newTargetPosition = rockPosition - (rockLookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                        
+                        -- Update tracking
+                        lastUsedDistanceOffset = distanceOffset
+                        lastUsedHeightOffset = heightOffset
+                        
+                        -- Reposition instantly
+                        humanoidRootPart.CFrame = CFrame.new(newTargetPosition, rockPosition)
+                        -- Clear velocities
+                        humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
+                        humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
+                        humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                        humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                        
+                        -- Recalculate mining distance after repositioning
+                        distanceToRock = (rockPosition - humanoidRootPart.Position).Magnitude
+                        isAtMiningDistance = math.abs(distanceToRock - math.abs(distanceOffset)) <= 3
+                    end
+
+                    -- Mine using horizontal distance check (same as auto kill)
+                    local rockPivotNow = targetRock:GetPivot()
+                    if rockPivotNow then
+                        local desiredMinePos = rockPivotNow.Position - (rockPivotNow.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                        local horizontalDistance = (Vector3.new(desiredMinePos.X, 0, desiredMinePos.Z) - Vector3.new(humanoidRootPart.Position.X, 0, humanoidRootPart.Position.Z)).Magnitude
+                        if horizontalDistance < 10 then
+                            -- Check rock health before mining (no yield like auto kill)
+                            local rockHealth = targetRock:GetAttribute("Health")
+                            if rockHealth and rockHealth > 0 then
+                                local args = {"Pickaxe"}
+                                ToolActivatedRemote:InvokeServer(unpack(args))
+                            else
+                                -- Rock depleted, clear tracking
+                                lastPositionedRock = nil
+                                isTweeningToRock = false
+                                if rockLockConnection then
+                                    rockLockConnection:Disconnect()
+                                    rockLockConnection = nil
+                                end
+                            end
+                        end
+                    end
+                else
+                    -- No rock found, teleport down in teleport mode if at high altitude
+                    if farmingMode == 'Teleport' and humanoidRootPart.Position.Y > 50 then
+                        pcall(function()
+                            local groundHeight = isForgeWorld2 and 0 or 31.53 -- Default ground level
+                            -- Try to find actual ground height
+                            local raycastParams = RaycastParams.new()
+                            raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+                            raycastParams.FilterDescendantsInstances = {character}
+                            
+                            local raycastResult = workspace:Raycast(humanoidRootPart.Position, Vector3.new(0, -200, 0), raycastParams)
+                            if raycastResult then
+                                groundHeight = raycastResult.Position.Y + 5 -- 5 studs above ground
+                            end
+                            
+                            humanoidRootPart.CFrame = CFrame.new(humanoidRootPart.Position.X, groundHeight, humanoidRootPart.Position.Z)
+                        end)
+                    end
+                end
+            end)
+        end)
+    end
+
+    local noclipParts = {}
+    
+    local function cacheNoclipParts()
+        noclipParts = {}
+        local char = player.Character
+        if not char then return end
+        for _, part in pairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                table.insert(noclipParts, part)
+            end
+        end
+    end
+
+    enableNoclip = function()
+        if noclipConnection then return end
+        cacheNoclipParts()
+        noclipConnection = RunService.Stepped:Connect(function()
+            local char = player.Character
+            if not char then return end
+            local humanoid = char:FindFirstChildOfClass("Humanoid")
+            if humanoid then humanoid.PlatformStand = false end
+            for i = 1, #noclipParts do
+                local part = noclipParts[i]
+                if part and part.Parent then
+                    part.CanCollide = false
+                    part.Velocity = zeroVec
+                    part.RotVelocity = zeroVec
+                end
+            end
+        end)
+    end
+
+    disableNoclip = function()
+        if noclipConnection then
+            noclipConnection:Disconnect()
+            noclipConnection = nil
+        end
+        for i = 1, #noclipParts do
+            local part = noclipParts[i]
+            if part and part.Parent then
+                part.CanCollide = true
+            end
+        end
+        noclipParts = {}
+    end
+
+    -- Camera noclip functions (allows camera to go through walls)
+    enableNoclipCam = function()
+        local sc = (debug and debug.setconstant) or setconstant
+        local gc = (debug and debug.getconstants) or getconstants
+        if not sc or not getgc or not gc then
+            return
+        end
+        local speaker = Players.LocalPlayer
+        local pop = speaker.PlayerScripts.PlayerModule.CameraModule.ZoomController.Popper
+        for _, v in pairs(getgc()) do
+            if type(v) == 'function' and getfenv(v).script == pop then
+                for i, v1 in pairs(gc(v)) do
+                    if tonumber(v1) == .25 then
+                        sc(v, i, 0)
+                    end
+                end
+            end
+        end
+    end
+
+    disableNoclipCam = function()
+        local sc = (debug and debug.setconstant) or setconstant
+        local gc = (debug and debug.getconstants) or getconstants
+        if not sc or not getgc or not gc then
+            return
+        end
+        local speaker = Players.LocalPlayer
+        local pop = speaker.PlayerScripts.PlayerModule.CameraModule.ZoomController.Popper
+        for _, v in pairs(getgc()) do
+            if type(v) == 'function' and getfenv(v).script == pop then
+                for i, v1 in pairs(gc(v)) do
+                    if tonumber(v1) == 0 then
+                        sc(v, i, .25)
+                    end
+                end
+            end
+        end
+    end
+
+    local function startAutoKill()
+        stopAutoKill()
+
+        enableNoclip()
+        enableNoclipCam()
+        equipWeaponFromHotbar()
+
+        -- If teleport mode, teleport player up 130 studs (max 180)
+        if farmingMode == 'Teleport' then
+            local char = player.Character
+            if char then
+                teleportUp(char:FindFirstChild("HumanoidRootPart"))
+            end
+        end
+
+        -- Death handler
+        if deathConnection then
+            deathConnection:Disconnect()
+            deathConnection = nil
+        end
+        do
+            local pl = Players.LocalPlayer
+            if pl and pl.Character then
+                local hum = pl.Character:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    deathConnection = hum.Died:Connect(function()
+                        -- Turn off anti-teleport immediately to allow respawn
+                        antiTeleportProtectionActive = false
+                        
+                        -- Complete cleanup
+                        stopAutoKill()
+                        stopAutoMine()
+                        
+                        -- Clear all mob tracking
+                        lastPositionedMob = nil
+                        isLockedOnMob = false
+                        isTweeningToMob = false
+                        lastPositionedRock = nil
+                        lastUsedDistanceOffset = 0
+                        lastUsedHeightOffset = 0
+                        
+                        -- Cancel and clear all tweens
+                        if currentMobTween then
+                            currentMobTween:Cancel()
+                            currentMobTween = nil
+                        end
+                        if currentMiningTween then
+                            currentMiningTween:Cancel()
+                            currentMiningTween = nil
+                        end
+                        
+                        equippedWeapon = nil
+                        equippedPickaxe = nil
+                        
+                        -- Pause farming during respawn
+                        farmingRespawnPaused = true
+
+                        -- Wait for respawn
+                        local newCharacter = pl.CharacterAdded:Wait()
+                        
+                        if newCharacter then
+                            local newHumanoid = newCharacter:WaitForChild("Humanoid", 5)
+                            local newHRP = newCharacter:WaitForChild("HumanoidRootPart", 5)
+                            
+                            if newHumanoid and newHRP then
+                                equipWeaponFromHotbar()
+                                if autoMineEnabled then
+                                    equipPickaxeFromHotbar()
+                                end
+                                -- Wait longer in teleport mode to prevent anti-cheat detection
+                                local waitTime = (farmingMode == 'Teleport') and 5 or 2
+                                task.wait(waitTime)
+                                
+                                -- Reset all state before restarting
+                                lastPositionedMob = nil
+                                isLockedOnMob = false
+                                isTweeningToMob = false
+                                lastPositionedRock = nil
+                                lastUsedDistanceOffset = 0
+                                lastUsedHeightOffset = 0
+                                equippedWeapon = nil
+                                equippedPickaxe = nil
+                                
+                                -- Resume farming
+                                farmingRespawnPaused = false
+                                
+                                -- Start completely fresh (don't teleport up immediately)
+                                if autoKillEnabled then
+                                    startAutoKill()
+                                end
+                                if autoMineEnabled then
+                                    startAutoMine()
+                                end
+                            end
+                        end
+                    end)
+                end
+            end
+        end
+
+        autoKillConnection = RunService.Heartbeat:Connect(function()
+            if not autoKillEnabled then return end
+            if farmingRespawnPaused then return end
+            
+            -- Pause Auto Kill briefly after dodging to allow dodge to complete
+            -- Uses dodgeDelay + 0.3s buffer for dodge animation
+            if autoDodgeEnabled and tick() - lastDodgeTime < dodgeDelay + 0.3 then return end
+
+            pcall(function()
+                local player = Players.LocalPlayer
+                local character = player.Character
+                if not character then return end
+
+                local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+                local humanoid = character:FindFirstChild("Humanoid")
+                if not humanoid or not humanoidRootPart then return end
+
+                -- Check if we need to avoid other players
+                local threatPosition = shouldAvoidPlayers()
+                if threatPosition then
+                    moveAwayFromPlayer(threatPosition)
+                    lastPositionedMob = nil
+                    isLockedOnMob = false
+                    isTweeningToMob = false
+                    return -- Don't do normal farming while avoiding players
+                end
+
+                local camera = workspace.CurrentCamera
+                if lookAtMobEnabled and autoKillEnabled then
+                    camera.CameraType = Enum.CameraType.Follow
+                    local searchMode = nil
+                    local closestMob = findClosestMobInZone(priorityMobs1, searchMode) or findClosestMobInZone(priorityMobs2, searchMode) or findClosestMobInZone(priorityMobs3, searchMode) or findClosestMobInZone(otherMobs, searchMode)
+                    if closestMob then
+                        local mobHumanoid = closestMob:FindFirstChildOfClass("Humanoid")
+                        if mobHumanoid then
+                            camera.CameraSubject = mobHumanoid
+                        end
+                    end
+                else
+                    camera.CameraType = Enum.CameraType.Custom
+                    camera.CameraSubject = humanoid
+                end
+
+                -- Check if lastPositionedMob is still valid (exists and has health)
+                if lastPositionedMob then
+                    local stillValid = false
+                    pcall(function()
+                        if lastPositionedMob.Parent and lastPositionedMob:FindFirstChildOfClass("Humanoid") then
+                            local h = lastPositionedMob:FindFirstChildOfClass("Humanoid")
+                            if h and h.Health > 0 then
+                                stillValid = true
+                            end
+                        end
+                    end)
+                    if not stillValid then
+                        lastPositionedMob = nil
+                        isLockedOnMob = false
+                        isTweeningToMob = false
+                        if currentMobTween then
+                            currentMobTween:Cancel()
+                            currentMobTween = nil
+                        end
+                        if mobLockConnection then
+                            mobLockConnection:Disconnect()
+                            mobLockConnection = nil
+                        end
+                    end
+                end
+
+                -- TWEEN MODE: Handle locked state - stay locked on mob and follow it
+                if farmingMode == 'Tween' and isLockedOnMob and lastPositionedMob then
+                    if lastPositionedMob.Parent then
+                        local lockedMobHum = lastPositionedMob:FindFirstChildOfClass("Humanoid")
+                        if lockedMobHum and lockedMobHum.Health > 0 then
+                            -- Mob still alive, stay locked and follow
+                            local lockedPivot = lastPositionedMob:GetPivot()
+                            local lockedMobPos = lockedPivot.Position
+                            local lockedTargetPos = lockedMobPos + (lockedPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                            
+                            allowMovement(0.10) -- whitelist only this movement
+                            humanoidRootPart.CFrame = CFrame.new(lockedTargetPos, lockedMobPos)
+                            
+                            -- Clear velocities
+                            humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                            
+                            -- Attack while locked
+                            if not (running and findClosestAttackingNPC()) then
+                                pcall(function()
+                                    local args = {"Weapon"}
+                                    ToolActivatedRemote:InvokeServer(unpack(args))
+                                end)
+                            end
+                            return -- Don't process anything else while locked
+                        end
+                    end
+                    
+                    -- Locked mob is dead or gone, unlock
+                    isLockedOnMob = false
+                    lastPositionedMob = nil
+                    if mobLockConnection then
+                        mobLockConnection:Disconnect()
+                        mobLockConnection = nil
+                    end
+                    if currentMobTween then
+                        currentMobTween:Cancel()
+                        currentMobTween = nil
+                        isTweeningToMob = false
+                    end
+                end
+
+                -- TELEPORT MODE: Handle locked state - stay locked on mob and follow it
+                if farmingMode == 'Teleport' and isLockedOnMob and lastPositionedMob then
+                    if lastPositionedMob.Parent then
+                        local lockedMobHum = lastPositionedMob:FindFirstChildOfClass("Humanoid")
+                        if lockedMobHum and lockedMobHum.Health > 0 then
+                            -- Mob still alive, stay locked and follow
+                            local lockedPivot = lastPositionedMob:GetPivot()
+                            local lockedMobPos = lockedPivot.Position
+                            local lockedTargetPos = lockedMobPos + (lockedPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                            
+                            allowMovement(0.10) -- whitelist only this movement
+                            humanoidRootPart.CFrame = CFrame.new(lockedTargetPos, lockedMobPos)
+                            
+                            -- Clear velocities
+                            humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                            humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                            
+                            -- Attack while locked
+                            if not (running and findClosestAttackingNPC()) then
+                                pcall(function()
+                                    local args = {"Weapon"}
+                                    ToolActivatedRemote:InvokeServer(unpack(args))
+                                end)
+                            end
+                            return -- Don't process anything else while locked
+                        end
+                    end
+                    
+                    -- Locked mob is dead or gone, unlock and teleport up
+                    isLockedOnMob = false
+                    lastPositionedMob = nil
+                    if currentMobTween then
+                        currentMobTween:Cancel()
+                        currentMobTween = nil
+                        isTweeningToMob = false
+                    end
+                    
+                    teleportUp(humanoidRootPart)
+                end
+
+                local searchMode = nil
+                local closestMob = findClosestMobInZone(priorityMobs1, searchMode)
+                if not closestMob then
+                    closestMob = findClosestMobInZone(priorityMobs2, searchMode)
+                end
+                if not closestMob then
+                    closestMob = findClosestMobInZone(priorityMobs3, searchMode)
+                end
+                if not closestMob then
+                    closestMob = findClosestMobInZone(otherMobs, searchMode)
+                end
+
+                if closestMob then
+                    local mobHumanoid = closestMob:FindFirstChildOfClass("Humanoid")
+                    if not mobHumanoid or mobHumanoid.Health <= 0 then
+                        -- Mob is dead, clear tracking
+                        lastPositionedMob = nil
+                        isLockedOnMob = false
+                        
+                        -- Cancel any active tweens
+                        if currentMobTween then
+                            currentMobTween:Cancel()
+                            currentMobTween = nil
+                            isTweeningToMob = false
+                        end
+                        
+                        -- In Teleport mode, go back up before finding next mob
+                        if farmingMode == 'Teleport' then
+                            teleportUp(humanoidRootPart)
+                        end
+                        -- Re-find mob after clearing
+                        closestMob = findClosestMobInZone(priorityMobs1, searchMode)
+                        if not closestMob then
+                            closestMob = findClosestMobInZone(priorityMobs2, searchMode)
+                        end
+                        if not closestMob then
+                            closestMob = findClosestMobInZone(priorityMobs3, searchMode)
+                        end
+                        if not closestMob then
+                            closestMob = findClosestMobInZone(otherMobs, searchMode)
+                        end
+                        -- If still no mob, continue to the else clause
+                        if not closestMob then
+                            -- No mob found, teleport down in teleport mode if at high altitude
+                            if farmingMode == 'Teleport' and humanoidRootPart.Position.Y > 50 then
+                                pcall(function()
+                                    local groundHeight = isForgeWorld2 and 0 or 31.53 -- Default ground level
+                                    -- Try to find actual ground height
+                                    local raycastParams = RaycastParams.new()
+                                    raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+                                    raycastParams.FilterDescendantsInstances = {character}
+                                    
+                                    local raycastResult = workspace:Raycast(humanoidRootPart.Position, Vector3.new(0, -200, 0), raycastParams)
+                                    if raycastResult then
+                                        groundHeight = raycastResult.Position.Y + 5 -- 5 studs above ground
+                                    end
+                                    
+                                    humanoidRootPart.CFrame = CFrame.new(humanoidRootPart.Position.X, groundHeight, humanoidRootPart.Position.Z)
+                                end)
+                            end
+                            return
+                        end
+                    end
+
+                    -- Check if mob teleported away while locked on
+                    if isLockedOnMob then
+                        local mobPivot = closestMob:GetPivot()
+                        local horizontalDist = (Vector2.new(mobPivot.Position.X, mobPivot.Position.Z) - Vector2.new(humanoidRootPart.Position.X, humanoidRootPart.Position.Z)).Magnitude
+                        
+                        if horizontalDist > 15 then
+                            -- Mob teleported away, unlock
+                            lastPositionedMob = nil
+                            isLockedOnMob = false
+                            
+                            -- Cancel any active tweens
+                            if currentMobTween then
+                                currentMobTween:Cancel()
+                                currentMobTween = nil
+                            end
+                            
+                            if farmingMode == 'Teleport' then
+                                teleportUp(humanoidRootPart)
+                            end
+                            return
+                        end
+                    end
+
+                    local targetPosition = nil
+
+                    -- Only move to mob if not already locked on one
+                    if closestMob ~= lastPositionedMob and not isLockedOnMob and not isTweeningToMob then
+                        if currentMobTween then
+                            currentMobTween:Cancel()
+                            currentMobTween = nil
+                            isTweeningToMob = false
+                        end
+
+                        -- In teleport mode, teleport up before moving to new mob
+                        if farmingMode == 'Teleport' then
+                            teleportUp(humanoidRootPart)
+                        end
+
+                        local mobPivot = closestMob:GetPivot()
+                        local mobPosition = mobPivot.Position
+                        local mobLookVector = mobPivot.LookVector
+
+                        targetPosition = mobPosition + (mobLookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+
+                        local distance = (targetPosition - humanoidRootPart.Position).Magnitude
+
+                        if farmingMode == 'Tween' then
+                            if distance > 20 then
+                                local tweenTime = math.max(distance / movementSpeed, 0.1)
+                                
+                                -- Allow movement for entire tween duration + buffer
+                                allowMovement(tweenTime + 1)
+                                
+                                currentMobTween = TweenService:Create(humanoidRootPart, TweenInfo.new(tweenTime, Enum.EasingStyle.Linear), {CFrame = CFrame.new(targetPosition, mobPosition)})
+                                currentMobTween:Play()
+                                isTweeningToMob = true
+                                
+                                -- When tween completes, set lock state
+                                currentMobTween.Completed:Connect(function(playbackState)
+                                    isTweeningToMob = false
+                                    if playbackState ~= Enum.PlaybackState.Completed then return end
+                                    if farmingMode ~= 'Tween' then return end
+                                    if not autoKillEnabled then return end
+                                    
+                                    lastPositionedMob = closestMob
+                                    isLockedOnMob = true
+                                end)
+                            else
+                                -- Close enough, teleport and lock on immediately
+                                allowMovement(0.10) -- whitelist only this movement
+                                humanoidRootPart.CFrame = CFrame.new(targetPosition, mobPosition)
+                                humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                                humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                                lastPositionedMob = closestMob
+                                isLockedOnMob = true
+                            end
+                        elseif farmingMode == 'Teleport' then
+                            -- Keep current high position (we already teleported up)
+                            local currentHeight = humanoidRootPart.Position.Y
+                            
+                            -- Tween horizontally at current height (staying high)
+                            local targetXZ = Vector3.new(mobPosition.X + (mobLookVector.X * distanceOffset), currentHeight, mobPosition.Z + (mobLookVector.Z * distanceOffset))
+                            local mobXZ = Vector3.new(mobPosition.X, currentHeight, mobPosition.Z)
+                            
+                            local horizontalDist = (Vector2.new(mobPosition.X, mobPosition.Z) - Vector2.new(humanoidRootPart.Position.X, humanoidRootPart.Position.Z)).Magnitude
+                            local tweenTime = math.max(horizontalDist / movementSpeed, 0.1)
+                            
+                            -- Allow movement for entire tween duration + buffer
+                            allowMovement(tweenTime + 1)
+                            
+                            currentMobTween = TweenService:Create(humanoidRootPart, TweenInfo.new(tweenTime, Enum.EasingStyle.Linear), {CFrame = CFrame.new(targetXZ, mobXZ)})
+                            currentMobTween:Play()
+                            isTweeningToMob = true
+                            
+                            -- When over mob, teleport down and lock on
+                            currentMobTween.Completed:Connect(function(playbackState)
+                                isTweeningToMob = false
+                                if playbackState ~= Enum.PlaybackState.Completed then return end
+                                if farmingMode ~= 'Teleport' then return end
+                                if not autoKillEnabled then return end
+                                
+                                if closestMob and closestMob.Parent then
+                                    local mobHumanoid = closestMob:FindFirstChildOfClass("Humanoid")
+                                    if mobHumanoid and mobHumanoid.Health > 0 then
+                                        local pl = Players.LocalPlayer
+                                        if not pl or not pl.Character then return end
+                                        local hrp = pl.Character:FindFirstChild("HumanoidRootPart")
+                                        if not hrp then return end
+                                        
+                                        -- Teleport down to the mob position
+                                        local finalPivot = closestMob:GetPivot()
+                                        local finalPosition = finalPivot.Position + (finalPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                                        
+                                        hrp.CFrame = CFrame.new(finalPosition, finalPivot.Position)
+                                        hrp.Velocity = Vector3.new(0, 0, 0)
+                                        hrp.RotVelocity = Vector3.new(0, 0, 0)
+                                        hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                                        hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                                        
+                                        lastPositionedMob = closestMob
+                                        isLockedOnMob = true
+                                        
+                                        -- Start lock-on loop to follow mob
+                                        task.spawn(function()
+                                            while isLockedOnMob and closestMob and closestMob.Parent and autoKillEnabled and farmingMode == 'Teleport' do
+                                                local pl = Players.LocalPlayer
+                                                if not pl or not pl.Character then break end
+                                                local hrp = pl.Character:FindFirstChild("HumanoidRootPart")
+                                                if not hrp then break end
+                                                
+                                                local mobHum = closestMob:FindFirstChildOfClass("Humanoid")
+                                                if not mobHum or mobHum.Health <= 0 then
+                                                    isLockedOnMob = false
+                                                    lastPositionedMob = nil
+                                                    break
+                                                end
+                                                
+                                                local mobPiv = closestMob:GetPivot()
+                                                local mobPos = mobPiv.Position
+                                                local mobLook = mobPiv.LookVector
+                                                
+                                                local followPos = mobPos + (mobLook * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                                                local followDist = (followPos - hrp.Position).Magnitude
+                                                
+                                                -- Check if mob teleported away
+                                                local horizontalDist = (Vector2.new(mobPos.X, mobPos.Z) - Vector2.new(hrp.Position.X, hrp.Position.Z)).Magnitude
+                                                if horizontalDist > 15 then
+                                                    isLockedOnMob = false
+                                                    lastPositionedMob = nil
+                                                    -- Teleport up
+                                                    pcall(function()
+                                                        local currentHeight = hrp.Position.Y
+                                                        local maxHeight = 200
+                                                        local teleportUpAmount = 160
+                                                        
+                                                        local desiredHeight = currentHeight + teleportUpAmount
+                                                        if desiredHeight > maxHeight then
+                                                            desiredHeight = maxHeight
+                                                        end
+                                                        
+                                                        if desiredHeight > currentHeight then
+                                                            hrp.CFrame = CFrame.new(hrp.Position.X, desiredHeight, hrp.Position.Z)
+                                                        end
+                                                    end)
+                                                    break
+                                                end
+                                                
+                                                task.wait(0.1)
+                                            end
+                                            -- Ensure lock-on is cleared when loop ends
+                                            isLockedOnMob = false
+                                            lastPositionedMob = nil
+                                        end)
+                                    end
+                                end
+                            end)
+                        end
+
+                        lastPositionedMob = closestMob
+                    end
+
+                    -- Attack
+                    local desiredTarget = targetPosition or humanoidRootPart.Position
+                    if closestMob and closestMob.Parent then
+                        local mobPivotNow = closestMob:GetPivot()
+                        if mobPivotNow then
+                            desiredTarget = mobPivotNow.Position + (mobPivotNow.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                        end
+                    end
+                    local horizontalDistance = (Vector3.new(desiredTarget.X, 0, desiredTarget.Z) - Vector3.new(humanoidRootPart.Position.X, 0, humanoidRootPart.Position.Z)).Magnitude
+                    if horizontalDistance < 10 then
+                        if not (running and findClosestAttackingNPC()) then
+                            pcall(function()
+                                local args = {"Weapon"}
+                                ToolActivatedRemote:InvokeServer(unpack(args))
+                            end)
+                        end
+                    end
+                else
+                    -- No mob found, teleport down in teleport mode if at high altitude
+                    if farmingMode == 'Teleport' and humanoidRootPart.Position.Y > 50 then
+                        pcall(function()
+                            local groundHeight = isForgeWorld2 and 0 or 31.53 -- Default ground level
+                            -- Try to find actual ground height
+                            local raycastParams = RaycastParams.new()
+                            raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+                            raycastParams.FilterDescendantsInstances = {character}
+                            
+                            local raycastResult = workspace:Raycast(humanoidRootPart.Position, Vector3.new(0, -200, 0), raycastParams)
+                            if raycastResult then
+                                groundHeight = raycastResult.Position.Y + 5 -- 5 studs above ground
+                            end
+                            
+                            humanoidRootPart.CFrame = CFrame.new(humanoidRootPart.Position.X, groundHeight, humanoidRootPart.Position.Z)
+                        end)
+                    end
+                end
+            end)
+        end)
+    end
+
+    -- UI SECTIONS
+    AutoFarmTab:Section({ Title = 'Farming Configurations', Collapsible = true })
+
+    AutoFarmTab:CreateSlider({
+        Title = 'Farming Configurations',
+        Description = 'Adjust farming parameters',
+        Sliders = {
+            {
+                Title = 'Distance Offset',
+                Range = {-10, 20},
+                Increment = 1,
+                StarterValue = 5,
+                CallBack = function(value)
+                    distanceOffset = value
+                end,
+            },
+            {
+                Title = 'Height Offset',
+                Range = {-10, 20},
+                Increment = 1,
+                StarterValue = 0,
+                CallBack = function(value)
+                    heightOffset = value
+                end,
+            }
+        }
+    })
+
+    AutoFarmTab:Dropdown({
+        Title = 'Farming Mode',
+        Options = {'Tween', 'Teleport'},
+        Default = 'Tween',
+        CallBack = function(value)
+            farmingMode = value
+            
+            if value == 'Teleport' then
+                createSkyPlatform()
+                enableNoclipCam()
+            else
+                removeSkyPlatform()
+                enableNoclipCam()
+            end
+            
+            toggleAntiTeleport(value == 'Tween')
+        end,
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Look At Mob',
+        Value = false,
+        CallBack = function(v)
+            lookAtMobEnabled = v
+            if not v then
+                local camera = workspace.CurrentCamera
+                camera.CameraType = Enum.CameraType.Custom
+                camera.CameraSubject = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            end
+        end,
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Look At Rock',
+        Value = false,
+        CallBack = function(v)
+            lookAtRockEnabled = v
+            if not v then
+                local camera = workspace.CurrentCamera
+                camera.CameraType = Enum.CameraType.Custom
+                camera.CameraSubject = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            end
+        end,
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Avoid Player',
+        Value = false,
+        CallBack = function(v)
+            avoidPlayerEnabled = v
+        end,
+    })
+
+    AutoFarmTab:TextInput({
+        Title = 'Avoid Range',
+        PlaceHolder = 'Enter range (default: 20)',
+        ClearOnLost = false,
+        CallBack = function(text)
+            local num = tonumber(text)
+            if num and num > 0 then
+                avoidPlayerRange = num
+            end
+        end,
+    })
+
+    AutoFarmTab:Section({ Title = 'Auto Farm Features', Collapsible = true })
 
     -- Auto Parry Toggle
     AutoFarmTab:Toggle({
         Title = 'Auto Parry',
-        Description = 'Automatically parries attacking NPCs',
         Value = false,
         CallBack = function(Value)
             if Value then
@@ -366,6 +2659,31 @@ AutoFarmTab:Section({ Title = 'Auto Farm Features', Collapsible = true })
         end,
     })
 
+    -- Auto Dodge Toggle
+    AutoFarmTab:Toggle({
+        Title = 'Auto Dodge',
+        Value = false,
+        CallBack = function(Value)
+            if Value then
+                startAutoDodge()
+            else
+                stopAutoDodge()
+            end
+        end,
+    })
+
+    AutoFarmTab:TextInput({
+        Title = 'Dodge Delay',
+        PlaceHolder = 'Enter delay in seconds (default: 0.5)',
+        ClearOnLost = false,
+        CallBack = function(text)
+            local num = tonumber(text)
+            if num and num >= 0 then
+                dodgeDelay = num
+            end
+        end,
+    })
+
     -- Auto Equip Best Pickaxe Toggle
     AutoFarmTab:Toggle({
         Title = 'Auto Equip Best Pickaxe',
@@ -383,10 +2701,9 @@ AutoFarmTab:Section({ Title = 'Auto Farm Features', Collapsible = true })
     -- Auto Claim Index Toggle
     AutoFarmTab:Toggle({
         Title = 'Auto Claim Index',
-        Description = 'Automatically claims unclaimed codex entries',
+        Description = 'Automatically claims unclaimed ores and equipment from the codex',
         Value = false,
         CallBack = function(Value)
-            autoClaimIndexEnabled = Value
             if Value then
                 startAutoClaimIndex()
             else
@@ -395,1663 +2712,12 @@ AutoFarmTab:Section({ Title = 'Auto Farm Features', Collapsible = true })
         end,
     })
 
-    AutoFarmTab:Toggle({
-        Title = 'Auto Swing',
-        Description = 'Swings Pickaxe & Weapons',
-        Value = false,
-        CallBack = function(Value)
-            if Value then
-                -- Start auto swing loop
-                autoSwingConnection = task.spawn(function()
-                    while true do
-                        local player = game.Players.LocalPlayer
-                        local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
-                        if tool then
-                            local args
-                            if tool.Name:find("Pickaxe") then
-                                args = {"Pickaxe"}
-                            else
-                                args = {"Weapon"}
-                            end
-                            pcall(function()
-                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(unpack(args))
-                            end)
-                        end
-                        task.wait(0.1)
-                    end
-                end)
-            else
-                if autoSwingConnection then
-                    pcall(function()
-                        task.cancel(autoSwingConnection)
-                    end)
-                    autoSwingConnection = nil
-                end
-            end
-        end,
-    })
-
-    -- Auto Forge variables
-    local autoForgeEnabled = false
-    local forgeConnections = {}
-    local forgeHooked = false
-
-    local function startAutoForge()
-        if autoForgeEnabled then return end
-        autoForgeEnabled = true
-
-        -- Clean up any existing connections
-        for _, conn in pairs(forgeConnections) do
-            if conn then conn:Disconnect() end
-        end
-        forgeConnections = {}
-
-        task.spawn(function()
-            local Players = game:GetService("Players")
-            local LocalPlayer = Players.LocalPlayer
-            local PlayerGui = LocalPlayer and LocalPlayer:WaitForChild("PlayerGui")
-            local RunService = game:GetService("RunService")
-            local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-            repeat task.wait() until LocalPlayer.Character
-
-            local Controllers = ReplicatedStorage:WaitForChild("Controllers")
-            local ForgeCtrl = require(Controllers:WaitForChild("ForgeController"))
-
-            repeat task.wait(0.1) until ForgeCtrl and ForgeCtrl.Minigames
-
-            -- Hook MeltMinigame (Auto Pump)
-            if ForgeCtrl.Minigames.MeltMinigame then
-                local origMelt = ForgeCtrl.Minigames.MeltMinigame.Start
-                ForgeCtrl.Minigames.MeltMinigame.Start = function(s, d)
-                    if not autoForgeEnabled then return origMelt(s, d) end
-
-                    local v1 = workspace:GetServerTimeNow() - d.StartTime
-                    local startWait = workspace:GetServerTimeNow()
-                    task.wait(d.RequiredTime)
-                    local totalWait = workspace:GetServerTimeNow() - startWait
-                    return workspace:GetServerTimeNow() - v1 - totalWait
-                end
-            end
-
-            -- Hook PourMinigame (Auto Pour)
-            if ForgeCtrl.Minigames.PourMinigame then
-                local origPour = ForgeCtrl.Minigames.PourMinigame.Start
-                ForgeCtrl.Minigames.PourMinigame.Start = function(s, d)
-                    if not autoForgeEnabled then return origPour(s, d) end
-
-                    local v1 = workspace:GetServerTimeNow() - d.StartTime
-                    local startWait = workspace:GetServerTimeNow()
-                    task.wait(d.RequiredTime)
-                    local totalWait = workspace:GetServerTimeNow() - startWait
-                    return workspace:GetServerTimeNow() - v1 - totalWait
-                end
-            end
-
-            -- Auto Hammer setup
-            local trackedNotes = {}
-            local pendingNotes = {}
-            local childAddedConnection = nil
-
-            -- Hook HammerMinigame module
-            local HammerMinigameModule = Controllers:WaitForChild("ForgeController"):FindFirstChild("HammerMinigame")
-            if HammerMinigameModule then
-                local originalModule = require(HammerMinigameModule)
-                local originalCreateNote = originalModule.CreateNote
-
-                -- Setup ChildAdded listener on HammerMinigame GUI
-                local forgeGui = PlayerGui:WaitForChild("Forge")
-                local hammerMinigame = forgeGui:WaitForChild("HammerMinigame")
-
-                childAddedConnection = hammerMinigame.ChildAdded:Connect(function(child)
-                    if not autoForgeEnabled then return end
-
-                    task.defer(function()
-                        local frame = child:FindFirstChild("Frame")
-                        if not frame then return end
-
-                        local hasCircle = frame:FindFirstChild("Circle")
-                        local hasBorder = frame:FindFirstChild("Border")
-
-                        if hasCircle and hasBorder then
-                            -- Find matching pending note (oldest one)
-                            local noteData = table.remove(pendingNotes, 1)
-
-                            if noteData and not noteData.clicked then
-                                noteData.frame = child
-                                trackedNotes[child] = noteData
-
-                                -- Calculate exact delay until perfect moment
-                                local now = workspace:GetServerTimeNow()
-                                local delayTime = noteData.target - now
-
-                                if delayTime > 0 then
-                                    task.delay(delayTime, function()
-                                        if noteData.clicked or not autoForgeEnabled then return end
-
-                                        noteData.clicked = true
-
-                                        pcall(function()
-                                            for _, conn in pairs(getconnections(child.MouseButton1Click)) do
-                                                conn:Fire()
-                                            end
-                                        end)
-
-                                        trackedNotes[child] = nil
-                                    end)
-                                else
-                                    -- Already past target, click immediately
-                                    noteData.clicked = true
-
-                                    pcall(function()
-                                        for _, conn in pairs(getconnections(child.MouseButton1Click)) do
-                                            conn:Fire()
-                                        end
-                                    end)
-
-                                    trackedNotes[child] = nil
-                                end
-                            end
-                        end
-                    end)
-                end)
-
-                table.insert(forgeConnections, childAddedConnection)
-
-                -- Hook CreateNote to capture timing data
-                originalModule.CreateNote = function(self, arg2, arg3, arg4)
-                    if not autoForgeEnabled then
-                        return originalCreateNote(self, arg2, arg3, arg4)
-                    end
-
-                    local lifetime = arg2.Lifetime
-                    local spawnServerTime = workspace:GetServerTimeNow()
-                    local targetTime = spawnServerTime + lifetime * 25 / 44
-                    local timingIntervals = arg2.TimingIntervals or {}
-                    local perfectInterval = nil
-
-                    for _, interval in ipairs(timingIntervals) do
-                        if interval.Interval and (not perfectInterval or interval.Interval < perfectInterval) then
-                            perfectInterval = interval.Interval
-                        end
-                    end
-
-                    perfectInterval = perfectInterval or 0.05
-
-                    -- Queue the timing data
-                    local noteData = {
-                        target = targetTime,
-                        intervals = timingIntervals,
-                        perfectInterval = perfectInterval,
-                        lifetime = lifetime,
-                        frame = nil,
-                        clicked = false,
-                    }
-
-                    table.insert(pendingNotes, noteData)
-
-                    -- Cleanup old pending notes after lifetime
-                    task.delay(lifetime + 1, function()
-                        for i, note in ipairs(pendingNotes) do
-                            if note == noteData then
-                                table.remove(pendingNotes, i)
-                                break
-                            end
-                        end
-                    end)
-
-                    return originalCreateNote(self, arg2, arg3, arg4)
-                end
-            end
-
-            -- Main forge loop for auto-hammering molds
-            local forgeConnection = RunService.Heartbeat:Connect(function()
-                if not autoForgeEnabled then return end
-
-                local forgeGui = PlayerGui:FindFirstChild("Forge")
-                if not forgeGui then return end
-
-                local hammerMinigame = forgeGui:FindFirstChild("HammerMinigame")
-                if not hammerMinigame or not hammerMinigame.Visible then
-                    trackedNotes = {}
-                    return
-                end
-
-                pcall(function()
-                    -- Auto-hammer the mold
-                    for _, obj in pairs(workspace.Debris:GetChildren()) do
-                        if obj:IsA("Model") and obj.Name == "Mold" and obj:GetAttribute("IsDestroyed") ~= true then
-                            local clickDetector = obj:FindFirstChild("ClickDetector", true)
-                            if clickDetector then
-                                fireclickdetector(clickDetector)
-                            end
-                        end
-                    end
-
-                    -- Clean up old tracked notes
-                    for frame, _ in pairs(trackedNotes) do
-                        if not frame.Parent then
-                            trackedNotes[frame] = nil
-                        end
-                    end
-                end)
-            end)
-
-            local EndScreen = PlayerGui:WaitForChild("Forge"):WaitForChild("EndScreen")
-            
-            table.insert(forgeConnections, forgeConnection)
-            
-            -- Add monitoring for EndScreen to auto-accept
-            local endScreenConnection = EndScreen:GetPropertyChangedSignal("Visible"):Connect(function()
-                if not autoForgeEnabled then return end
-                if EndScreen.Visible then
-                    task.wait(0.5) -- Small delay
-                    if EndScreen.Stats and EndScreen.Stats.Visible then
-                        pcall(function()
-                            local acceptButton = EndScreen.Stats.Frame.AcceptButton
-                            if acceptButton and acceptButton.Visible then
-                                print("EndScreen monitoring: Found accept button, clicking...")
-                                for _, connection in pairs(getconnections(acceptButton.MouseButton1Up)) do
-                                    connection:Fire()
-                                end
-                                for _, connection in pairs(getconnections(acceptButton.MouseButton1Click)) do
-                                    connection:Fire()
-                                end
-                            end
-                        end)
-                    end
-                end
-            end)
-            
-            table.insert(forgeConnections, endScreenConnection)
-        end)
-    end
-
-    local function stopAutoForge()
-        autoForgeEnabled = false
-        for _, conn in pairs(forgeConnections) do
-            if conn then conn:Disconnect() end
-        end
-        forgeConnections = {}
-    end
-
-AutoFarmTab:Section({ Title = 'Forging', Collapsible = true })
-
--- Auto Minigames Toggle
-AutoFarmTab:Toggle({
-    Title = 'Auto Minigames',
-    Description = 'Automatically completes forge minigames (pump, pour, hammer)',
-    Value = false,
-    CallBack = function(Value)
-        if Value then
-            startAutoForge()
-        else
-            stopAutoForge()
-        end
-    end,
-})
-
-
-
-    -- Farming settings variables
-    local movementSpeed = 16
-    local distanceOffset = 5
-    local heightOffset = 0
-    local avoidPlayerEnabled = false
-    local avoidPlayerRange = 10
-    local avoidPlayerMiningEnabled = false
-    local selectedMobs = {}
-    local priorityMobs1 = {}
-    local priorityMobs2 = {}
-    local priorityMobs3 = {}
-    local otherMobs = {}
-    local priorityRocks1 = {}
-    local priorityRocks2 = {}
-    local priorityRocks3 = {}
-    local otherRocks = {}
-    local pickaxeCaveEnabled = false
-    local selectedCaveLocation = nil
-    local currentMobTween = nil
-    local currentMiningRock = nil -- Current rock being mined for ore monitoring
-    local oreFoundInCurrentRock = false -- Whether selected ore was found in current rock
-    local abandonedRocks = {} -- Rocks abandoned due to wrong ores, with timestamps
-    
-    -- Farm zone variables
-    local farmZoneEnabled = false
-    local centerX = 0
-    local centerY = 0
-    local centerZ = 0
-    local zoneRadius = 50
-    local zoneHeight = 20
-    local zoneVisualization = nil
-
-    -- Anti-teleport variables
-    local antiTeleportEnabled = false
-    local lastCF, heartbeatConnection
-    local movementResumeTime = 0
-
-    -- Ensure we delay movement for a short time after respawn to allow the game's respawn to settle
-    local player = Players.LocalPlayer
-    if player then
-        player.CharacterAdded:Connect(function(char)
-            -- Give the game 1 second to finish respawning before our movement resumes
-            movementResumeTime = tick() + 1
-            -- reset lastCF so anti-teleport won't try to revert to old positions
-            lastCF = nil
-        end)
-    end
-
-    local function startAntiTeleport()
-        lastCF = nil
-        respawnTime = 0
-        heartbeatConnection = RunService.Heartbeat:Connect(function()
-            local player = Players.LocalPlayer
-            local character = player.Character
-            if not character then
-                lastCF = nil
-                respawnTime = 0
-                return
-            end
-            local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
-            if not humanoidRootPart then return end
-            
-            local currentCF = humanoidRootPart.CFrame
-            if not lastCF then
-                lastCF = currentCF
-                -- mark movement resume time in case CharacterAdded wasn't fired before loop ran
-                movementResumeTime = tick() + 1
-                return
-            end
-            
-            -- Wait until movementResumeTime (set on respawn) before enforcing anti-teleport
-            if tick() < movementResumeTime then return end
-            
-            local distance = (currentCF.Position - lastCF.Position).Magnitude
-            if distance > 50 then
-                humanoidRootPart.CFrame = lastCF
-            elseif distance > 0 then
-                lastCF = currentCF
-            end
-        end)
-    end
-
-    local function stopAntiTeleport()
-        if heartbeatConnection then
-            heartbeatConnection:Disconnect()
-            heartbeatConnection = nil
-        end
-    end
-
-    local function enableNoclipCam()
-        local sc = (debug and debug.setconstant) or setconstant
-        local gc = (debug and debug.getconstants) or getconstants
-        if not sc or not getgc or not gc then
-            return
-        end
-        local speaker = Players.LocalPlayer
-        local pop = speaker.PlayerScripts.PlayerModule.CameraModule.ZoomController.Popper
-        for _, v in pairs(getgc()) do
-            if type(v) == 'function' and getfenv(v).script == pop then
-                for i, v1 in pairs(gc(v)) do
-                    if tonumber(v1) == .25 then
-                        sc(v, i, 0)
-                    end
-                end
-            end
-        end
-    end
-
-    local function disableNoclipCam()
-        local sc = (debug and debug.setconstant) or setconstant
-        local gc = (debug and debug.getconstants) or getconstants
-        if not sc or not getgc or not gc then
-            return
-        end
-        local speaker = Players.LocalPlayer
-        local pop = speaker.PlayerScripts.PlayerModule.CameraModule.ZoomController.Popper
-        for _, v in pairs(getgc()) do
-            if type(v) == 'function' and getfenv(v).script == pop then
-                for i, v1 in pairs(gc(v)) do
-                    if tonumber(v1) == 0 then
-                        sc(v, i, .25)
-                    end
-                end
-            end
-        end
-    end
-
-    -- Auto Kill variables
-    local autoKillEnabled = false
-
-    -- Mob lists for different worlds
-    local world1Mobs = {
-        "Zombie",
-        "Elite Zombie",
-        "Delver Zombie",
-        "Brute Zombie"
-    }
-
-    local world2Mobs = {
-        "Bomber",
-        "Skeleton Rogue",
-        "Axe Skeleton",
-        "Deathaxe Skeleton",
-        "Elite Rogue Skeleton",
-        "Elite Deathaxe Skeleton",
-        "Reaper",
-        "Slime",
-        "Blazing Slime"
-    }
-
-    -- Shared parry variable
-    local activeBlock = false
-
-    -- Farm zone helper functions
-    local function isPositionInZone(position)
-        if not farmZoneEnabled then return true end
-        local center = Vector3.new(centerX, centerY, centerZ)
-        local distance = (position - center).Magnitude
-        local heightDiff = math.abs(position.Y - centerY)
-        return distance <= zoneRadius and heightDiff <= (zoneHeight / 2)
-    end
-
-    local function createZoneVisualization()
-        if zoneVisualization then destroyZoneVisualization() end
-
-        local center = Vector3.new(centerX, centerY, centerZ)
-        local color = Color3.fromRGB(0, 120, 255)
-        local segments = 32
-
-        -- Create holder part at center
-        zoneVisualization = Instance.new("Part")
-        zoneVisualization.Size = Vector3.new(1, 1, 1)
-        zoneVisualization.Transparency = 1
-        zoneVisualization.CanCollide = false
-        zoneVisualization.Anchored = true
-        zoneVisualization.Position = center
-        zoneVisualization.Parent = workspace
-
-        -- Function to create beam
-        local function createBeam(a0, a1)
-            local beam = Instance.new("Beam")
-            beam.Attachment0 = a0
-            beam.Attachment1 = a1
-            beam.FaceCamera = true
-            beam.Width0 = 0.25
-            beam.Width1 = 0.25
-            beam.Color = ColorSequence.new(color)
-            beam.LightEmission = 1
-            beam.LightInfluence = 0
-            beam.Transparency = NumberSequence.new(0)
-            beam.ZOffset = 10 -- Increased to render more on top
-            beam.Parent = zoneVisualization
-        end
-
-        -- Create bottom ring
-        local bottomAttachments = {}
-        for i = 1, segments do
-            local angle = (i / segments) * math.pi * 2
-            local x = math.cos(angle) * zoneRadius
-            local z = math.sin(angle) * zoneRadius
-            local y = -zoneHeight / 2
-
-            local attach = Instance.new("Attachment")
-            attach.Position = Vector3.new(x, y, z)
-            attach.Parent = zoneVisualization
-            table.insert(bottomAttachments, attach)
-        end
-
-        -- Create top ring
-        local topAttachments = {}
-        for i = 1, segments do
-            local angle = (i / segments) * math.pi * 2
-            local x = math.cos(angle) * zoneRadius
-            local z = math.sin(angle) * zoneRadius
-            local y = zoneHeight / 2
-
-            local attach = Instance.new("Attachment")
-            attach.Position = Vector3.new(x, y, z)
-            attach.Parent = zoneVisualization
-            table.insert(topAttachments, attach)
-        end
-
-        -- Connect bottom ring
-        for i = 1, #bottomAttachments do
-            local current = bottomAttachments[i]
-            local nextAttach = bottomAttachments[i % #bottomAttachments + 1]
-            createBeam(current, nextAttach)
-        end
-
-        -- Connect top ring
-        for i = 1, #topAttachments do
-            local current = topAttachments[i]
-            local nextAttach = topAttachments[i % #topAttachments + 1]
-            createBeam(current, nextAttach)
-        end
-
-        -- Connect top and bottom rings with vertical beams
-        for i = 1, segments do
-            createBeam(bottomAttachments[i], topAttachments[i])
-        end
-    end
-
-    local function destroyZoneVisualization()
-        if zoneVisualization then
-            zoneVisualization:Destroy()
-            zoneVisualization = nil
-        end
-    end
-
-    local function updateZoneVisualization()
-        if farmZoneEnabled then
-            destroyZoneVisualization()
-            createZoneVisualization()
-        end
-    end
-
-    -- Function to check if a position is too close to other players
-    local function isNearOtherPlayers(position)
-        if not avoidPlayerEnabled then 
-            return false 
-        end
-        
-        local players = game:GetService("Players")
-        local localPlayer = players.LocalPlayer
-        local playerCount = 0
-        
-        for _, player in pairs(players:GetPlayers()) do
-            if player ~= localPlayer and player.Character then
-                local hrp = player.Character:FindFirstChild("HumanoidRootPart")
-                if hrp then
-                    playerCount = playerCount + 1
-                    local distance = (position - hrp.Position).Magnitude
-                    if distance <= avoidPlayerRange then
-                        return true
-                    end
-                end
-            end
-        end
-        return false
-    end
-
-    -- Function to check if local player should move away from other players
-    local function shouldAvoidPlayers()
-        if not avoidPlayerEnabled then return false end
-        
-        local players = game:GetService("Players")
-        local localPlayer = players.LocalPlayer
-        local character = localPlayer.Character
-        if not character then return false end
-        
-        local hrp = character:FindFirstChild("HumanoidRootPart")
-        if not hrp then return false end
-        
-        for _, player in pairs(players:GetPlayers()) do
-            if player ~= localPlayer and player.Character then
-                local otherHrp = player.Character:FindFirstChild("HumanoidRootPart")
-                if otherHrp then
-                    local distance = (hrp.Position - otherHrp.Position).Magnitude
-                    if distance <= avoidPlayerRange then
-                        return otherHrp.Position -- Return the position to move away from
-                    end
-                end
-            end
-        end
-        return false
-    end
-
-    -- Function to move away from a threatening player
-    local function moveAwayFromPlayer(threatPosition)
-        local players = game:GetService("Players")
-        local localPlayer = players.LocalPlayer
-        local character = localPlayer.Character
-        if not character then return end
-        
-        local hrp = character:FindFirstChild("HumanoidRootPart")
-        if not hrp then return end
-        
-        -- Calculate direction away from the threat
-        local awayDirection = (hrp.Position - threatPosition).Unit
-        local targetPosition = hrp.Position + (awayDirection * (avoidPlayerRange + 10)) -- Move well beyond the range
-        
-        -- Cancel any existing tweens
-        if currentMobTween then
-            currentMobTween:Cancel()
-            currentMobTween = nil
-        end
-        if currentMiningTween then
-            currentMiningTween:Cancel()
-            currentMiningTween = nil
-        end
-        
-        -- Move away instantly
-        hrp.CFrame = CFrame.new(targetPosition)
-        lastCF = hrp.CFrame
-        
-        -- Clear velocities
-        hrp.Velocity = Vector3.new(0, 0, 0)
-        hrp.RotVelocity = Vector3.new(0, 0, 0)
-        hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-        hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-    end
-
-    local function findClosestMobInZone(selectedMobs)
-        local living = workspace:FindFirstChild("Living")
-        if not living then return nil end
-
-        local player = Players.LocalPlayer
-        if not player or not player.Character then return nil end
-
-        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
-        if not hrp then return nil end
-
-        local closestMob = nil
-        local closestDistance = math.huge
-
-        for _, mobModel in pairs(living:GetChildren()) do
-            if mobModel:IsA("Model") and mobModel:GetAttribute("IsNpc") then
-                -- Check if mob is alive
-                local mobHumanoid = mobModel:FindFirstChildOfClass("Humanoid")
-                if not mobHumanoid or mobHumanoid.Health <= 0 then
-                    continue
-                end
-
-                local mobName = mobModel.Name
-                -- Strip numbers from end of name (e.g., "Zombie12345" -> "Zombie")
-                -- Also remove spaces and make lowercase for better matching
-                local baseName = string.lower( (mobName:match("^(.-)%d*$") or mobName):gsub("%s+", "") )
-
-                -- Check if mob matches selection criteria
-                local mobMatches = false
-                if #selectedMobs == 0 then
-                    -- No specific mobs selected, accept any mob
-                    mobMatches = true
-                else
-                    -- Check if this mob is in the selected list
-                    for _, selectedName in ipairs(selectedMobs) do
-                        local cleanSelected = string.lower(selectedName:gsub("%s+", ""))
-                        if baseName == cleanSelected then
-                            mobMatches = true
-                            break
-                        end
-                    end
-                end
-
-                if mobMatches then
-                    local mobPivot = mobModel:GetPivot()
-                    if mobPivot then
-                        -- Check if mob is within farm zone
-                        if farmZoneEnabled and not isPositionInZone(mobPivot.Position) then
-                            continue -- Skip mobs outside zone
-                        end
-
-                        local distance = (mobPivot.Position - hrp.Position).Magnitude
-                        if distance < closestDistance then
-                            closestDistance = distance
-                            closestMob = mobModel
-                        end
-                    end
-                end
-            end
-        end
-
-        return closestMob
-    end
-
-    local function equipPickaxe(pickaxeName)
-        local args = {
-            {
-                Runes = {
-                    {
-                        IsEmpty = true
-                    }
-                },
-                Name = pickaxeName
-            }
-        }
-        pcall(function()
-            game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("CharacterService"):WaitForChild("RF"):WaitForChild("EquipItem"):InvokeServer(table.unpack(args))
-        end)
-    end
-
-    -- Auto Kill variables
-    local autoKillConnection = nil
-    local noclipConnection = nil
-    local autoEquipConnection = nil
-    local equippedWeapon = nil
-
-    local function startAutoKill()
-        if autoKillConnection then autoKillConnection:Disconnect() end
-        if noclipConnection then noclipConnection:Disconnect() end
-        
-        enableNoclipCam()
-        
-        -- Equip weapon immediately when starting
-        local function equipWeaponFromHotbar()
-            pcall(function()
-                local player = Players.LocalPlayer
-                if not player or not player.Backpack or not player.Character then return end
-                local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-                if not humanoid then return end
-                -- Find weapon tool in backpack
-                for _, tool in pairs(player.Backpack:GetChildren()) do
-                    if tool:IsA("Tool") and (tool.Name == "Weapon" or Equipments.Items.Weapon[tool.Name]) then
-                        humanoid:EquipTool(tool)
-                        task.wait(0.1)
-                        local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
-                        if equippedTool then
-                            equippedWeapon = equippedTool
-                        end
-                        return
-                    end
-                end
-            end)
-        end
-        
-        equipWeaponFromHotbar()
-        
-        -- Enable full noclip
-        noclipConnection = RunService.Stepped:Connect(function()
-            if not autoKillEnabled then return end
-            
-            pcall(function()
-                local player = Players.LocalPlayer
-                local character = player.Character
-                if not character then return end
-                
-                local humanoid = character:FindFirstChild("Humanoid")
-                if humanoid then
-                    humanoid.PlatformStand = false
-                end
-                
-                -- Ensure weapon is equipped when Auto Kill starts
-                local function equipWeaponFromHotbar()
-                    pcall(function()
-                        local player = Players.LocalPlayer
-                        if not player or not player.Backpack or not player.Character then return end
-                        local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-                        if not humanoid then return end
-                        -- If already holding a tool, prefer keeping it
-                        local currentTool = player.Character:FindFirstChildWhichIsA("Tool")
-                        if currentTool then
-                            return
-                        end
-                        -- Find weapon tool in backpack
-                        for _, tool in pairs(player.Backpack:GetChildren()) do
-                            if tool:IsA("Tool") and (tool.Name == "Weapon" or Equipments.Items.Weapon[tool.Name]) then
-                                humanoid:EquipTool(tool)
-                                task.wait(0.1)
-                                local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
-                                if equippedTool then
-                                    equippedWeapon = equippedTool
-                                end
-                                return
-                            end
-                        end
-                    end)
-                end
-
-                -- equip now and monitor to re-equip if unequipped
-                equipWeaponFromHotbar()
-                if autoEquipConnection then autoEquipConnection:Disconnect(); autoEquipConnection = nil end
-                local autoEquipAcc = 0
-                autoEquipConnection = RunService.Heartbeat:Connect(function(dt)
-                    -- check only once per 0.1 second to be more responsive
-                    autoEquipAcc = autoEquipAcc + dt
-                    if autoEquipAcc < 0.1 then return end
-                    autoEquipAcc = 0
-                    pcall(function()
-                        if not autoKillEnabled then return end
-                        local player = Players.LocalPlayer
-                        if not player or not player.Character then return end
-                        local currentTool = player.Character:FindFirstChildWhichIsA("Tool")
-                        if not currentTool then
-                            -- Try to re-equip the last equipped weapon if still in backpack
-                            if equippedWeapon and equippedWeapon.Parent == player.Backpack then
-                                player.Character.Humanoid:EquipTool(equippedWeapon)
-                            else
-                                -- Find weapon tool in backpack
-                                for _, tool in pairs(player.Backpack:GetChildren()) do
-                                    if tool:IsA("Tool") and (tool.Name == "Weapon" or Equipments.Items.Weapon[tool.Name]) then
-                                        player.Character.Humanoid:EquipTool(tool)
-                                        task.wait(0.1)
-                                        local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
-                                        if equippedTool then
-                                            equippedWeapon = equippedTool
-                                        end
-                                        return
-                                    end
-                                end
-                            end
-                        end
-                    end)
-                end)
-                -- Disable collision on ALL parts including legs, arms, torso, head, etc.
-                for _, part in pairs(character:GetDescendants()) do
-                    if part:IsA("BasePart") or part:IsA("Part") or part:IsA("MeshPart") then
-                        part.CanCollide = false
-                        part.Velocity = Vector3.new(0, 0, 0)
-                        part.RotVelocity = Vector3.new(0, 0, 0)
-                    end
-                end
-                
-                -- Also disable collision on accessories
-                for _, accessory in pairs(character:GetChildren()) do
-                    if accessory:IsA("Accessory") then
-                        local handle = accessory:FindFirstChild("Handle")
-                        if handle and handle:IsA("BasePart") then
-                            handle.CanCollide = false
-                        end
-                    end
-                end
-            end)
-        end)
-        
-        autoKillConnection = RunService.Heartbeat:Connect(function()
-            if not autoKillEnabled then return end
-            
-            -- Wait until movementResumeTime (set on respawn) before starting movement
-            if tick() < movementResumeTime then return end
-            
-            pcall(function()
-                local player = Players.LocalPlayer
-                local character = player.Character
-                if not character then return end
-                
-                local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
-                local humanoid = character:FindFirstChild("Humanoid")
-                if not humanoid or not humanoidRootPart then return end
-                
-                -- Check if we need to avoid other players
-                local threatPosition = shouldAvoidPlayers()
-                if threatPosition then
-                    moveAwayFromPlayer(threatPosition)
-                    return -- Don't do normal farming while avoiding players
-                end
-                
-                local living = workspace:FindFirstChild("Living")
-                if not living then return end
-                
-                -- Find closest mob within zone (prioritizing selected mobs)
-                local closestMob = findClosestMobInZone(priorityMobs1)
-                if not closestMob then
-                    closestMob = findClosestMobInZone(priorityMobs2)
-                end
-                if not closestMob then
-                    closestMob = findClosestMobInZone(priorityMobs3)
-                end
-                if not closestMob then
-                    closestMob = findClosestMobInZone(otherMobs)
-                end
-
-                -- Check if current target mob is still in zone
-                if closestMob and farmZoneEnabled then
-                    local mobPos = closestMob:GetPivot().Position
-                    if not isPositionInZone(mobPos) then
-                        closestMob = nil
-                    end
-                end
-
-                if closestMob then
-                    -- Re-check if mob is still alive
-                    local mobHumanoid = closestMob:FindFirstChildOfClass("Humanoid")
-                    if not mobHumanoid or mobHumanoid.Health <= 0 then
-                        return
-                    end
-                    
-                    -- Cancel any existing tween
-                    if currentMobTween then
-                        currentMobTween:Cancel()
-                        currentMobTween = nil
-                    end
-                    
-                    local mobPivot = closestMob:GetPivot()
-                    local mobPosition = mobPivot.Position
-                    local mobLookVector = mobPivot.LookVector
-                    
-                    -- Lock position to mob: stay at distance offset in FRONT of mob's facing direction, with height offset
-                    local targetPosition = mobPosition + (mobLookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
-                    
-                    -- Calculate distance to target
-                    local distance = (targetPosition - humanoidRootPart.Position).Magnitude
-                    
-                    local closestDistance = (mobPosition - humanoidRootPart.Position).Magnitude
-                    
-                    if distance > 1 then
-                        if closestDistance < 30 and tick() >= movementResumeTime then
-                            -- Teleport to target position if mob is close and we're allowed to move after respawn
-                            humanoidRootPart.CFrame = CFrame.new(targetPosition, mobPosition)
-                            lastCF = humanoidRootPart.CFrame
-                            
-                            -- Clear all velocities to prevent physics interference
-                            humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-                            
-                            -- Attack immediately
-                            pcall(function()
-                                local args = {"Weapon"}
-                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(table.unpack(args))
-                            end)
-                            
-                            return
-                        else
-                            -- If we just respawned or teleport not allowed, tween to target instead
-                            local tweenTime = math.max(distance / movementSpeed, 0.1) -- Use farming movement speed
-                            local tweenInfo = TweenInfo.new(tweenTime, Enum.EasingStyle.Linear)
-                            currentMobTween = TweenService:Create(humanoidRootPart, tweenInfo, {CFrame = CFrame.new(targetPosition, mobPosition)})
-                            currentMobTween:Play()
-                        end
-                    else
-                        -- At target position, face mob
-                        humanoidRootPart.CFrame = CFrame.new(targetPosition, mobPosition)
-                        lastCF = humanoidRootPart.CFrame
-                        
-                        -- Clear all velocities to prevent physics interference
-                        humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                        humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                        humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                        humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-                        
-                        -- Attack when close
-                        if not activeBlock then
-                            pcall(function()
-                                local args = {"Weapon"}
-                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(table.unpack(args))
-                            end)
-                        end
-                    end
-                end
-            end)
-        end)
-    end
-    
-    local function stopAutoKill()
-        disableNoclipCam()
-        
-        if autoKillConnection then
-            autoKillConnection:Disconnect()
-            autoKillConnection = nil
-        end
-        
-        if noclipConnection then
-            noclipConnection:Disconnect()
-            noclipConnection = nil
-        end
-        if autoEquipConnection then
-            autoEquipConnection:Disconnect()
-            autoEquipConnection = nil
-        end
-        
-        -- Cancel any active tween
-        if currentMobTween then
-            currentMobTween:Cancel()
-            currentMobTween = nil
-        end
-        
-        -- Reset camera
-        local camera = workspace.CurrentCamera
-        camera.CameraType = Enum.CameraType.Custom
-        
-        -- Reset movement speed and collision
-        pcall(function()
-            local player = Players.LocalPlayer
-            if player.Character then
-                local humanoid = player.Character:FindFirstChild("Humanoid")
-                if humanoid then
-                    humanoid.WalkSpeed = 16
-                    humanoid.PlatformStand = false
-                end
-                
-                -- Re-enable collision
-                for _, part in pairs(player.Character:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        part.CanCollide = true
-                    end
-                end
-            end
-        end)
-    end
-
-
-    _G.selectedOres = _G.selectedOres or {}
-    _G.oreAmounts = _G.oreAmounts or {}
-    _G.selectedItemType = _G.selectedItemType or "Weapon"
-
-    -- Forge Automation Controls (global for Forge module access)
-    _G.selectedItemType = "Weapon"
-    _G.selectedOres = {"", "", "", ""} -- 4 ore selections
-    _G.oreAmounts = {"3", "0", "0", "0"} -- Default amounts
-    local function startForgeAutomation()
-        if forgeAutomationConnection then 
-            forgeAutomationConnection:Disconnect()
-        end
-        
-        forgeAutomationConnection = task.spawn(function()
-            while autoStartForgeEnabled do
-                -- Check if forge is open and ready
-                local success, ForgeCtrl = pcall(function()
-                    local Controllers = game.ReplicatedStorage:WaitForChild("Controllers")
-                    return require(Controllers:WaitForChild("ForgeController"))
-                end)
-                
-                if not success then
-                    task.wait(1)
-                elseif not ForgeCtrl then
-                    task.wait(1)
-                elseif not ForgeCtrl.Station then
-                    task.wait(1)
-                elseif not game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge") or not game.Players.LocalPlayer.PlayerGui.Forge.Enabled then
-                    pcall(function()
-                        local ProximityService = Knit.GetService("ProximityService")
-                        ProximityService:Forge(workspace.Proximity.Forge)
-                    end)
-                    task.wait(2) -- Wait for forge to open
-                else
-                    -- Check if a forge is currently in progress
-                    local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
-                    local forgeInProgress = forgeGui and forgeGui.Enabled and not forgeGui.EndScreen.Visible
-                    
-                    if forgeInProgress then
-                        
-                        -- Wait for current forge to complete or timeout
-                        local startTime = tick()
-                        local maxWaitTime = 300 -- 5 minutes max wait
-                        
-                        while (tick() - startTime) < maxWaitTime do
-                            -- Check if EndScreen is visible (forge completed)
-                            if forgeGui and forgeGui.EndScreen.Visible then
-                                break
-                            end
-                            
-                            task.wait(0.5)
-                        end
-                        
-                        if (tick() - startTime) >= maxWaitTime then
-                        else
-                            -- Wait a bit after completion before starting new forge
-                            task.wait(2)
-                        end
-                    end
-                    
-                    -- Build ores table
-                    print("Building ores table...")
-                    local oresTable = {}
-                    for i = 1, 4 do
-                        local oreName = _G.selectedOres[i]
-                        local amount = tonumber(_G.oreAmounts[i]) or 0
-                        print("Ore " .. i .. ": " .. (oreName or "nil") .. " x " .. amount)
-                        if oreName and oreName ~= "" and amount > 0 then
-                            oresTable[oreName] = amount
-                        end
-                    end
-                    
-                    -- Check inventory and filter to available ores
-                    local inventory = getPlayerInventory()
-                    if not inventory then
-                        print("[AutoFarm] inventory unavailable, retrying...")
-                        task.wait(1)
-                    else
-                        -- Filter to only available ores
-                        for oreName, requiredAmount in pairs(oresTable) do
-                            local available = inventory[oreName] or 0
-                            if available < requiredAmount then
-                                print("Not enough " .. oreName .. " (have " .. available .. ", need " .. requiredAmount .. ") - skipping")
-                                oresTable[oreName] = nil
-                            end
-                        end
-                        
-                        -- Recalculate total ores
-                        local totalOres = 0
-                        for _, amount in pairs(oresTable) do
-                            totalOres = totalOres + amount
-                        end
-                        
-                        if totalOres >= 3 then
-                            print("Using available ores: " .. totalOres .. " total")
-                            
-                            -- Get the Forge UI module to properly select ores
-                            local success, ForgeModule = pcall(function()
-                                local UIController = Knit.GetController("UIController")
-                                return UIController.Modules.Forge
-                            end)
-                            
-                            if success and ForgeModule then
-                                print("ForgeModule loaded successfully")
-                                
-                                -- Clear existing ores
-                                print("Clearing existing ores...")
-                                ForgeModule.addedOres = {}
-                                local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
-                                if forgeGui and forgeGui.OreSelect and forgeGui.OreSelect.Forge and forgeGui.OreSelect.Forge.Ores then
-                                    for _, frame in pairs(forgeGui.OreSelect.Forge.Ores:GetChildren()) do
-                                        if frame:IsA("GuiObject") then
-                                            frame:Destroy()
-                                        end
-                                    end
-                                end
-                                
-                                -- Set item type
-                                local itemType = _G.selectedItemType or "Weapon"
-                                print("Setting item type to: " .. itemType)
-                                ForgeModule:SelectItemType(itemType)
-                                
-                                -- Add ores
-                                print("Adding ores...")
-                                for oreName, amount in pairs(oresTable) do
-                                    print("Adding " .. amount .. "x " .. oreName)
-                                    for i = 1, amount do
-                                        ForgeModule:AddOre(oreName)
-                                        task.wait(0.1)
-                                    end
-                                end
-                                
-                                -- Verify ores were added
-                                local actualTotal = 0
-                                for oreName, count in pairs(ForgeModule.addedOres) do
-                                    actualTotal = actualTotal + count
-                                    print("Added: " .. oreName .. " x" .. count)
-                                end
-                                print("Total ores added: " .. actualTotal)
-                                
-                                if actualTotal >= 3 then
-                                    -- Start forge
-                                    print("Starting forge...")
-                                    task.wait(0.5)
-                                    
-                                    local success, err = pcall(function()
-                                        local forgeButton = game.Players.LocalPlayer.PlayerGui:WaitForChild("Forge").OreSelect.Forge
-                                        for _, connection in pairs(getconnections(forgeButton.MouseButton1Click)) do
-                                            connection:Fire()
-                                        end
-                                    end)
-                                    
-                                    if success then
-                                        print("✅ Forge started successfully!")
-                                        
-                                        -- Wait for forge to complete - check for EndScreen or timeout
-                                        local startTime = tick()
-                                        local maxWaitTime = 300 -- 5 minutes max wait
-                                        
-                                        while (tick() - startTime) < maxWaitTime do
-                                            -- Check if EndScreen is visible (forge completed)
-                                            local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
-                                            if forgeGui and forgeGui.EndScreen.Visible then
-                                                print("Forge completed, auto-accepting...")
-                                                -- Try to click the accept button automatically
-                                                pcall(function()
-                                                    local acceptButton = forgeGui.EndScreen.Stats.Frame.AcceptButton
-                                                    if acceptButton and acceptButton.Visible then
-                                                        print("Found accept button, clicking...")
-                                                        
-                                                        -- Method 1: Fire MouseButton1Up connections
-                                                        for _, connection in pairs(getconnections(acceptButton.MouseButton1Up)) do
-                                                            connection:Fire()
-                                                        end
-                                                        
-                                                        -- Method 2: Fire MouseButton1Click connections (backup)
-                                                        for _, connection in pairs(getconnections(acceptButton.MouseButton1Click)) do
-                                                            connection:Fire()
-                                                        end
-                                                        
-                                                        -- Method 3: Simulate input (additional backup)
-                                                        task.spawn(function()
-                                                            local VirtualInputManager = game:GetService("VirtualInputManager")
-                                                            local buttonPos = acceptButton.AbsolutePosition
-                                                            local buttonSize = acceptButton.AbsoluteSize
-                                                            local clickX = buttonPos.X + buttonSize.X / 2
-                                                            local clickY = buttonPos.Y + buttonSize.Y / 2
-                                                            
-                                                            VirtualInputManager:SendMouseButtonEvent(clickX, clickY, 0, true, game, 0)
-                                                            task.wait(0.1)
-                                                            VirtualInputManager:SendMouseButtonEvent(clickX, clickY, 0, false, game, 0)
-                                                        end)
-                                                        
-                                                        print("✓ Auto-accepted forged item!")
-                                                    else
-                                                        print("Accept button not found or not visible, using EndForge...")
-                                                        local ForgeService = Knit.GetService("ForgeService")
-                                                        ForgeService.RF.EndForge:InvokeServer()
-                                                    end
-                                                end)
-                                                break
-                                            end
-                                            
-                                            task.wait(0.5)
-                                        end
-                                        
-                                        if (tick() - startTime) >= maxWaitTime then
-                                            warn("Forge timed out after 5 minutes")
-                                        end
-                                        
-                                        -- Wait a bit before checking again
-                                        task.wait(1)
-                                    else
-                                        warn("❌ Failed to start forge:", err)
-                                        task.wait(1)
-                                    end
-                                else
-                                    print("Not enough ores added: " .. actualTotal)
-                                    task.wait(1)
-                                end
-                            else
-                                print("Failed to load ForgeModule")
-                                task.wait(1)
-                            end
-                        else
-                            print("Not enough available ores selected (need at least 3)")
-                            task.wait(5)
-                        end
-                    end
-                end
-            end
-        end)
-    end
-
-    local function stopForgeAutomation()
-        if forgeAutomationConnection then
-            task.cancel(forgeAutomationConnection)
-            forgeAutomationConnection = nil
-        end
-    end
-
-    -- Open Forge Button
-    AutoFarmTab:Button({
-        Title = 'Open Forge',
-        Description = 'Opens the forge interface',
-        CallBack = function()
-            local ProximityService = Knit.GetService("ProximityService")
-            ProximityService:Forge(workspace.Proximity.Forge)
-        end,
-    })
-
-    -- All ores in the game
-    local allOres = {
-        -- General
-        "Stone", "Sand Stone", "Copper", "Iron", "Tin", "Silver", "Gold", "Platinum",
-        "Starite", "Galaxite", "Fichillium", "Fichilliumorite",
-        -- Island 1
-        "Poopite", "Bananite", "Cardboardite", "Mushroomite", "Aite", "Grass",
-        -- Island 2
-        "Cobalt", "Titanium", "Lapis Lazuli", "Quartz", "Amethyst", "Topaz",
-        "Diamond", "Sapphire", "Cuprite", "Emerald", "Ruby", "Rivalite",
-        "Uranium", "Mythril", "Eye Ore", "Lightite", "Volcanic Rock",
-        "Obsidian", "Fireite", "Magmaite", "Demonite", "Darkryte",
-        "Boneite", "Dark Boneite", "Slimite",
-        -- Crystals
-        "Crimson Crystal", "Blue Crystal", "Green Crystal", "Orange Crystal",
-        "Magenta Crystal", "Arcane Crystal", "Rainbow Crystal"
-    }
-
-    AutoFarmTab:Dropdown({
-        Title = 'Select Type Item',
-        Options = {"Weapon", "Armor"},
-        PlaceHolder = 'Select item type...',
-        CallBack = function(selected)
-            _G.selectedItemType = selected
-            print("Selected item type: " .. (selected or "nil"))
-        end,
-    })
-
-    -- Ore selection dropdowns
-    for i = 1, 4 do
-        AutoFarmTab:Row({
-            {
-                Type = "Dropdown",
-                Title = 'Select Item ' .. i,
-                Options = allOres,
-                PlaceHolder = 'Select ore ' .. i .. '...',
-                CallBack = function(selected)
-                    _G.selectedOres[i] = selected or ""
-                    print("Selected ore " .. i .. ": " .. (selected or "nil"))
-                end,
-            },
-            {
-                Type = "TextInput",
-                Title = 'Amount ' .. i,
-                PlaceHolder = 'Enter amount...',
-                ClearOnLost = false,
-                NumbersOnly = true,
-                CallBack = function(value)
-                    _G.oreAmounts[i] = value
-                    print("Amount " .. i .. ": " .. (value or "nil"))
-                end,
-            }
-        })
-    end
-
-    AutoFarmTab:Button({
-        Title = 'Start Quick Forge',
-        Description = 'Forge with selected ores',
-        CallBack = function()
-            print("=== Quick Forge Starting ===")
-            print("Item Type: " .. (_G.selectedItemType or "Weapon"))
-            
-            -- Build ores table
-            local oresTable = {}
-            for i = 1, 4 do
-                local oreName = _G.selectedOres[i]
-                local amount = tonumber(_G.oreAmounts[i]) or 0
-                print("Ore " .. i .. ": " .. (oreName or "nil") .. " x " .. amount)
-                if oreName and oreName ~= "" and amount > 0 then
-                    oresTable[oreName] = amount
-                end
-            end
-            
-            -- Check if we have enough ores
-            local totalOres = 0
-            for _, amount in pairs(oresTable) do
-                totalOres = totalOres + amount
-            end
-            
-            if totalOres < 3 then
-                print("Not enough ores selected (need at least 3)")
-                return
-            end
-            
-            -- Open forge if not already open
-            local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
-            if not forgeGui or not forgeGui.Enabled then
-                print("Opening forge...")
-                local success, err = pcall(function()
-                    local ProximityService = Knit.GetService("ProximityService")
-                    ProximityService:Forge(workspace.Proximity.Forge)
-                end)
-                
-                if not success then
-                    warn("Failed to open forge:", err)
-                    return
-                end
-                
-                task.wait(2)
-            end
-            
-            -- Get controllers
-            local success, UIController = pcall(function()
-                return Knit.GetController("UIController")
-            end)
-            
-            if not success or not UIController then
-                warn("Failed to get UIController")
-                return
-            end
-            
-            local ForgeModule = UIController.Modules.Forge
-            if not ForgeModule then
-                warn("Forge module not loaded")
-                return
-            end
-            
-            -- Check inventory
-            local inventory = getPlayerInventory()
-            if not inventory then
-                warn("Failed to get inventory")
-                return
-            end
-            
-            -- Filter to only available ores
-            for oreName, requiredAmount in pairs(oresTable) do
-                local available = inventory[oreName] or 0
-                if available < requiredAmount then
-                    print("Not enough " .. oreName .. " (have " .. available .. ", need " .. requiredAmount .. ") - skipping")
-                    oresTable[oreName] = nil
-                end
-            end
-            
-            -- Recalculate total ores
-            local totalOres = 0
-            for _, amount in pairs(oresTable) do
-                totalOres = totalOres + amount
-            end
-            
-            if totalOres < 3 then
-                print("Not enough available ores selected (need at least 3)")
-                return
-            end
-            
-            print("Using available ores: " .. totalOres .. " total")
-            
-            -- Clear existing ores
-            print("Clearing existing ores...")
-            ForgeModule.addedOres = {}
-            local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
-            if forgeGui and forgeGui.OreSelect and forgeGui.OreSelect.Forge and forgeGui.OreSelect.Forge.Ores then
-                for _, frame in pairs(forgeGui.OreSelect.Forge.Ores:GetChildren()) do
-                    if frame:IsA("GuiObject") then
-                        frame:Destroy()
-                    end
-                end
-            end
-            
-            -- Set item type
-            local itemType = _G.selectedItemType or "Weapon"
-            print("Setting item type to: " .. itemType)
-            ForgeModule:SelectItemType(itemType)
-            
-            -- Add ores
-            print("Adding ores...")
-            for oreName, amount in pairs(oresTable) do
-                print("Adding " .. amount .. "x " .. oreName)
-                for i = 1, amount do
-                    ForgeModule:AddOre(oreName)
-                    task.wait(0.1)
-                end
-            end
-            
-            -- Verify ores were added
-            local actualTotal = 0
-            for oreName, count in pairs(ForgeModule.addedOres) do
-                actualTotal = actualTotal + count
-                print("Added: " .. oreName .. " x" .. count)
-            end
-            print("Total ores added: " .. actualTotal)
-            
-            if actualTotal < 3 then
-                warn("Failed to add enough ores! Only added: " .. actualTotal)
-                return
-            end
-            
-            -- Start forge
-            print("Starting forge...")
-            task.wait(0.5)
-            
-            local success, err = pcall(function()
-                local forgeButton = game.Players.LocalPlayer.PlayerGui:WaitForChild("Forge").OreSelect.Forge
-                for _, connection in pairs(getconnections(forgeButton.MouseButton1Click)) do
-                    connection:Fire()
-                end
-            end)
-            
-            if success then
-                print("✅ Forge started successfully!")
-                syde:Notify({
-                    Title = 'Forge Started',
-                    Content = 'Forging ' .. itemType .. ' with selected ores',
-                    Duration = 3
-                })
-            else
-                warn("❌ Failed to start forge:", err)
-            end
-        end,
-    })
-
-    AutoFarmTab:Toggle({
-        Title = 'Auto Start Forge',
-        Description = 'Automatically start forging with selected ores',
-        Value = false,
-        CallBack = function(v)
-            autoStartForgeEnabled = v
-            if v then
-                print("[AutoFarm] Auto Forge Toggle enabled - performing initial forge...")
-                
-                -- Perform immediate forge action like the button does
-                local function performForge()
-                    print("=== Auto Forge Starting ===")
-                    print("Item Type: " .. (_G.selectedItemType or "Weapon"))
-                    
-                    -- Build ores table
-                    local oresTable = {}
-                    for i = 1, 4 do
-                        local oreName = _G.selectedOres[i]
-                        local amount = tonumber(_G.oreAmounts[i]) or 0
-                        print("Ore " .. i .. ": " .. (oreName or "nil") .. " x " .. amount)
-                        if oreName and oreName ~= "" and amount > 0 then
-                            oresTable[oreName] = amount
-                        end
-                    end
-                    
-                    -- Check if we have enough ores
-                    local totalOres = 0
-                    for _, amount in pairs(oresTable) do
-                        totalOres = totalOres + amount
-                    end
-                    
-                    if totalOres < 3 then
-                        print("Not enough ores selected (need at least 3)")
-                        return
-                    end
-                    
-                    -- Open forge if not already open
-                    local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
-                    if not forgeGui or not forgeGui.Enabled then
-                        print("Opening forge...")
-                        local success, err = pcall(function()
-                            local ProximityService = Knit.GetService("ProximityService")
-                            ProximityService:Forge(workspace.Proximity.Forge)
-                        end)
-                        
-                        if not success then
-                            warn("Failed to open forge:", err)
-                            return
-                        end
-                        
-                        task.wait(2)
-                    end
-                    
-                    -- Get controllers
-                    local success, UIController = pcall(function()
-                        return Knit.GetController("UIController")
-                    end)
-                    
-                    if not success or not UIController then
-                        warn("Failed to get UIController")
-                        return
-                    end
-                    
-                    local ForgeModule = UIController.Modules.Forge
-                    if not ForgeModule then
-                        warn("Forge module not loaded")
-                        return
-                    end
-                    
-                    -- Check inventory
-                    local inventory = getPlayerInventory()
-                    if not inventory then
-                        warn("Failed to get inventory")
-                        return
-                    end
-                    
-                    -- Filter to only available ores
-                    for oreName, requiredAmount in pairs(oresTable) do
-                        local available = inventory[oreName] or 0
-                        if available < requiredAmount then
-                            print("Not enough " .. oreName .. " (have " .. available .. ", need " .. requiredAmount .. ") - skipping")
-                            oresTable[oreName] = nil
-                        end
-                    end
-                    
-                    -- Recalculate total ores
-                    local totalOres = 0
-                    for _, amount in pairs(oresTable) do
-                        totalOres = totalOres + amount
-                    end
-                    
-                    if totalOres < 3 then
-                        print("Not enough available ores selected (need at least 3)")
-                        return
-                    end
-                    
-                    print("Using available ores: " .. totalOres .. " total")
-                    
-                    -- Clear existing ores
-                    print("Clearing existing ores...")
-                    ForgeModule.addedOres = {}
-                    local forgeGui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
-                    if forgeGui and forgeGui.OreSelect and forgeGui.OreSelect.Forge and forgeGui.OreSelect.Forge.Ores then
-                        for _, frame in pairs(forgeGui.OreSelect.Forge.Ores:GetChildren()) do
-                            if frame:IsA("GuiObject") then
-                                frame:Destroy()
-                            end
-                        end
-                    end
-                    
-                    -- Set item type
-                    local itemType = _G.selectedItemType or "Weapon"
-                    print("Setting item type to: " .. itemType)
-                    ForgeModule:SelectItemType(itemType)
-                    
-                    -- Add ores
-                    print("Adding ores...")
-                    for oreName, amount in pairs(oresTable) do
-                        print("Adding " .. amount .. "x " .. oreName)
-                        for i = 1, amount do
-                            ForgeModule:AddOre(oreName)
-                            task.wait(0.1)
-                        end
-                    end
-                    
-                    -- Verify ores were added
-                    local actualTotal = 0
-                    for oreName, count in pairs(ForgeModule.addedOres) do
-                        actualTotal = actualTotal + count
-                        print("Added: " .. oreName .. " x" .. count)
-                    end
-                    print("Total ores added: " .. actualTotal)
-                    
-                    if actualTotal < 3 then
-                        warn("Failed to add enough ores! Only added: " .. actualTotal)
-                        return
-                    end
-                    
-                    -- Start forge
-                    print("Starting forge...")
-                    task.wait(0.5)
-                    
-                    local success, err = pcall(function()
-                        local forgeButton = game.Players.LocalPlayer.PlayerGui:WaitForChild("Forge").OreSelect.Forge
-                        for _, connection in pairs(getconnections(forgeButton.MouseButton1Click)) do
-                            connection:Fire()
-                        end
-                    end)
-                    
-                    if success then
-                        print("✅ Initial forge started successfully!")
-                        syde:Notify({
-                            Title = 'Auto Forge Started',
-                            Content = 'Forging ' .. itemType .. ' with selected ores',
-                            Duration = 3
-                        })
-                    else
-                        warn("❌ Failed to start initial forge:", err)
-                    end
-                end
-                
-                -- Perform initial forge
-                performForge()
-                
-                -- Then start the automation loop
-                print("[AutoFarm] Starting continuous automation loop...")
-                startForgeAutomation()
-            else
-                print("[AutoFarm] Auto Forge Toggle disabled - stopping automation...")
-                stopForgeAutomation()
-            end
-        end,
-    })
-
-    -- Mob Farming Section
     AutoFarmTab:Section({ Title = 'Mob Farming', Collapsible = true })
+
+    AutoFarmTab:Paragraph({
+        Title = 'Mob Priority Info',
+        Content = 'Pick mobs for each priority level. The system targets Priority 1 mobs first, then Priority 2, then 3, and finally Other mobs if none from higher levels are around.'
+    })
 
     AutoFarmTab:Dropdown({
         Title = 'Priority 1 Mobs',
@@ -2094,82 +2760,31 @@ AutoFarmTab:Toggle({
     })
 
     AutoFarmTab:Toggle({
-        Title = 'Auto Kill',
-        Description = 'Automatically kill selected mobs',
+        Title = 'Auto Kill Mob',
         Value = false,
         CallBack = function(v)
             autoKillEnabled = v
-            antiTeleportEnabled = v
+            getgenv().autoKillEnabled = v
             if v then
                 startAutoKill()
-                startAntiTeleport()
             else
                 stopAutoKill()
-                stopAntiTeleport()
-            end
-        end
-    })
-
-    -- Farming Settings Section
-    AutoFarmTab:Section({ Title = 'Farming Settings', Collapsible = true })
-
-    AutoFarmTab:CreateSlider({
-        Title = 'Farming Settings',
-        Description = 'Adjust farming parameters',
-        Sliders = {
-            {
-                Title = 'Movement Speed',
-                Range = {1, 300},
-                Increment = 1,
-                StarterValue = 16,
-                CallBack = function(value)
-                    movementSpeed = value
-                end,
-            },
-            {
-                Title = 'Distance Offset',
-                Range = {-10, 20},
-                Increment = 1,
-                StarterValue = 5,
-                CallBack = function(value)
-                    distanceOffset = value
-                end,
-            },
-            {
-                Title = 'Height Offset',
-                Range = {-10, 10},
-                Increment = 1,
-                StarterValue = 0,
-                CallBack = function(value)
-                    heightOffset = value
-                end,
-            }
-        }
-    })
-
-    AutoFarmTab:Toggle({
-        Title = 'Avoid Player',
-        Description = 'Avoid players within range when farming',
-        Value = false,
-        CallBack = function(v)
-            avoidPlayerEnabled = v
-        end,
-    })
-
-    AutoFarmTab:TextInput({
-        Title = 'Avoid Range',
-        PlaceHolder = 'Enter range (default: 20)',
-        ClearOnLost = false,
-        CallBack = function(text)
-            local num = tonumber(text)
-            if num and num > 0 then
-                avoidPlayerRange = num
+                if lookAtMobEnabled then
+                    local camera = workspace.CurrentCamera
+                    camera.CameraType = Enum.CameraType.Custom
+                    camera.CameraSubject = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                end
             end
         end,
     })
 
     -- Farm Zone Settings Section
     AutoFarmTab:Section({ Title = 'Farm Zone Settings', Collapsible = true })
+
+    AutoFarmTab:Paragraph({
+        Title = 'Farm Zone Info',
+        Content = 'Set a center point and radius to create a farming zone. Only mobs or rocks inside this zone will be targeted.'
+    })
 
     AutoFarmTab:TextInput({
         Title = 'Center X',
@@ -2180,6 +2795,7 @@ AutoFarmTab:Toggle({
             local num = tonumber(text)
             if num then
                 centerX = num
+                updateZoneVisualization()
             end
         end,
     })
@@ -2193,6 +2809,7 @@ AutoFarmTab:Toggle({
             local num = tonumber(text)
             if num then
                 centerY = num
+                updateZoneVisualization()
             end
         end,
     })
@@ -2206,6 +2823,7 @@ AutoFarmTab:Toggle({
             local num = tonumber(text)
             if num then
                 centerZ = num
+                updateZoneVisualization()
             end
         end,
     })
@@ -2213,7 +2831,7 @@ AutoFarmTab:Toggle({
     AutoFarmTab:Button({
         Title = 'Set Current Position as Center',
         CallBack = function()
-            local player = game.Players.LocalPlayer
+            local player = Players.LocalPlayer
             if player and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
                 local pos = player.Character.HumanoidRootPart.Position
                 centerX = pos.X
@@ -2226,7 +2844,7 @@ AutoFarmTab:Toggle({
                     
                     -- Find the Syde UI
                     for _, gui in pairs(coreGui:GetChildren()) do
-                        if gui:IsA("ScreenGui") and gui.Name:find("syde") or gui:FindFirstChild("lib") then
+                        if gui:IsA("ScreenGui") and (gui.Name:find("syde") or gui:FindFirstChild("lib")) then
                             -- Search through all TextBoxes in the GUI
                             for _, descendant in pairs(gui:GetDescendants()) do
                                 if descendant:IsA("TextBox") then
@@ -2254,13 +2872,14 @@ AutoFarmTab:Toggle({
                 end)
                 
                 -- Show notification
-                syde:Notify({
-                    Title = 'Center Set',
-                    Content = string.format('Center set to: %.2f, %.2f, %.2f', centerX, centerY, centerZ),
-                    Duration = 3
-                })
+                if syde and syde.Notify then
+                    syde:Notify({
+                        Title = 'Center Set',
+                        Content = string.format('Center set to: %.2f, %.2f, %.2f', centerX, centerY, centerZ),
+                        Duration = 3
+                    })
+                end
                 
-                -- Update visualization if enabled
                 updateZoneVisualization()
             end
         end,
@@ -2295,7 +2914,6 @@ AutoFarmTab:Toggle({
 
     AutoFarmTab:Toggle({
         Title = 'Farm Zone',
-        Description = 'Restrict farming to the defined zone',
         Value = false,
         CallBack = function(v)
             farmZoneEnabled = v
@@ -2307,82 +2925,58 @@ AutoFarmTab:Toggle({
         end,
     })
 
-    -- Mining Section
-    AutoFarmTab:Section({ Title = 'Mining', Collapsible = true })
+    -- Mining Farm Section
+    AutoFarmTab:Section({ Title = 'Mining Farm', Collapsible = true })
 
-    -- Rock lists for different worlds
-    local world1Rocks = {
-        "Pebble",
-        "Rock",
-        "Boulder",
-        "Lucky Block"
-    }
+    AutoFarmTab:Paragraph({
+        Title = 'Mining Info',
+        Content = 'Select rocks to mine and enable Auto Mine. Use filters to skip rocks without your desired ores. Kill If In Danger will pause mining to kill nearby mobs.'
+    })
 
-    local world2Rocks = {
-        "Basalt Rock",
-        "Basalt Core",
-        "Basalt Vein",
-        "Volcanic Rock",
-        "Light Crystal",
-        "Earth Crystal",
-        "Violet Crystal",
-        "Crimson Crystal",
-        "Cyan Crystal"
-    }
-
-    -- All rocks in the game (for dynamic detection)
-    local allRocks = isForgeWorld2 and world2Rocks or world1Rocks    -- Check for additional rocks in Forge World 2
-    if isForgeWorld2 then
-        -- Check workspace for any additional rock types
-        pcall(function()
-            local rocksFolder = workspace:FindFirstChild("Rocks")
-            if rocksFolder then
-                local foundRocks = {}
-                for _, area in pairs(rocksFolder:GetChildren()) do
-                    if area:IsA("Folder") then
-                        for _, spawnLocation in pairs(area:GetChildren()) do
-                            if spawnLocation:IsA("BasePart") and spawnLocation.Name == "SpawnLocation" then
-                                for _, rockModel in pairs(spawnLocation:GetChildren()) do
-                                    if rockModel:IsA("Model") and not table.find(allRocks, rockModel.Name) then
-                                        table.insert(foundRocks, rockModel.Name)
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-                -- Add any new rocks found
-                for _, rockName in ipairs(foundRocks) do
-                    if not table.find(allRocks, rockName) then
-                        table.insert(allRocks, rockName)
-                    end
-                end
-            end
-        end)
-    end
-
-    local priorityRocks1 = {}
-    local priorityRocks2 = {}
-    local priorityRocks3 = {}
-    local otherRocks = {}
-    local autoMineEnabled = false
-    local pickaxeCaveEnabled = false
-    local selectedCaveLocation = "Island1CaveDeep"
-    local autoMineConnection = nil
-    local miningNoclipConnection = nil
-    local miningEquipConnection = nil
-    local equippedPickaxe = nil
+    AutoFarmTab:Dropdown({
+        Title = 'Select Rock',
+        Options = isForgeWorld2 and world2Rocks or world1Rocks,
+        PlaceHolder = 'Select rocks to mine...',
+        Multi = true,
+        CallBack = function(selected)
+            selectedRocks = selected
+        end,
+    })
 
     AutoFarmTab:Toggle({
-        Title = 'Pickaxe Cave',
-        Description = 'Mine only in selected cave location',
+        Title = 'Mine Cave',
         Value = false,
         CallBack = function(v)
             pickaxeCaveEnabled = v
         end,
     })
 
-    local avoidPlayerMiningEnabled = false
+    AutoFarmTab:Dropdown({
+        Title = 'Select Cave',
+        Options = isForgeWorld2 and {
+            "Island2CaveDanger1",
+            "Island2CaveDanger2",
+            "Island2CaveDanger3",
+            "Island2CaveDanger4",
+            "Island2CaveDangerClosed",
+            "Island2CaveDeep",
+            "Island2CaveLavaClosed",
+            "Island2CaveMid",
+            "Island2CaveStart",
+            "Island2GoblinCave",
+            "Island2VolcanicDepths"
+        } or {
+            "Island1CaveDeep",
+            "Island1CaveMid",
+            "Island1CaveStart",
+            "Roof"
+        },
+        PlaceHolder = 'Select cave location...',
+        CallBack = function(selected)
+            selectedCaveLocation = selected
+        end,
+    })
+
     AutoFarmTab:Toggle({
         Title = 'Avoid Player Mining',
         Value = false,
@@ -2390,121 +2984,6 @@ AutoFarmTab:Toggle({
             avoidPlayerMiningEnabled = v
         end,
     })
-
-    local finishMiningIfDanger = false
-    AutoFarmTab:Toggle({
-        Title = 'Finish Mining If Danger',
-        Description = 'Complete current rock before avoiding players',
-        Value = false,
-        CallBack = function(v)
-            finishMiningIfDanger = v
-        end,
-    })
-
-    -- Rock filtering variables
-    local ignoreRockIfEnabled = false
-    local applyFilterToRocks = false
-    local targetOresKeep = false
-    local selectedRocksFilter = {}
-    local selectedOresFilter = {}
-
-    AutoFarmTab:Toggle({
-        Title = 'Ignore Rock If',
-        Description = 'Ignore rocks that don\'t contain selected ores',
-        Value = false,
-        CallBack = function(v)
-            ignoreRockIfEnabled = v
-        end,
-    })
-
-    AutoFarmTab:Toggle({
-        Title = 'Apply Filter to Rocks',
-        Description = 'Apply ore filtering to rock selection',
-        Value = false,
-        CallBack = function(v)
-            applyFilterToRocks = v
-        end,
-    })
-
-    AutoFarmTab:Toggle({
-        Title = 'Target Ores (Keep)',
-        Description = 'Only mine rocks containing selected ores',
-        Value = false,
-        CallBack = function(v)
-            targetOresKeep = v
-        end,
-    })
-
-    -- Pickaxe power levels (based on actual Mine Power from game data)
-    local pickaxePowerLevels = {
-        ["Stone Pickaxe"] = 4,
-        ["Bronze Pickaxe"] = 7,
-        ["Iron Pickaxe"] = 10,
-        ["Gold Pickaxe"] = 16,
-        ["Platinum Pickaxe"] = 24,
-        ["Stonewake's Pickaxe"] = 33,
-        ["Cobalt Pickaxe"] = 40,
-        ["Titanium Pickaxe"] = 55,
-        ["Uranium Pickaxe"] = 67,
-        ["Mythril Pickaxe"] = 80,
-        ["Lightite Pickaxe"] = 100,
-        ["Arcane Pickaxe"] = 115,
-        ["Magma Pickaxe"] = 135,
-        ["Demonic Pickaxe"] = 175
-    }
-
-    local canMineOnlyEnabled = false
-
-    local function getCurrentPickaxePower()
-        -- First check replica.Data.Equipped for the equipped pickaxe
-        local success, PlayerController = pcall(function()
-            return require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
-        end)
-        if success and PlayerController and PlayerController.Replica and PlayerController.Replica.Data and PlayerController.Replica.Data.Equipped then
-            local equipped = PlayerController.Replica.Data.Equipped
-            -- Check for equipped pickaxe
-            if equipped.Pickaxe and equipped.Pickaxe.Name and pickaxePowerLevels[equipped.Pickaxe.Name] then
-                return pickaxePowerLevels[equipped.Pickaxe.Name]
-            end
-            -- Also check weapon in case pickaxes are stored there
-            if equipped.Weapon and equipped.Weapon.Name and pickaxePowerLevels[equipped.Weapon.Name] then
-                return pickaxePowerLevels[equipped.Weapon.Name]
-            end
-        end
-        
-        -- Fallback: check currently equipped tool
-        local player = Players.LocalPlayer
-        if player and player.Character then
-            local tool = player.Character:FindFirstChildWhichIsA("Tool")
-            if tool and tool.Name:find("Pickaxe") and pickaxePowerLevels[tool.Name] then
-                return pickaxePowerLevels[tool.Name]
-            end
-        end
-        
-        -- Fallback to inventory
-        local inventory = getPlayerInventory()
-        if not inventory or not inventory.Equipments then return 4 end -- Default to stone pickaxe power
-        
-        for _, item in pairs(inventory.Equipments) do
-            if item and item.Name and pickaxePowerLevels[item.Name] then
-                return pickaxePowerLevels[item.Name]
-            end
-        end
-        
-        return 4 -- Default to stone pickaxe power if no pickaxe found
-    end
-
-    local function canMineRock(rockModel)
-        if not canMineOnlyEnabled then return true end
-        
-        local playerPower = getCurrentPickaxePower()
-        local requiredDamage = rockModel:GetAttribute("RequiredDamage")
-        
-        -- If no RequiredDamage attribute, assume it can be mined
-        if not requiredDamage then return true end
-        
-        return playerPower >= requiredDamage
-    end
 
     AutoFarmTab:Toggle({
         Title = 'Can Mine',
@@ -2515,27 +2994,38 @@ AutoFarmTab:Toggle({
         end,
     })
 
-    -- All ores in the game
-    local allOres = {
-        -- General
-        "Stone", "Sand Stone", "Copper", "Iron", "Tin", "Silver", "Gold", "Platinum",
-        "Starite", "Galaxite", "Fichillium", "Fichilliumorite",
-        -- Island 1
-        "Poopite", "Bananite", "Cardboardite", "Mushroomite", "Aite", "Grass",
-        -- Island 2
-        "Cobalt", "Titanium", "Lapis Lazuli", "Quartz", "Amethyst", "Topaz",
-        "Diamond", "Sapphire", "Cuprite", "Emerald", "Ruby", "Rivalite",
-        "Uranium", "Mythril", "Eye Ore", "Lightite", "Volcanic Rock",
-        "Obsidian", "Fireite", "Magmaite", "Demonite", "Darkryte",
-        "Boneite", "Dark Boneite", "Slimite",
-        -- Crystals
-        "Crimson Crystal", "Blue Crystal", "Green Crystal", "Orange Crystal",
-        "Magenta Crystal", "Arcane Crystal", "Rainbow Crystal"
-    }
+    AutoFarmTab:Paragraph({
+        Title = 'Ore Filter Info',
+        Content = 'Use these options to filter rocks by ore content. Select ores in Filter Ores dropdown, then enable one of the filters to skip rocks without your desired ores.'
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Ignore Rock If',
+        Value = false,
+        CallBack = function(v)
+            ignoreRockIfEnabled = v
+        end,
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Apply Filter to Rocks',
+        Value = false,
+        CallBack = function(v)
+            applyFilterToRocks = v
+        end,
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Target Ores (Keep)',
+        Value = false,
+        CallBack = function(v)
+            targetOresKeep = v
+        end,
+    })
 
     AutoFarmTab:Dropdown({
         Title = 'Filter Rocks',
-        Options = allRocks,
+        Options = isForgeWorld2 and world2Rocks or world1Rocks,
         PlaceHolder = 'Select rocks to filter...',
         Multi = true,
         CallBack = function(selected)
@@ -2563,1076 +3053,506 @@ AutoFarmTab:Toggle({
         end,
     })
 
-    AutoFarmTab:Dropdown({
-        Title = 'Cave Location',
-        Options = isForgeWorld2 and {
-            "Island2CaveDanger1",
-            "Island2CaveDanger2",
-            "Island2CaveDanger3",
-            "Island2CaveDanger4",
-            "Island2CaveDangerClosed",
-            "Island2CaveDeep",
-            "Island2CaveLavaClosed",
-            "Island2CaveMid",
-            "Island2CaveStart",
-            "Island2GoblinCave",
-            "Island2VolcanicDepths"
-        } or {
-            "Island1CaveDeep",
-            "Island1CaveMid",
-            "Island1CaveStart",
-            "Roof"
-        },
-        PlaceHolder = 'Select cave location...',
-        CallBack = function(selected)
-            selectedCaveLocation = selected
-        end,
-    })    AutoFarmTab:Dropdown({
-        Title = 'Priority 1 Rocks',
-        Options = allRocks,
-        PlaceHolder = 'Select highest priority rocks...',
-        Multi = true,
-        CallBack = function(selected)
-            priorityRocks1 = selected
-        end,
-    })
-
-    AutoFarmTab:Dropdown({
-        Title = 'Priority 2 Rocks',
-        Options = allRocks,
-        PlaceHolder = 'Select medium priority rocks...',
-        Multi = true,
-        CallBack = function(selected)
-            priorityRocks2 = selected
-        end,
-    })
-
-    AutoFarmTab:Dropdown({
-        Title = 'Priority 3 Rocks',
-        Options = allRocks,
-        PlaceHolder = 'Select low priority rocks...',
-        Multi = true,
-        CallBack = function(selected)
-            priorityRocks3 = selected
-        end,
-    })
-
-    AutoFarmTab:Dropdown({
-        Title = 'Other Rocks',
-        Options = allRocks,
-        PlaceHolder = 'Select other rocks...',
-        Multi = true,
-        CallBack = function(selected)
-            otherRocks = selected
-        end,
-    })
-
-    local function findClosestRock(selectedRocks, specificCave)
-        local player = game:GetService("Players").LocalPlayer
-        local character = player.Character
-        if not character then return nil end
-        
-        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
-        if not humanoidRootPart then return nil end
-        
-        local rocksFolder = workspace:FindFirstChild("Rocks")
-        if not rocksFolder then return nil end
-        
-        local closestRock = nil
-        local closestDistance = math.huge
-        local closestSpawnLocation = nil
-        
-        -- Determine which rock areas to search
-        local rockAreas = {}
-        if pickaxeCaveEnabled and specificCave then
-            -- Only search the selected cave
-            rockAreas = {specificCave}
-        else
-            -- Search all areas for the current world
-            if isForgeWorld2 then
-                rockAreas = {
-                    "Island2CaveDanger1", "Island2CaveDanger2", "Island2CaveDanger3", "Island2CaveDanger4",
-                    "Island2CaveDangerClosed", "Island2CaveDeep", "Island2CaveLavaClosed", "Island2CaveMid",
-                    "Island2CaveStart", "Island2GoblinCave", "Island2VolcanicDepths"
-                }
-            else
-                rockAreas = {"Island1CaveDeep", "Island1CaveMid", "Island1CaveStart", "Roof"}
-            end
-        end
-
-        for _, areaName in pairs(rockAreas) do
-            local area = rocksFolder:FindFirstChild(areaName)
-            if area then
-                for _, spawnLocation in pairs(area:GetChildren()) do
-                    if spawnLocation:IsA("BasePart") and spawnLocation.Name == "SpawnLocation" then
-                        -- Check if this spawn location has rocks with health > 0
-                        local hasValidRock = false
-                        for _, child in pairs(spawnLocation:GetChildren()) do
-                            if child:IsA("Model") then
-                                local rockName = child.Name
-                                local rockHealth = child:GetAttribute("Health")
-                                
-                                -- Check if this rock matches our selection criteria
-                                local rockMatches = false
-                                
-                                -- Skip rocks that were abandoned due to wrong ores (until they respawn with full health)
-                                if abandonedRocks[child] and rockHealth and rockHealth <= 0 then
-                                    rockMatches = false
-                                else
-                                    -- Remove from abandoned list if rock has respawned with health
-                                    if abandonedRocks[child] and rockHealth and rockHealth > 0 then
-                                        abandonedRocks[child] = nil
-                                    end
-                                
-                                -- First check basic rock selection
-                                local basicRockMatch = false
-                                local rocksToCheck = selectedRocks
-                                
-                                -- Check if filtered rocks are selected in dropdown
-                                if next(selectedRocksFilter) then
-                                    -- Use filtered rocks from dropdown
-                                    rocksToCheck = {}
-                                    for rockName, _ in pairs(selectedRocksFilter) do
-                                        table.insert(rocksToCheck, rockName)
-                                    end
-                                elseif applyFilterToRocks and next(selectedRocksFilter) then
-                                    -- Use filtered rocks if apply filter is enabled
-                                    rocksToCheck = {}
-                                    for rockName, _ in pairs(selectedRocksFilter) do
-                                        table.insert(rocksToCheck, rockName)
-                                    end
-                                end
-                                
-                                if pickaxeCaveEnabled and specificCave then
-                                    -- In cave mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
-                                    if #rocksToCheck == 0 then
-                                        -- Mine all rocks with health > 0
-                                        basicRockMatch = (rockHealth and rockHealth > 0)
-                                    else
-                                        -- Mine only selected rocks with health > 0
-                                        for _, selectedName in ipairs(rocksToCheck) do
-                                            if rockName == selectedName and rockHealth and rockHealth > 0 then
-                                                basicRockMatch = true
-                                                break
-                                            end
-                                        end
-                                    end
-                                else
-                                    -- Normal mode: mine only selected rocks with health > 0
-                                    for _, selectedName in ipairs(rocksToCheck) do
-                                        if rockName == selectedName and rockHealth and rockHealth > 0 then
-                                            basicRockMatch = true
-                                            break
-                                        end
-                                    end
-                                end
-                                
-                                -- Check if player can mine this rock when "Can Mine" is enabled
-                                if basicRockMatch and canMineOnlyEnabled then
-                                    basicRockMatch = canMineRock(child)
-                                end
-                                
-                                -- Apply ore filtering if enabled
-                                if ignoreRockIfEnabled or applyFilterToRocks or targetOresKeep then
-                                    -- Check if rock contains selected ores (only ore models with "Ore" attribute)
-                                    local rockHasSelectedOre = false
-                                    
-                                    -- Check for ore models that have appeared in the rock
-                                    for _, oreModel in pairs(child:GetChildren()) do
-                                        if oreModel:IsA("Model") and oreModel:GetAttribute("Ore") then
-                                            local oreName = oreModel:GetAttribute("Ore")
-                                            if selectedOresFilter[oreName] then
-                                                rockHasSelectedOre = true
-                                                break
-                                            end
-                                        end
-                                    end
-                                    
-                                    -- Apply filtering logic
-                                    if ignoreRockIfEnabled then
-                                        -- Ignore rocks that don't contain selected ores
-                                        rockMatches = rockHasSelectedOre and basicRockMatch
-                                    elseif applyFilterToRocks then
-                                        -- Apply filter to rock selection (only mine rocks with selected ores)
-                                        rockMatches = rockHasSelectedOre and basicRockMatch
-                                    elseif targetOresKeep then
-                                        -- Target ores (keep) - only mine rocks with selected ores
-                                        rockMatches = rockHasSelectedOre and basicRockMatch
-                                    else
-                                        rockMatches = basicRockMatch
-                                    end
-                                else
-                                    rockMatches = basicRockMatch
-                                end
-                                
-                                -- Check player mining avoidance if enabled
-                                if rockMatches and avoidPlayerMiningEnabled then
-                                    local lastHitPlayer = child:GetAttribute("LastHitPlayer")
-                                    local lastHitTime = child:GetAttribute("LastHitTime") or 0
-                                    local currentTime = tick()
-                                    
-                                    -- Skip rock if another player mined it recently (within 10 seconds)
-                                    if lastHitPlayer and lastHitPlayer ~= game:GetService("Players").LocalPlayer.Name and (currentTime - lastHitTime) <= 10 then
-                                        rockMatches = false
-                                    end
-                                end
-                                end -- End of abandoned rocks check
-                                
-                                if rockMatches then
-                                    hasValidRock = true
-                                    break
-                                end
-                            end
-                        end
-                        
-                        if hasValidRock then
-                            local distance = (spawnLocation.Position - humanoidRootPart.Position).Magnitude
-                            if distance < closestDistance then
-                                closestDistance = distance
-                                closestRock = spawnLocation
-                                closestSpawnLocation = spawnLocation
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        
-        return closestSpawnLocation
-    end
-
-    local function findClosestRockInZone(selectedRocks, specificCave)
-        local player = game:GetService("Players").LocalPlayer
-        local character = player.Character
-        if not character then return nil end
-
-        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
-        if not humanoidRootPart then return nil end
-
-        local rocksFolder = workspace:FindFirstChild("Rocks")
-        if not rocksFolder then return nil end
-
-        local closestRock = nil
-        local closestDistance = math.huge
-        local closestSpawnLocation = nil
-
-        -- Determine which rock areas to search
-        local rockAreas = {}
-        if pickaxeCaveEnabled and specificCave then
-            -- Only search the selected cave
-            rockAreas = {specificCave}
-        else
-            -- Search all areas for the current world
-            if isForgeWorld2 then
-                rockAreas = {
-                    "Island2CaveDanger1", "Island2CaveDanger2", "Island2CaveDanger3", "Island2CaveDanger4",
-                    "Island2CaveDangerClosed", "Island2CaveDeep", "Island2CaveLavaClosed", "Island2CaveMid",
-                    "Island2CaveStart", "Island2GoblinCave", "Island2VolcanicDepths"
-                }
-            else
-                rockAreas = {"Island1CaveDeep", "Island1CaveMid", "Island1CaveStart", "Roof"}
-            end
-        end
-
-        for _, areaName in pairs(rockAreas) do
-            local area = rocksFolder:FindFirstChild(areaName)
-            if area then
-                for _, spawnLocation in pairs(area:GetChildren()) do
-                    if spawnLocation:IsA("BasePart") and spawnLocation.Name == "SpawnLocation" then
-                        -- Check if this spawn location has rocks with health > 0
-                        local hasValidRock = false
-                        for _, child in pairs(spawnLocation:GetChildren()) do
-                            if child:IsA("Model") then
-                                local rockName = child.Name
-                                local rockHealth = child:GetAttribute("Health")
-
-                                -- Check if this rock matches our selection criteria
-                                local rockMatches = false
-
-                                -- Skip rocks that were abandoned due to wrong ores (until they respawn with full health)
-                                if abandonedRocks[child] and rockHealth and rockHealth <= 0 then
-                                    rockMatches = false
-                                else
-                                    -- Remove from abandoned list if rock has respawned with health
-                                    if abandonedRocks[child] and rockHealth and rockHealth > 0 then
-                                        abandonedRocks[child] = nil
-                                    end
-
-                                if pickaxeCaveEnabled and specificCave then
-                                    -- In cave mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
-                                    local effectiveSelectedRocks = selectedRocks
-                                    if next(selectedRocksFilter) then
-                                        -- Use filtered rocks if any are selected in the dropdown
-                                        effectiveSelectedRocks = {}
-                                        for rockName, _ in pairs(selectedRocksFilter) do
-                                            table.insert(effectiveSelectedRocks, rockName)
-                                        end
-                                    end
-                                    
-                                    if #effectiveSelectedRocks == 0 then
-                                        -- Mine all rocks with health > 0
-                                        rockMatches = (rockHealth and rockHealth > 0)
-                                    else
-                                        -- Mine only selected rocks with health > 0
-                                        for _, selectedName in ipairs(effectiveSelectedRocks) do
-                                            if rockName == selectedName and rockHealth and rockHealth > 0 then
-                                                rockMatches = true
-                                                break
-                                            end
-                                        end
-                                    end
-                                else
-                                    -- Normal mode: if no rocks selected, mine all rocks with health; if rocks selected, mine only those
-                                    local effectiveSelectedRocks = selectedRocks
-                                    if next(selectedRocksFilter) then
-                                        -- Use filtered rocks if any are selected in the dropdown
-                                        effectiveSelectedRocks = {}
-                                        for rockName, _ in pairs(selectedRocksFilter) do
-                                            table.insert(effectiveSelectedRocks, rockName)
-                                        end
-                                    end
-                                    
-                                    if #effectiveSelectedRocks == 0 then
-                                        -- Mine all rocks with health > 0
-                                        rockMatches = (rockHealth and rockHealth > 0)
-                                    else
-                                        -- Mine only selected rocks with health > 0
-                                        for _, selectedName in ipairs(effectiveSelectedRocks) do
-                                            if rockName == selectedName and rockHealth and rockHealth > 0 then
-                                                rockMatches = true
-                                                break
-                                            end
-                                        end
-                                    end
-                                end
-
-                                -- Check if player can mine this rock when "Can Mine" is enabled
-                                if rockMatches and canMineOnlyEnabled then
-                                    rockMatches = canMineRock(child)
-                                end
-
-                                -- Apply ore filtering if enabled
-                                if rockMatches and (ignoreRockIfEnabled or applyFilterToRocks or targetOresKeep) then
-                                    -- Check if rock contains selected ores
-                                    local hasSelectedOre = false
-                                    local hasAnyOre = false
-                                    
-                                    for _, oreModel in pairs(child:GetChildren()) do
-                                        if oreModel:IsA("Model") and oreModel:GetAttribute("Ore") then
-                                            hasAnyOre = true
-                                            local oreName = oreModel:GetAttribute("Ore")
-                                            if selectedOresFilter[oreName] then
-                                                hasSelectedOre = true
-                                                break
-                                            end
-                                        end
-                                    end
-                                    
-                                    -- If rock has ores but none match selected ores, abandon it
-                                    if hasAnyOre and not hasSelectedOre then
-                                        abandonedRocks[child] = tick()
-                                        rockMatches = false
-                                    end
-                                end
-
-                                -- Check player mining avoidance if enabled
-                                if rockMatches and avoidPlayerMiningEnabled then
-                                    local lastHitPlayer = child:GetAttribute("LastHitPlayer")
-                                    local lastHitTime = child:GetAttribute("LastHitTime") or 0
-                                    local currentTime = tick()
-
-                                    -- Skip rock if another player mined it recently (within 10 seconds)
-                                    if lastHitPlayer and lastHitPlayer ~= game:GetService("Players").LocalPlayer.Name and (currentTime - lastHitTime) <= 10 then
-                                        rockMatches = false
-                                    end
-                                end
-                                end -- End of abandoned rocks check
-
-                                if rockMatches then
-                                    hasValidRock = true
-                                    break
-                                end
-                            end
-                        end
-
-                        if hasValidRock then
-                            -- Check if spawn location is within farm zone
-                            if farmZoneEnabled and not isPositionInZone(spawnLocation.Position) then
-                                continue -- Skip rocks outside zone
-                            end
-
-                            local distance = (spawnLocation.Position - humanoidRootPart.Position).Magnitude
-                            if distance < closestDistance then
-                                closestDistance = distance
-                                closestRock = spawnLocation
-                                closestSpawnLocation = spawnLocation
-                            end
-                        end
-                    end
-                end
-            end
-        end
-
-        return closestSpawnLocation
-    end
-
-    local function startAutoMine()
-        if autoMineConnection then autoMineConnection:Disconnect() end
-        if miningNoclipConnection then miningNoclipConnection:Disconnect() end
-        if miningEquipConnection then miningEquipConnection:Disconnect() end
-        
-        enableNoclipCam()
-        
-        -- Equip pickaxe immediately when starting
-        local function equipPickaxeFromInventory()
-            pcall(function()
-                local player = Players.LocalPlayer
-                if not player or not player.Backpack or not player.Character then return end
-                local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-                if not humanoid then return end
-                
-                -- Find best pickaxe in backpack using priority list
-                for _, pickaxeName in ipairs(pickaxePriorities) do
-                    for _, tool in pairs(player.Backpack:GetChildren()) do
-                        if tool:IsA("Tool") and tool.Name == pickaxeName then
-                            humanoid:EquipTool(tool)
-                            task.wait(0.1)
-                            local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
-                            if equippedTool and equippedTool.Name == pickaxeName then
-                                equippedPickaxe = equippedTool
-                            end
-                            return
-                        end
-                    end
-                end
-                
-                -- If no prioritized pickaxe found, equip any pickaxe
-                for _, tool in pairs(player.Backpack:GetChildren()) do
-                    if tool:IsA("Tool") and tool.Name:find("Pickaxe") then
-                        humanoid:EquipTool(tool)
-                        task.wait(0.1)
-                        local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
-                        if equippedTool and equippedTool.Name:find("Pickaxe") then
-                            equippedPickaxe = equippedTool
-                        end
-                        return
-                    end
-                end
-            end)
-        end
-        
-        equipPickaxeFromInventory()
-        
-        -- Enable noclip
-        miningNoclipConnection = RunService.Stepped:Connect(function()
-            if not autoMineEnabled then return end
-            
-            pcall(function()
-                local player = game:GetService("Players").LocalPlayer
-                local character = player.Character
-                if not character then return end
-                
-                local humanoid = character:FindFirstChild("Humanoid")
-                if humanoid then
-                    humanoid.PlatformStand = false
-                end
-                
-                -- Ensure pickaxe is equipped when Auto Mine starts
-                local function equipPickaxeFromInventory()
-                    pcall(function()
-                        local player = Players.LocalPlayer
-                        if not player or not player.Backpack or not player.Character then return end
-                        local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-                        if not humanoid then return end
-                        -- If already holding a pickaxe, prefer keeping it
-                        local currentTool = player.Character:FindFirstChildWhichIsA("Tool")
-                        if currentTool and currentTool.Name:find("Pickaxe") then
-                            return
-                        end
-                        
-                        -- Find best pickaxe in backpack using priority list
-                        for _, pickaxeName in ipairs(pickaxePriorities) do
-                            for _, tool in pairs(player.Backpack:GetChildren()) do
-                                if tool:IsA("Tool") and tool.Name == pickaxeName then
-                                    humanoid:EquipTool(tool)
-                                    task.wait(0.1)
-                                    local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
-                                    if equippedTool and equippedTool.Name == pickaxeName then
-                                        equippedPickaxe = equippedTool
-                                    end
-                                    return
-                                end
-                            end
-                        end
-                        
-                        -- If no prioritized pickaxe found, equip any pickaxe
-                        for _, tool in pairs(player.Backpack:GetChildren()) do
-                            if tool:IsA("Tool") and tool.Name:find("Pickaxe") then
-                                humanoid:EquipTool(tool)
-                                task.wait(0.1)
-                                local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
-                                if equippedTool and equippedTool.Name:find("Pickaxe") then
-                                    equippedPickaxe = equippedTool
-                                end
-                                return
-                            end
-                        end
-                    end)
-                end
-
-                -- equip now and monitor to re-equip if unequipped
-                equipPickaxeFromInventory()
-                if miningEquipConnection then miningEquipConnection:Disconnect(); miningEquipConnection = nil end
-                local miningEquipAcc = 0
-                miningEquipConnection = RunService.Heartbeat:Connect(function(dt)
-                    -- check only once per 0.1 second to be more responsive
-                    miningEquipAcc = miningEquipAcc + dt
-                    if miningEquipAcc < 0.1 then return end
-                    miningEquipAcc = 0
-                    pcall(function()
-                        if not autoMineEnabled then return end
-                        local player = Players.LocalPlayer
-                        if not player or not player.Backpack or not player.Character then return end
-                        local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-                        if not humanoid then return end
-                        local currentTool = player.Character:FindFirstChildWhichIsA("Tool")
-                        if not currentTool or not currentTool.Name:find("Pickaxe") then
-                            -- Try to re-equip the best pickaxe from backpack
-                            for _, pickaxeName in ipairs(pickaxePriorities) do
-                                for _, tool in pairs(player.Backpack:GetChildren()) do
-                                    if tool:IsA("Tool") and tool.Name == pickaxeName then
-                                        humanoid:EquipTool(tool)
-                                        task.wait(0.1)
-                                        local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
-                                        if equippedTool and equippedTool.Name == pickaxeName then
-                                            equippedPickaxe = equippedTool
-                                        end
-                                        return
-                                    end
-                                end
-                            end
-                            
-                            -- If no prioritized pickaxe found, equip any pickaxe
-                            for _, tool in pairs(player.Backpack:GetChildren()) do
-                                if tool:IsA("Tool") and tool.Name:find("Pickaxe") then
-                                    humanoid:EquipTool(tool)
-                                    task.wait(0.1)
-                                    local equippedTool = player.Character:FindFirstChildWhichIsA("Tool")
-                                    if equippedTool and equippedTool.Name:find("Pickaxe") then
-                                        equippedPickaxe = equippedTool
-                                    end
-                                    return
-                                end
-                            end
-                        end
-                    end)
-                end)
-                
-                -- Disable collision on ALL parts
-                for _, part in pairs(character:GetDescendants()) do
-                    if part:IsA("BasePart") or part:IsA("Part") or part:IsA("MeshPart") then
-                        part.CanCollide = false
-                        part.Velocity = Vector3.new(0, 0, 0)
-                        part.RotVelocity = Vector3.new(0, 0, 0)
-                    end
-                end
-                
-                -- Disable collision on accessories
-                for _, accessory in pairs(character:GetChildren()) do
-                    if accessory:IsA("Accessory") then
-                        local handle = accessory:FindFirstChild("Handle")
-                        if handle and handle:IsA("BasePart") then
-                            handle.CanCollide = false
-                        end
-                    end
-                end
-            end)
-        end)
-        
-        autoMineConnection = RunService.Heartbeat:Connect(function()
-            if not autoMineEnabled then return end
-            
-            -- Wait until movementResumeTime (set on respawn) before starting movement
-            if tick() < movementResumeTime then return end
-            
-            pcall(function()
-                local player = game:GetService("Players").LocalPlayer
-                local character = player.Character
-                if not character then return end
-                
-                local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
-                if not humanoidRootPart then return nil end
-                
-                -- Check if we need to avoid other players
-                local threatPosition = shouldAvoidPlayers()
-                local finishingCurrentRock = false
-                local targetRock = nil
-                
-                if threatPosition then
-                    if finishMiningIfDanger and currentFinishingRock then
-                        -- Finish mining current rock before avoiding
-                        finishingCurrentRock = true
-                        targetRock = currentFinishingRock
-                    else
-                        moveAwayFromPlayer(threatPosition)
-                        currentFinishingRock = nil -- Reset
-                        return -- Don't do normal farming while avoiding players
-                    end
-                end
-                
-                local actualRock = nil
-                local rockPosition = nil
-                
-                -- Find closest rock within zone (prioritizing selected rocks)
-                if not finishingCurrentRock then
-                    targetRock = findClosestRockInZone(priorityRocks1, pickaxeCaveEnabled and selectedCaveLocation or nil)
-
-                    -- If no priority 1 rocks, try priority 2 rocks
-                    if not targetRock then
-                        targetRock = findClosestRockInZone(priorityRocks2, pickaxeCaveEnabled and selectedCaveLocation or nil)
-                    end
-
-                    -- If no priority 2 rocks, try priority 3 rocks
-                    if not targetRock then
-                        targetRock = findClosestRockInZone(priorityRocks3, pickaxeCaveEnabled and selectedCaveLocation or nil)
-                    end
-
-                    -- If no priority rocks, try other rocks
-                    if not targetRock then
-                        targetRock = findClosestRockInZone(otherRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
-                    end                    -- Store current rock for finishing if danger comes
-                    currentFinishingRock = targetRock
-                end
-
-                -- Check if current target rock is still in zone
-                if targetRock and farmZoneEnabled and not isPositionInZone(targetRock.Position) then
-                    targetRock = nil
-                    currentFinishingRock = nil
-                end
-
-                if targetRock then
-                    -- Cancel any existing tween
-                    if currentMiningTween then
-                        currentMiningTween:Cancel()
-                        currentMiningTween = nil
-                    end
-                    
-                    -- Get the actual rock model (first Model child)
-                    for _, child in pairs(targetRock:GetChildren()) do
-                        if child:IsA("Model") then
-                            -- Check if rock has health attribute and if it's greater than 0
-                            local rockHealth = child:GetAttribute("Health")
-                            if rockHealth and rockHealth > 0 then
-                                actualRock = child
-                                break
-                            end
-                        end
-                    end
-                    
-                    -- If no valid rock found (all destroyed or no health), skip to next one
-                    if not actualRock then
-                        if finishingCurrentRock then
-                            currentFinishingRock = nil -- Rock is finished/destroyed
-                        end
-                        currentMiningRock = nil
-                        oreFoundInCurrentRock = false
-                        return
-                    end
-                    
-                    -- Check if this is a new rock we're starting to mine
-                    if currentMiningRock ~= actualRock then
-                        currentMiningRock = actualRock
-                        oreFoundInCurrentRock = false
-                        
-                        -- Check if ore filtering is enabled and if rock already has selected ores
-                        if ignoreRockIfEnabled or applyFilterToRocks or targetOresKeep then
-                            for _, oreModel in pairs(actualRock:GetChildren()) do
-                                if oreModel:IsA("Model") and oreModel:GetAttribute("Ore") then
-                                    local oreName = oreModel:GetAttribute("Ore")
-                                    if selectedOresFilter[oreName] then
-                                        oreFoundInCurrentRock = true
-                                        break
-                                    end
-                                end
-                            end
-                        end
-                    end
-                    
-                    -- Check player mining avoidance if enabled (this should happen regardless of ore filtering)
-                    if avoidPlayerMiningEnabled then
-                        local lastHitPlayer = actualRock:GetAttribute("LastHitPlayer")
-                        local lastHitTime = actualRock:GetAttribute("LastHitTime") or 0
-                        local currentTime = tick()
-                        
-                        -- Skip rock if another player mined it recently (within 10 seconds)
-                        if lastHitPlayer and lastHitPlayer ~= game:GetService("Players").LocalPlayer.Name and (currentTime - lastHitTime) <= 10 then
-                            return -- Skip this rock and find another one
-                        end
-                    end
-                    
-                    -- Monitor for ore models appearing during mining
-                    local shouldAbandonRock = false
-                    if ignoreRockIfEnabled or applyFilterToRocks or targetOresKeep then
-                        -- Check for ore models in the rock
-                        local hasAnyOreModels = false
-                        local hasSelectedOre = false
-                        
-                        for _, oreModel in pairs(actualRock:GetChildren()) do
-                            if oreModel:IsA("Model") and oreModel:GetAttribute("Ore") then
-                                hasAnyOreModels = true
-                                local oreName = oreModel:GetAttribute("Ore")
-                                if selectedOresFilter[oreName] then
-                                    hasSelectedOre = true
-                                    oreFoundInCurrentRock = true
-                                    break
-                                end
-                            end
-                        end
-                        
-                        -- If ore models have appeared but none match selected ores, abandon rock
-                        if hasAnyOreModels and not hasSelectedOre then
-                            shouldAbandonRock = true
-                        end
-                    end
-                    
-                    -- If we should abandon this rock, reset variables and exit to find next rock
-                    if shouldAbandonRock then
-                        -- Mark this rock as abandoned to avoid checking it again
-                        abandonedRocks[actualRock] = tick()
-                        
-                        -- Reset all tracking variables
-                        currentMiningRock = nil
-                        currentFinishingRock = nil
-                        oreFoundInCurrentRock = false
-                        
-                        -- Cancel any active tween
-                        if currentMiningTween then
-                            currentMiningTween:Cancel()
-                            currentMiningTween = nil
-                        end
-                        
-                        return -- Exit this heartbeat and find a new rock on next heartbeat
-                    end
-                    
-                    -- Only proceed with mining if we're not abandoning the rock
-                    
-                    local rockPivot = actualRock:GetPivot()
-                    rockPosition = rockPivot.Position
-                    local rockLookVector = rockPivot.LookVector
-                    
-                    -- Calculate target position with distance and height offset
-                    local targetPosition = rockPosition - (rockLookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
-                    
-                    local currentPosition = humanoidRootPart.Position
-                    local distance = (targetPosition - currentPosition).Magnitude
-                    
-                    -- Use movement speed from Farming Settings
-                    local frameSpeed = movementSpeed / 60
-                    
-                    -- Check if we're within the distance offset range
-                    local distanceToRock = (rockPosition - currentPosition).Magnitude
-                    local isAtMiningDistance = math.abs(distanceToRock - math.abs(distanceOffset)) <= 3
-                    
-                    if distance > 1 then
-                        if distanceToRock < 30 then
-                            -- Teleport to target position if rock is close, respecting offsets
-                            humanoidRootPart.CFrame = CFrame.new(targetPosition, rockPosition)
-                            
-                            -- Clear velocities
-                            humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                            humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-                            
-                            -- Mine immediately
-                            pcall(function()
-                                local args = {"Pickaxe"}
-                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(table.unpack(args))
-                            end)
-                            
-                            return
-                        else
-                            -- Tween to target position using farming movement speed
-                            local tweenTime = math.max(distance / movementSpeed, 0.1) -- Use farming movement speed
-                            local tweenInfo = TweenInfo.new(tweenTime, Enum.EasingStyle.Linear)
-                            currentMiningTween = TweenService:Create(humanoidRootPart, tweenInfo, {CFrame = CFrame.new(targetPosition, rockPosition)})
-                            currentMiningTween:Play()
-                        end
-                    else
-                        -- At target position, face rock
-                        humanoidRootPart.CFrame = CFrame.new(currentPosition, rockPosition)
-                        lastCF = humanoidRootPart.CFrame
-                        
-                        -- Clear velocities
-                        humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                        humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
-                        humanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-                        humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-                        
-                        -- Only mine if we're at the correct distance offset from the rock
-                        if isAtMiningDistance then
-                            pcall(function()
-                                local args = {"Pickaxe"}
-                                game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("ToolService"):WaitForChild("RF"):WaitForChild("ToolActivated"):InvokeServer(table.unpack(args))
-                            end)
-                            
-                            -- Check if rock is finished after mining
-                            task.wait(0.1) -- Small delay to let health update
-                            local currentHealth = actualRock:GetAttribute("Health")
-                            if currentHealth and currentHealth <= 0 then
-                                currentFinishingRock = nil -- Rock is finished
-                                currentMiningRock = nil
-                                oreFoundInCurrentRock = false
-                            end
-                        end
-                    end
-                end
-            end)
-        end)
-    end
-
-    local function stopAutoMine()
-        disableNoclipCam()
-        
-        if autoMineConnection then
-            autoMineConnection:Disconnect()
-            autoMineConnection = nil
-        end
-        
-        if miningNoclipConnection then
-            miningNoclipConnection:Disconnect()
-            miningNoclipConnection = nil
-        end
-        
-        if miningEquipConnection then
-            miningEquipConnection:Disconnect()
-            miningEquipConnection = nil
-        end
-        
-        -- Cancel any active tween
-        if currentMiningTween then
-            currentMiningTween:Cancel()
-            currentMiningTween = nil
-        end
-        
-        -- Reset camera
-        local camera = workspace.CurrentCamera
-        camera.CameraType = Enum.CameraType.Custom
-        
-        -- Re-enable collision
-        pcall(function()
-            local player = game:GetService("Players").LocalPlayer
-            if player.Character then
-                for _, part in pairs(player.Character:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        part.CanCollide = true
-                    end
-                end
-            end
-        end)
-    end
-
     AutoFarmTab:Toggle({
         Title = 'Auto Mine',
-        Description = 'Automatically mine selected rocks',
         Value = false,
         CallBack = function(v)
             autoMineEnabled = v
-            antiTeleportEnabled = v
+            getgenv().autoMineEnabled = v
             if v then
                 startAutoMine()
-                startAntiTeleport()
             else
                 stopAutoMine()
-                stopAntiTeleport()
+                if lookAtRockEnabled then
+                    local camera = workspace.CurrentCamera
+                    camera.CameraType = Enum.CameraType.Custom
+                    camera.CameraSubject = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                end
+            end
+        end,
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Kill If In Danger',
+        Description = 'Stops mining to kill nearby mobs, then resumes',
+        Value = false,
+        CallBack = function(v)
+            killIfInDangerEnabled = v
+            if not v then
+                isKillingDangerMob = false
+                dangerMobTarget = nil
+            end
+        end,
+    })
+
+    -- ======================================================
+    -- FORGING SECTION
+    -- ======================================================
+    
+    local Knit = require(ReplicatedStorage.Shared.Packages.Knit)
+    
+    -- Forge variables
+    local autoForgeEnabled = false
+    local forgeConnections = {}
+    local autoStartForgeEnabled = false
+    local forgeAutomationConnection = nil
+    
+    -- Global forge settings
+    _G.selectedOres = _G.selectedOres or {"", "", "", ""}
+    _G.oreAmounts = _G.oreAmounts or {"3", "0", "0", "0"}
+    _G.selectedItemType = _G.selectedItemType or "Weapon"
+
+    local function startAutoForge()
+        if autoForgeEnabled then return end
+        autoForgeEnabled = true
+
+        for _, conn in pairs(forgeConnections) do
+            if conn then conn:Disconnect() end
+        end
+        forgeConnections = {}
+
+        task.spawn(function()
+            local LocalPlayer = Players.LocalPlayer
+            local PlayerGui = LocalPlayer and LocalPlayer:WaitForChild("PlayerGui")
+
+            repeat task.wait() until LocalPlayer.Character
+
+            local Controllers = ReplicatedStorage:WaitForChild("Controllers")
+            local ForgeCtrl = require(Controllers:WaitForChild("ForgeController"))
+
+            repeat task.wait(0.1) until ForgeCtrl and ForgeCtrl.Minigames
+
+            local ForgeService = Knit.GetService("ForgeService")
+
+            -- Hook MeltMinigame to skip and advance to Pour immediately
+            if ForgeCtrl.Minigames.MeltMinigame then
+                local origMelt = ForgeCtrl.Minigames.MeltMinigame.Start
+                ForgeCtrl.Minigames.MeltMinigame.Start = function(s, d)
+                    if not autoForgeEnabled then return origMelt(s, d) end
+                    return d.StartTime
+                end
+            end
+
+            -- Hook PourMinigame to skip and advance to Hammer immediately
+            if ForgeCtrl.Minigames.PourMinigame then
+                local origPour = ForgeCtrl.Minigames.PourMinigame.Start
+                ForgeCtrl.Minigames.PourMinigame.Start = function(s, d)
+                    if not autoForgeEnabled then return origPour(s, d) end
+                    return d.StartTime
+                end
+            end
+
+            -- Hook ChangeSequence to skip Melt/Pour and go directly to Hammer
+            local origChangeSequence = ForgeCtrl.ChangeSequence
+            local skipSequenceHooked = false
+            if not skipSequenceHooked then
+                skipSequenceHooked = true
+                ForgeCtrl.ChangeSequence = function(self, sequenceName, data)
+                    if not autoForgeEnabled then 
+                        return origChangeSequence(self, sequenceName, data) 
+                    end
+
+                    self.Sequence = sequenceName
+
+                    if sequenceName == "Melt" then
+                        task.spawn(function()
+                            pcall(function()
+                                PlayerGui.Forge.OreSelect.Visible = false
+                            end)
+
+                            local _, serverData = ForgeService:ChangeSequence("Melt", {
+                                Ores = self.Ores,
+                                ItemType = self.ItemType,
+                                FastForge = true
+                            }):await()
+
+                            if serverData then
+                                if serverData.FastForge then
+                                    origChangeSequence(self, "Hammer", nil)
+                                else
+                                    local meltTime = serverData.MinigameData.StartTime
+                                    local _, pourData = ForgeService:ChangeSequence("Pour", {
+                                        ClientTime = meltTime,
+                                        InContact = true
+                                    }):await()
+
+                                    if pourData then
+                                        local pourTime = pourData.MinigameData.StartTime
+                                        origChangeSequence(self, "Hammer", { ClientTime = pourTime })
+                                    end
+                                end
+                            end
+                        end)
+                        return true
+                    elseif sequenceName == "Pour" then
+                        return true
+                    end
+
+                    return origChangeSequence(self, sequenceName, data)
+                end
+            end
+
+            -- Auto Hammer setup
+            local trackedNotes, pendingNotes = {}, {}
+
+            local HammerMinigameModule = Controllers:WaitForChild("ForgeController"):FindFirstChild("HammerMinigame")
+            if HammerMinigameModule then
+                local originalModule = require(HammerMinigameModule)
+                local originalCreateNote = originalModule.CreateNote
+
+                local forgeGui = PlayerGui:WaitForChild("Forge")
+                local hammerMinigame = forgeGui:WaitForChild("HammerMinigame")
+
+                local childAddedConnection = hammerMinigame.ChildAdded:Connect(function(child)
+                    if not autoForgeEnabled then return end
+
+                    task.defer(function()
+                        local frame = child:FindFirstChild("Frame")
+                        if not frame or not frame:FindFirstChild("Circle") or not frame:FindFirstChild("Border") then return end
+
+                        local noteData = table.remove(pendingNotes, 1)
+                        if not noteData or noteData.clicked then return end
+
+                        noteData.frame = child
+                        trackedNotes[child] = noteData
+
+                        local delayTime = noteData.target - workspace:GetServerTimeNow()
+                        if delayTime > 0 then
+                            task.delay(delayTime, function()
+                                if noteData.clicked or not autoForgeEnabled then return end
+                                noteData.clicked = true
+                                pcall(function()
+                                    for _, conn in pairs(getconnections(child.MouseButton1Click)) do
+                                        conn:Fire()
+                                    end
+                                end)
+                                trackedNotes[child] = nil
+                            end)
+                        else
+                            noteData.clicked = true
+                            pcall(function()
+                                for _, conn in pairs(getconnections(child.MouseButton1Click)) do
+                                    conn:Fire()
+                                end
+                            end)
+                            trackedNotes[child] = nil
+                        end
+                    end)
+                end)
+                table.insert(forgeConnections, childAddedConnection)
+
+                originalModule.CreateNote = function(self, arg2, arg3, arg4)
+                    if not autoForgeEnabled then return originalCreateNote(self, arg2, arg3, arg4) end
+
+                    local lifetime = arg2.Lifetime
+                    local targetTime = workspace:GetServerTimeNow() + lifetime * 25 / 44
+                    local timingIntervals = arg2.TimingIntervals or {}
+                    local perfectInterval = nil
+
+                    for _, interval in ipairs(timingIntervals) do
+                        if interval.Interval and (not perfectInterval or interval.Interval < perfectInterval) then
+                            perfectInterval = interval.Interval
+                        end
+                    end
+
+                    table.insert(pendingNotes, {
+                        target = targetTime,
+                        intervals = timingIntervals,
+                        perfectInterval = perfectInterval or 0.05,
+                        lifetime = lifetime,
+                        frame = nil,
+                        clicked = false,
+                    })
+
+                    task.delay(lifetime + 1, function()
+                        for i, note in ipairs(pendingNotes) do
+                            if note.lifetime == lifetime then
+                                table.remove(pendingNotes, i)
+                                break
+                            end
+                        end
+                    end)
+
+                    return originalCreateNote(self, arg2, arg3, arg4)
+                end
+            end
+
+            -- Main forge loop for auto-hammering molds
+            local forgeConnection = RunService.Heartbeat:Connect(function()
+                if not autoForgeEnabled then return end
+
+                local forgeGui = PlayerGui:FindFirstChild("Forge")
+                if not forgeGui then return end
+
+                local hammerMinigame = forgeGui:FindFirstChild("HammerMinigame")
+                if not hammerMinigame or not hammerMinigame.Visible then
+                    trackedNotes = {}
+                    return
+                end
+
+                pcall(function()
+                    for _, obj in pairs(workspace.Debris:GetChildren()) do
+                        if obj:IsA("Model") and obj.Name == "Mold" and obj:GetAttribute("IsDestroyed") ~= true then
+                            local clickDetector = obj:FindFirstChild("ClickDetector", true)
+                            if clickDetector then fireclickdetector(clickDetector) end
+                        end
+                    end
+
+                    for frame, _ in pairs(trackedNotes) do
+                        if not frame.Parent then trackedNotes[frame] = nil end
+                    end
+                end)
+            end)
+            table.insert(forgeConnections, forgeConnection)
+
+            -- Auto-accept EndScreen
+            local EndScreen = PlayerGui:WaitForChild("Forge"):WaitForChild("EndScreen")
+            local endScreenConnection = EndScreen:GetPropertyChangedSignal("Visible"):Connect(function()
+                if not autoForgeEnabled or not EndScreen.Visible then return end
+                task.wait(0.5)
+                if EndScreen.Stats and EndScreen.Stats.Visible then
+                    pcall(function()
+                        local acceptButton = EndScreen.Stats.Frame.AcceptButton
+                        if acceptButton and acceptButton.Visible then
+                            for _, connection in pairs(getconnections(acceptButton.MouseButton1Up)) do
+                                connection:Fire()
+                            end
+                            for _, connection in pairs(getconnections(acceptButton.MouseButton1Click)) do
+                                connection:Fire()
+                            end
+                        end
+                    end)
+                end
+            end)
+            table.insert(forgeConnections, endScreenConnection)
+        end)
+    end
+
+    local function stopAutoForge()
+        autoForgeEnabled = false
+        for _, conn in pairs(forgeConnections) do
+            if conn then conn:Disconnect() end
+        end
+        forgeConnections = {}
+    end
+
+    local function performForgeAction()
+        local oresTable = {}
+        for i = 1, 4 do
+            local oreName = _G.selectedOres[i]
+            local amount = tonumber(_G.oreAmounts[i]) or 0
+            if oreName and oreName ~= "" and amount > 0 then
+                oresTable[oreName] = amount
             end
         end
+
+        local totalOres = 0
+        for _, amount in pairs(oresTable) do
+            totalOres = totalOres + amount
+        end
+
+        if totalOres < 3 then return false end
+
+        local forgeGui = Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+        if not forgeGui or not forgeGui.Enabled then
+            pcall(function()
+                local ProximityService = Knit.GetService("ProximityService")
+                ProximityService:Forge(workspace.Proximity.Forge)
+            end)
+            task.wait(2)
+        end
+
+        local success, UIController = pcall(function()
+            return Knit.GetController("UIController")
+        end)
+        if not success or not UIController then return false end
+
+        local ForgeModule = UIController.Modules.Forge
+        if not ForgeModule then return false end
+
+        local inventory = getPlayerInventory()
+        if not inventory then return false end
+
+        for oreName, requiredAmount in pairs(oresTable) do
+            local available = inventory[oreName] or 0
+            if available < requiredAmount then
+                oresTable[oreName] = nil
+            end
+        end
+
+        totalOres = 0
+        for _, amount in pairs(oresTable) do
+            totalOres = totalOres + amount
+        end
+        if totalOres < 3 then return false end
+
+        ForgeModule.addedOres = {}
+        forgeGui = Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+        if forgeGui and forgeGui.OreSelect and forgeGui.OreSelect.Forge and forgeGui.OreSelect.Forge.Ores then
+            for _, frame in pairs(forgeGui.OreSelect.Forge.Ores:GetChildren()) do
+                if frame:IsA("GuiObject") then frame:Destroy() end
+            end
+        end
+
+        local itemType = _G.selectedItemType or "Weapon"
+        ForgeModule:SelectItemType(itemType)
+
+        for oreName, amount in pairs(oresTable) do
+            for i = 1, amount do
+                ForgeModule:AddOre(oreName)
+                task.wait(0.1)
+            end
+        end
+
+        local actualTotal = 0
+        for _, count in pairs(ForgeModule.addedOres) do
+            actualTotal = actualTotal + count
+        end
+        if actualTotal < 3 then return false end
+
+        task.wait(0.5)
+        pcall(function()
+            local forgeButton = Players.LocalPlayer.PlayerGui:WaitForChild("Forge").OreSelect.Forge
+            for _, connection in pairs(getconnections(forgeButton.MouseButton1Click)) do
+                connection:Fire()
+            end
+        end)
+
+        return true
+    end
+
+    local function startForgeAutomation()
+        if forgeAutomationConnection then
+            pcall(function() task.cancel(forgeAutomationConnection) end)
+        end
+
+        forgeAutomationConnection = task.spawn(function()
+            while autoStartForgeEnabled do
+                local success, ForgeCtrl = pcall(function()
+                    return require(ReplicatedStorage:WaitForChild("Controllers"):WaitForChild("ForgeController"))
+                end)
+
+                if not success or not ForgeCtrl or not ForgeCtrl.Station then
+                    task.wait(1)
+                elseif not Players.LocalPlayer.PlayerGui:FindFirstChild("Forge") or not Players.LocalPlayer.PlayerGui.Forge.Enabled then
+                    pcall(function()
+                        local ProximityService = Knit.GetService("ProximityService")
+                        ProximityService:Forge(workspace.Proximity.Forge)
+                    end)
+                    task.wait(2)
+                else
+                    local forgeGui = Players.LocalPlayer.PlayerGui:FindFirstChild("Forge")
+                    local forgeInProgress = forgeGui and forgeGui.Enabled and not forgeGui.EndScreen.Visible
+
+                    if forgeInProgress then
+                        local startTime = tick()
+                        while (tick() - startTime) < 300 do
+                            if forgeGui and forgeGui.EndScreen.Visible then break end
+                            task.wait(0.5)
+                        end
+                        task.wait(2)
+                    end
+
+                    performForgeAction()
+                    task.wait(1)
+                end
+            end
+        end)
+    end
+
+    local function stopForgeAutomation()
+        if forgeAutomationConnection then
+            pcall(function() task.cancel(forgeAutomationConnection) end)
+            forgeAutomationConnection = nil
+        end
+    end
+
+    -- Forging UI Section
+    AutoFarmTab:Section({ Title = 'Forging', Collapsible = true })
+
+    AutoFarmTab:Toggle({
+        Title = 'Auto Minigames',
+        Description = 'Automatically completes forge minigames (pump, pour, hammer)',
+        Value = false,
+        CallBack = function(v)
+            if v then startAutoForge() else stopAutoForge() end
+        end,
+    })
+
+    AutoFarmTab:Button({
+        Title = 'Open Forge',
+        Description = 'Opens the forge interface',
+        CallBack = function()
+            pcall(function()
+                local ProximityService = Knit.GetService("ProximityService")
+                ProximityService:Forge(workspace.Proximity.Forge)
+            end)
+        end,
+    })
+
+    AutoFarmTab:Dropdown({
+        Title = 'Select Item Type',
+        Options = {"Weapon", "Armor"},
+        PlaceHolder = 'Select item type...',
+        CallBack = function(selected)
+            _G.selectedItemType = selected
+        end,
+    })
+
+    for i = 1, 4 do
+        AutoFarmTab:Row({
+            {
+                Type = "Dropdown",
+                Title = 'Select Item ' .. i,
+                Options = allOres,
+                PlaceHolder = 'Select ore ' .. i .. '...',
+                CallBack = function(selected)
+                    _G.selectedOres[i] = selected or ""
+                end,
+            },
+            {
+                Type = "TextInput",
+                Title = 'Amount ' .. i,
+                PlaceHolder = 'Enter amount...',
+                ClearOnLost = false,
+                NumbersOnly = true,
+                CallBack = function(value)
+                    _G.oreAmounts[i] = value or "0"
+                end,
+            }
+        })
+    end
+
+    AutoFarmTab:Button({
+        Title = 'Start Quick Forge',
+        Description = 'Forge once with selected ores',
+        CallBack = function()
+            local success = performForgeAction()
+            if success and syde then
+                syde:Notify({
+                    Title = 'Forge Started',
+                    Content = 'Forging ' .. (_G.selectedItemType or "Weapon") .. ' with selected ores',
+                    Duration = 3
+                })
+            end
+        end,
+    })
+
+    AutoFarmTab:Toggle({
+        Title = 'Auto Start Forge',
+        Description = 'Continuously forge with selected ores',
+        Value = false,
+        CallBack = function(v)
+            autoStartForgeEnabled = v
+            if v then
+                performForgeAction()
+                startForgeAutomation()
+            else
+                stopForgeAutomation()
+            end
+        end,
     })
 
 end
 
--- Automatic sell NPC visit when script executes (like Basic.lua)
-local function visitSellNPC()
-    local player = game:GetService("Players").LocalPlayer
-    local character = player.Character
-    if not character then return end
-    local hrp = character:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-    
-    local originalPosition = hrp.CFrame
-    -- Simple world detection: check place ID directly
-    local sellCFrame
-    if game.PlaceId == 129009554587176 then
-        -- World 2: Forgotten Kingdom
-        sellCFrame = CFrame.new(-140.06, 21.30, -26.24)
-    else
-        -- World 1: Stonewake's Cross
-        sellCFrame = CFrame.new(-112.75, 37.52, -37.29)
-    end
-    local sellPosition = sellCFrame.Position
-    
-    local function noclipMoveTo(targetCFrame, onArrived)
-        local TweenService = game:GetService("TweenService")
-        local currentPosition = hrp.Position
-        local targetPosition = targetCFrame.Position
-        local distance = (targetPosition - currentPosition).Magnitude
-        
-        -- Calculate duration to not exceed 50 studs/second
-        local maxSpeed = 50 -- studs per second
-        local duration = math.max(distance / maxSpeed, 0.5) -- minimum 0.5 seconds
-        
-        local tweenInfo = TweenInfo.new(
-            duration,
-            Enum.EasingStyle.Linear,
-            Enum.EasingDirection.InOut
-        )
-
-        -- Enable noclip during movement
-        local noclipConn = game:GetService("RunService").Stepped:Connect(function()
-            pcall(function()
-                local char = player.Character
-                if not char then return end
-
-                local humanoid = char:FindFirstChild("Humanoid")
-                if humanoid then
-                    humanoid.PlatformStand = false
-                end
-
-                for _, part in pairs(char:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        part.CanCollide = false
-                    end
-                end
-            end)
-        end)
-
-        -- Create and play tween
-        local tween = TweenService:Create(hrp, tweenInfo, {CFrame = targetCFrame})
-        tween:Play()
-        tween.Completed:Wait()
-
-        -- Disable noclip
-        if noclipConn then
-            noclipConn:Disconnect()
-        end
-
-        -- Re-enable collision
-        pcall(function()
-            local char = player.Character
-            if char then
-                for _, part in pairs(char:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        part.CanCollide = true
-                    end
-                end
-            end
-        end)
-
-        -- Call callback
-        if onArrived then
-            onArrived()
-        end
-    end
-    
-    -- Use TweenService for smooth movement to sell location with speed limit
-    local TweenService = game:GetService("TweenService")
-    local currentPosition = hrp.Position
-    local targetPosition = sellCFrame.Position
-    local distance = (targetPosition - currentPosition).Magnitude
-    
-    -- Calculate duration to not exceed 50 studs/second
-    local maxSpeed = 50 -- studs per second
-    local duration = math.max(distance / maxSpeed, 0.5) -- minimum 0.5 seconds
-    
-    local tweenInfo = TweenInfo.new(
-        duration,
-        Enum.EasingStyle.Linear,
-        Enum.EasingDirection.InOut
-    )
-
-    -- Enable noclip during movement
-    noclipConnection = game:GetService("RunService").Stepped:Connect(function()
-        pcall(function()
-            local char = player.Character
-            if not char then return end
-            local humanoid = char:FindFirstChild("Humanoid")
-            if humanoid then humanoid.PlatformStand = false end
-            for _, part in pairs(char:GetDescendants()) do
-                if part:IsA("BasePart") then part.CanCollide = false end
-            end
-        end)
-    end)
-
-    -- Create and play tween to sell location
-    local tween = TweenService:Create(hrp, tweenInfo, {CFrame = sellCFrame})
-    tween:Play()
-    tween.Completed:Wait()
-
-    -- Disable noclip
-    if noclipConnection then
-        noclipConnection:Disconnect()
-        noclipConnection = nil
-    end
-
-    -- Re-enable collision
-    for _, part in pairs(character:GetDescendants()) do
-        if part:IsA("BasePart") then part.CanCollide = true end
-    end
-
-    -- Start dialogue
-    task.wait(0.3)
-    pcall(function()
-        local greedyCey = workspace:FindFirstChild("Proximity"):FindFirstChild("Greedy Cey")
-        if greedyCey then
-            local prompt = greedyCey:FindFirstChildOfClass("ProximityPrompt")
-            if prompt then
-                prompt:InputHoldBegin()
-                task.wait(0.1)
-                prompt:InputHoldEnd()
-            end
-        end
-    end)
-
-    task.wait(3) -- Wait for dialogue
-
-    -- Close dialogue
-    pcall(function()
-        local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
-        DialogueService:WaitForChild("RE"):WaitForChild("DialogueEvent"):FireServer("Closed")
-    end)
-
-    task.wait(0.5)
-
-    -- Go back to original position
-    noclipMoveTo(originalPosition, function()
-        -- Done
-    end)
-end
-
--- Execute the sell NPC visit automatically when script runs (like Basic.lua)
-if game:GetService("Players").LocalPlayer then
-    -- Server-wide guard: prevent the sell visit routine from running more than once per server
-    local ReplicatedStorage = game:GetService("ReplicatedStorage")
-    local flagName = "AutoFarmSellRoutineRan"
-    local sellFlag = ReplicatedStorage:FindFirstChild(flagName)
-    if not sellFlag then
-        -- Create a BoolValue in ReplicatedStorage to mark the routine as run
-        sellFlag = Instance.new("BoolValue")
-        sellFlag.Name = flagName
-        sellFlag.Value = false
-        sellFlag.Parent = ReplicatedStorage
-    end
-
-    if not sellFlag.Value then
-        -- Mark as run and execute the visit once for this server
-        sellFlag.Value = true
-        pcall(function()
-            visitSellNPC()
-        end)
-    else
-        -- Already executed on this server; skip running again
-    end
-end
-
 return initAutoFarmTab
-

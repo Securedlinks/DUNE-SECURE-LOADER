@@ -19,6 +19,7 @@ local function initItemTab(Window)
     ItemTab:Section({ Title = 'Sell Items', Collapsible = true })
 
     local selectedOresToSell = {}
+    local sellQuantity = 1
     local sellOresEnabled = false
     local sellOresConnection = nil    -- All ores in the game
     local allOres = {
@@ -41,7 +42,7 @@ local function initItemTab(Window)
     -- Group ores UI under a border group for visual separation
     local OresGroup = ItemTab:BorderGroup({ 
         Title = 'Ores',
-        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+        Color = Color3.fromRGB(0, 123, 255) -- Nice blue
     })
 
     OresGroup:Dropdown({
@@ -132,41 +133,45 @@ local function initItemTab(Window)
         end
     })
     
+    -- Add quantity input
+    OresGroup:TextInput({
+        Title = "Quantity",
+        PlaceHolder = "1",
+        NumberOnly = true,
+        ClearOnLost = false,
+        CallBack = function(value)
+            local num = tonumber(value)
+            if num and num >= 1 then
+                sellQuantity = num
+            else
+                sellQuantity = 1
+            end
+        end
+    })
+    
     local hasInitializedSell = false
     local sellMoveConnection = nil
     local sellNoclipConnection = nil
     local originalSellPosition = nil
     local isSellingNow = false
     
-    local function clearDialogueState()
-        -- Make sure player is not stuck in dialogue
-        pcall(function()
-            local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
-            DialogueService:WaitForChild("RE"):WaitForChild("DialogueEvent"):FireServer("Closed")
+    local function getPlayerReplica()
+        local success, result = pcall(function()
+            local PlayerController = require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
+            return PlayerController.Replica
         end)
-        
-        -- Reset camera
-        pcall(function()
-            workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
-        end)
-        
-        -- Re-enable collision and movement
-        pcall(function()
-            local player = game:GetService("Players").LocalPlayer
-            local character = player.Character
-            if character then
-                for _, part in pairs(character:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        part.CanCollide = true
-                    end
-                end
-                local humanoid = character:FindFirstChild("Humanoid")
-                if humanoid then
-                    humanoid.WalkSpeed = 16
-                    humanoid.PlatformStand = false
-                end
-            end
-        end)
+        if success then return result end
+        return nil
+    end
+    
+    local function getOreCount(oreName)
+        local replica = getPlayerReplica()
+        if not replica or not replica.Data or not replica.Data.Inventory then return 0 end
+        local qty = replica.Data.Inventory[oreName]
+        if qty and type(qty) == "number" then
+            return qty
+        end
+        return 0
     end
     
     local function noclipMoveTo(targetCFrame, onArrived)
@@ -251,6 +256,81 @@ local function initItemTab(Window)
         end)
     end
     
+    local function sellQuantityOfOres()
+        local replica = getPlayerReplica()
+        if not replica or not replica.Data or not replica.Data.Inventory then return end
+        
+        local basket = {}
+        for oreName, isSelected in pairs(selectedOresToSell) do
+            if isSelected then
+                local count = getOreCount(oreName)
+                if count >= sellQuantity then
+                    basket[oreName] = sellQuantity
+                end
+            end
+        end
+        
+        if next(basket) then
+            pcall(function()
+                local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
+                local args = {
+                    "SellConfirm",
+                    {
+                        Basket = basket
+                    }
+                }
+                DialogueService:WaitForChild("RF"):WaitForChild("RunCommand"):InvokeServer(unpack(args))
+            end)
+            
+            if Notifier then
+                local totalOres = 0
+                for _, qty in pairs(basket) do
+                    totalOres = totalOres + qty
+                end
+                Notifier.new({ Title = "Ores Sold", Content = string.format("Sold %d ores", totalOres), Duration = 2 })
+            end
+        end
+    end
+    
+    -- Add sell quantity button
+    OresGroup:Button({
+        Title = "Sell Quantity",
+        CallBack = function()
+            sellQuantityOfOres()
+        end
+    })
+    
+    local function clearDialogueState()
+        -- Make sure player is not stuck in dialogue
+        pcall(function()
+            local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
+            DialogueService:WaitForChild("RE"):WaitForChild("DialogueEvent"):FireServer("Closed")
+        end)
+        
+        -- Reset camera
+        pcall(function()
+            workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+        end)
+        
+        -- Re-enable collision and movement
+        pcall(function()
+            local player = game:GetService("Players").LocalPlayer
+            local character = player.Character
+            if character then
+                for _, part in pairs(character:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = true
+                    end
+                end
+                local humanoid = character:FindFirstChild("Humanoid")
+                if humanoid then
+                    humanoid.WalkSpeed = 16
+                    humanoid.PlatformStand = false
+                end
+            end
+        end)
+    end
+    
     local function startSellOres()
         sellOresConnection = task.spawn(function()
             while sellOresEnabled do
@@ -264,19 +344,17 @@ local function initItemTab(Window)
                     
                     -- Build basket of ores to sell
                     local basket = {}
-                    local hasOresToSell = false
                     
                     for oreName, isSelected in pairs(selectedOresToSell) do
                         if isSelected then
                             local quantity = replica.Data.Inventory[oreName]
-                            if quantity and type(quantity) == "number" and quantity > 0 then
-                                basket[oreName] = quantity
-                                hasOresToSell = true
+                            if quantity and type(quantity) == "number" and quantity >= sellQuantity then
+                                basket[oreName] = sellQuantity
                             end
                         end
                     end
                     
-                    if hasOresToSell then
+                    if next(basket) then
                         isSellingNow = true
                         
                         -- Sell the ores directly
@@ -504,7 +582,7 @@ local function initItemTab(Window)
     -- Materials border group
     local MaterialsGroup = ItemTab:BorderGroup({ 
         Title = 'Materials',
-        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+        Color = Color3.fromRGB(0, 123, 255) -- Nice blue
     })
 
     MaterialsGroup:Dropdown({
@@ -610,7 +688,7 @@ local function initItemTab(Window)
     -- Runes border group
     local RunesGroup = ItemTab:BorderGroup({ 
         Title = 'Runes',
-        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+        Color = Color3.fromRGB(0, 123, 255) -- Nice blue
     })
 
     RunesGroup:Dropdown({
@@ -722,7 +800,7 @@ local function initItemTab(Window)
     -- Advanced Rune Sell Border Group
     local AdvancedRuneSellGroup = ItemTab:BorderGroup({ 
         Title = 'Advanced Rune Sell',
-        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+        Color = Color3.fromRGB(0, 123, 255) -- Nice blue
     })
 
     -- Variables for advanced rune sell
@@ -733,30 +811,43 @@ local function initItemTab(Window)
     local minValue1 = 0
     local minValue2 = 0
 
-    -- Common rune traits
-    local runeTraits = {
-        "Luck", "Mining Speed", "Health", "Attack Damage", "Movement Speed", 
-        "Attack Speed", "Stamina", "Life Steal", "Dash IFrame", "Dash Cooldown", 
-        "Dash Distance", "Extra Mine Drop", "Critical Chance", "Critical Damage",
-        "Lethality", "Fracture", "Vitality", "Swiftness", "Yield", "Mine Power",
-        "Swift Mining", "Burn", "Ice", "Poison", "Snow", "Explosion", "Shield",
-        "Thorn", "Berserker", "Bad Smell", "Flat Regen", "Radioactive", "Toxic Veins",
-        "EXP Boost", "Jump Boost"
+    -- Common rune traits (display name -> stat key mapping)
+    local traitNameToStatKey = {
+        ["Swift Mining"] = "MineSpeed",
+        ["Luck"] = "LuckBoost",
+        ["Mine Power"] = "MinePower",
+        ["Extra Mine Drop"] = "ExtraMineDrop",
+        ["Health"] = "HealthBoost",
+        ["Attack Damage"] = "DamageBoost",
+        ["Attack Speed"] = "AttackSpeedBoost",
+        ["Movement Speed"] = "MoveSpeed",
+        ["Stamina"] = "StaminaBoost",
+        ["Life Steal"] = "LifeSteal",
+        ["Dash IFrame"] = "DashIFrame",
+        ["Dash Cooldown"] = "DashCooldown",
+        ["Dash Distance"] = "DashDistance",
+        ["Critical Chance"] = "CriticalChance",
+        ["Critical Damage"] = "CriticalDamage",
+        ["EXP Boost"] = "XPBoost",
+        ["Explosion"] = "ExplosionDamage",
+        ["Fire"] = "FireDamage",
+        ["Ice"] = "IceDamage",
+        ["Poison"] = "PoisonDamage",
+        ["Snow"] = "SnowDamage",
+        ["Shield"] = "ShieldChance",
+        ["Thorn"] = "ThornDamage",
+        ["Berserker"] = "BerserkerDamage",
+        ["Bad Smell"] = "BadSmellDamage",
+        ["Flat Regen"] = "FlatHealthRegen",
+        ["Radioactive"] = "RadioactiveDamage",
+        ["Toxic Veins"] = "ToxicVeinsDamage",
     }
-
-    -- Toggle 1
-    AdvancedRuneSellGroup:Toggle({
-        Title = "Advanced Sell Pool 1",
-        Value = false,
-        CallBack = function(v)
-            advancedRuneSellEnabled1 = v
-            if advancedRuneSellEnabled1 or advancedRuneSellEnabled2 then
-                startAdvancedRuneSell()
-            else
-                stopAdvancedRuneSell()
-            end
-        end
-    })
+    
+    local runeTraits = {}
+    for displayName, _ in pairs(traitNameToStatKey) do
+        table.insert(runeTraits, displayName)
+    end
+    table.sort(runeTraits)
 
     -- Dropdown for traits 1
     AdvancedRuneSellGroup:Dropdown({
@@ -788,20 +879,6 @@ local function initItemTab(Window)
                 end
             }
         }
-    })
-
-    -- Toggle 2
-    AdvancedRuneSellGroup:Toggle({
-        Title = "Advanced Sell Pool 2",
-        Value = false,
-        CallBack = function(v)
-            advancedRuneSellEnabled2 = v
-            if advancedRuneSellEnabled1 or advancedRuneSellEnabled2 then
-                startAdvancedRuneSell()
-            else
-                stopAdvancedRuneSell()
-            end
-        end
     })
 
     -- Dropdown for traits 2
@@ -836,19 +913,40 @@ local function initItemTab(Window)
         }
     })
 
+    -- Function to extract trait values from rune data
+    local function getRuneTraitValues(runeData)
+        local traitValues = {}
+        if runeData and runeData.Traits and type(runeData.Traits) == "table" then
+            for _, trait in pairs(runeData.Traits) do
+                if type(trait) == "table" then
+                    for key, value in pairs(trait) do
+                        if key ~= "Id" and key ~= "Tier" and key ~= "Whitelist" and type(value) == "number" then
+                            traitValues[key] = (traitValues[key] or 0) + value
+                        end
+                    end
+                end
+            end
+        end
+        return traitValues
+    end
+    
     -- Function to check if a rune should be sold based on advanced criteria
     local function shouldSellRuneAdvanced(runeData, poolEnabled, selectedTraits, minValue)
         if not poolEnabled then return false end
+        if not next(selectedTraits) then return false end
         
-        -- Get combined traits from the rune
-        local Runes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Data"):WaitForChild("Runes"))
-        local combinedTraits = Runes:GetCombinedTraits({runeData})
+        -- Get trait values directly from the rune
+        local traitValues = getRuneTraitValues(runeData)
         
-        -- Check if any selected trait is below the minimum value
-        for trait, _ in pairs(selectedTraits) do
-            local statValue = combinedTraits[trait] or 0
-            if statValue < minValue then
-                return true -- Sell if any selected trait is below minimum
+        -- Check if any selected trait (by display name) exists AND is below the minimum value
+        for displayName, _ in pairs(selectedTraits) do
+            local statKey = traitNameToStatKey[displayName]
+            if statKey then
+                local statValue = traitValues[statKey]
+                -- Only sell if the rune HAS this trait AND the value is below minimum
+                if statValue ~= nil and statValue < minValue then
+                    return true -- Sell if this trait exists and is below minimum
+                end
             end
         end
         return false
@@ -860,72 +958,113 @@ local function initItemTab(Window)
     local function startAdvancedRuneSell()
         if advancedRuneSellConnection then return end
         
-        advancedRuneSellConnection = game:GetService("RunService").Heartbeat:Connect(function()
-            if not (advancedRuneSellEnabled1 or advancedRuneSellEnabled2) then return end
-            
-            pcall(function()
-                local PlayerController = require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
-                local replica = PlayerController.Replica
-                
-                if not replica or not replica.Data or not replica.Data.Inventory or not replica.Data.Inventory.Misc then return end
-                
-                local basket = {}
-                local hasRunesToSell = false
-                
-                -- Check each rune in Misc
-                for _, item in pairs(replica.Data.Inventory.Misc) do
-                    if item.Id and _G.ItemTypes[item.Id] and _G.ItemTypes[item.Id][1] == "Rune" then
-                        -- Check if this rune should be sold based on criteria
-                        local sellRune = false
-                        
-                        if advancedRuneSellEnabled1 then
-                            sellRune = sellRune or shouldSellRuneAdvanced(item, true, selectedTraits1, minValue1)
-                        end
-                        
-                        if advancedRuneSellEnabled2 then
-                            sellRune = sellRune or shouldSellRuneAdvanced(item, true, selectedTraits2, minValue2)
-                        end
-                        
-                        if sellRune then
-                            -- Add to basket (using GUID as key for unique identification)
-                            basket[item.GUID or item.Id] = 1
-                            hasRunesToSell = true
-                        end
-                    end
-                end
-                
-                if hasRunesToSell then
-                    -- Sell the runes
-                    local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
-                    local args = {
-                        "SellConfirm",
-                        {
-                            Basket = basket
-                        }
-                    }
-                    DialogueService:WaitForChild("RF"):WaitForChild("RunCommand"):InvokeServer(unpack(args))
+        -- AdvancedRuneSell started (debug prints removed)
+        
+        advancedRuneSellConnection = task.spawn(function()
+            while advancedRuneSellEnabled1 or advancedRuneSellEnabled2 do
+                pcall(function()
+                    local PlayerController = require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
+                    local replica = PlayerController.Replica
                     
-                    if Notifier then
-                        local totalRunes = 0
-                        for _ in pairs(basket) do
-                            totalRunes = totalRunes + 1
-                        end
-                        Notifier.new({ Title = "Advanced Rune Sold", Content = "Sold " .. totalRunes .. " runes based on criteria", Duration = 2, Icon = "95448792622941" })
+                    if not replica or not replica.Data or not replica.Data.Inventory or not replica.Data.Inventory.Misc then 
+                        return 
                     end
-                end
-            end)
+                    
+                    local basket = {}
+                    local hasRunesToSell = false
+                    
+                    -- Check each rune in Misc
+                    for _, item in pairs(replica.Data.Inventory.Misc) do
+                        local isRune = item.Id and _G.ItemTypes and _G.ItemTypes[item.Id] and _G.ItemTypes[item.Id][1] == "Rune"
+                        
+                        if isRune then
+                            -- Get trait values for debug
+                            local traitValues = getRuneTraitValues(item)
+                            
+                            -- Check if this rune should be sold based on criteria
+                            local sellRune = false
+                            
+                            if advancedRuneSellEnabled1 and next(selectedTraits1) then
+                                local result = shouldSellRuneAdvanced(item, true, selectedTraits1, minValue1)
+                                if result then
+                                    -- Rune matches Pool1 criteria (debug prints removed)
+                                end
+                                sellRune = sellRune or result
+                            end
+                            
+                            if advancedRuneSellEnabled2 and next(selectedTraits2) then
+                                local result = shouldSellRuneAdvanced(item, true, selectedTraits2, minValue2)
+                                sellRune = sellRune or result
+                            end
+                            
+                            if sellRune then
+                                basket[item.GUID] = 1
+                                hasRunesToSell = true
+                            end
+                        end
+                    end
+                    
+                    if hasRunesToSell then
+                        local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
+                        local args = {
+                            "SellConfirm",
+                            {
+                                Basket = basket
+                            }
+                        }
+                        DialogueService:WaitForChild("RF"):WaitForChild("RunCommand"):InvokeServer(unpack(args))
+                        
+                        if Notifier then
+                            local totalRunes = 0
+                            for _ in pairs(basket) do
+                                totalRunes = totalRunes + 1
+                            end
+                            Notifier.new({ Title = "Advanced Rune Sold", Content = "Sold " .. totalRunes .. " runes based on criteria", Duration = 2 })
+                        end
+                    end
+                end)
+                task.wait(1)
+            end
+            -- AdvancedRuneSell stopped (debug prints removed)
         end)
     end
 
     local function stopAdvancedRuneSell()
         if advancedRuneSellConnection then
-            advancedRuneSellConnection:Disconnect()
+            pcall(function()
+                task.cancel(advancedRuneSellConnection)
+            end)
             advancedRuneSellConnection = nil
         end
     end
 
-    -- Connect the toggles to start/stop
-    -- Note: This is a simplified implementation. Actual rune stat calculation would need to be implemented properly.
+    -- Toggle 1
+    AdvancedRuneSellGroup:Toggle({
+        Title = "Advanced Sell Pool 1",
+        Value = false,
+        CallBack = function(v)
+            advancedRuneSellEnabled1 = v
+            if advancedRuneSellEnabled1 or advancedRuneSellEnabled2 then
+                startAdvancedRuneSell()
+            else
+                stopAdvancedRuneSell()
+            end
+        end
+    })
+
+    -- Toggle 2
+    AdvancedRuneSellGroup:Toggle({
+        Title = "Advanced Sell Pool 2",
+        Value = false,
+        CallBack = function(v)
+            advancedRuneSellEnabled2 = v
+            if advancedRuneSellEnabled1 or advancedRuneSellEnabled2 then
+                startAdvancedRuneSell()
+            else
+                stopAdvancedRuneSell()
+            end
+        end
+    })
 
     ItemTab:Section({ Title = 'Potions', Collapsible = true })
     
@@ -1076,14 +1215,28 @@ local function initItemTab(Window)
 
         return completed
     end
-    
+
+    local function getPotionCount(potionName)
+        local replica = getPlayerReplica()
+        if not replica or not replica.Data or not replica.Data.Inventory then return 0 end
+        
+        if replica.Data.Inventory.Misc and type(replica.Data.Inventory.Misc) == "table" then
+            for _, item in pairs(replica.Data.Inventory.Misc) do
+                if type(item) == "table" and item.Name == potionName then
+                    return item.Quantity or 0
+                end
+            end
+        end
+        return 0
+    end
+
     local function startAutoBuy()
         autoBuyConnection = true
         task.spawn(function()
             while autoBuyConnection and autoBuyEnabled do
                 task.wait(5) -- Check every 5 seconds
                 
-                if not autoBuyEnabled then 
+                if not autoBuyEnabled or not autoBuyConnection then 
                     break 
                 end
                 
@@ -1095,26 +1248,11 @@ local function initItemTab(Window)
                     local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
                     if not humanoidRootPart then return end
                     
-                    local PlayerController = require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("PlayerController"))
-                    local replica = PlayerController.Replica
-                    
-                    if not replica or not replica.Data or not replica.Data.Inventory then return end
-                    
                     -- Check if we need to buy any potions
                     local needsToBuy = false
                     for potionName, isSelected in pairs(selectedPotionsToBuy) do
                         if isSelected then
-                            local currentCount = 0
-                            -- Check Misc array for potions
-                            if replica.Data.Inventory.Misc and type(replica.Data.Inventory.Misc) == "table" then
-                                for _, item in pairs(replica.Data.Inventory.Misc) do
-                                    if type(item) == "table" and item.Name == potionName then
-                                        currentCount = item.Quantity or 0
-                                        break
-                                    end
-                                end
-                            end
-                            
+                            local currentCount = getPotionCount(potionName)
                             if currentCount < potionQuantity then
                                 needsToBuy = true
                                 break
@@ -1130,16 +1268,16 @@ local function initItemTab(Window)
                     -- Save original position
                     local originalPosition = humanoidRootPart.CFrame
                     
-                    -- Pause auto mine and auto kill if running
-                    local wasAutoMining = autoMineEnabled
-                    local wasAutoKilling = autoKillEnabled
+                    -- Pause auto mine and auto kill if running (use getgenv for cross-script access)
+                    local wasAutoMining = getgenv().autoMineEnabled
+                    local wasAutoKilling = getgenv().autoKillEnabled
                     
                     if wasAutoMining then
-                        autoMineEnabled = false
+                        getgenv().autoMineEnabled = false
                         task.wait(0.1)
                     end
                     if wasAutoKilling then
-                        autoKillEnabled = false
+                        getgenv().autoKillEnabled = false
                         task.wait(0.1)
                     end
                     
@@ -1148,7 +1286,7 @@ local function initItemTab(Window)
                     
                     -- Check each selected potion
                     for potionName, isSelected in pairs(selectedPotionsToBuy) do
-                        if not autoBuyEnabled then 
+                        if not autoBuyEnabled or not autoBuyConnection then 
                             break 
                         end
                         
@@ -1164,18 +1302,9 @@ local function initItemTab(Window)
                                 task.wait(0.5)
                                 
                                 -- Keep buying until we reach target quantity or stash full
-                                while autoBuyEnabled and not stashFull do
-                                    -- Get current count from Misc array
-                                    local currentCount = 0
-                                    local freshReplica = PlayerController.Replica
-                                    if freshReplica and freshReplica.Data.Inventory.Misc and type(freshReplica.Data.Inventory.Misc) == "table" then
-                                        for _, item in pairs(freshReplica.Data.Inventory.Misc) do
-                                            if type(item) == "table" and item.Name == potionName then
-                                                currentCount = item.Quantity or 0
-                                                break
-                                            end
-                                        end
-                                    end
+                                while autoBuyEnabled and autoBuyConnection and not stashFull do
+                                    -- Get current count fresh each time
+                                    local currentCount = getPotionCount(potionName)
                                     
                                     -- Check if we've reached target quantity
                                     if currentCount >= potionQuantity then
@@ -1209,10 +1338,10 @@ local function initItemTab(Window)
                     
                     -- Resume auto mine and auto kill if they were running
                     if wasAutoMining then
-                        autoMineEnabled = true
+                        getgenv().autoMineEnabled = true
                     end
                     if wasAutoKilling then
-                        autoKillEnabled = true
+                        getgenv().autoKillEnabled = true
                     end
                 end)
             end
@@ -1220,6 +1349,7 @@ local function initItemTab(Window)
     end
     
     local function stopAutoBuy()
+        autoBuyEnabled = false
         autoBuyConnection = false
         if potionBuyNoclipConnection then
             potionBuyNoclipConnection:Disconnect()
@@ -1408,6 +1538,8 @@ local function initItemTab(Window)
     end
     
     ItemTab:Dropdown({
+        Title = "Select Pickaxe",
+        Options = pickaxeOptions,
         CallBack = function(value)
             selectedPickaxe = value
         end
@@ -2331,7 +2463,7 @@ local function initItemTab(Window)
     -- Weapons border group
     local WeaponsGroup = ItemTab:BorderGroup({ 
         Title = 'Weapons',
-        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+        Color = Color3.fromRGB(0, 123, 255) -- Nice blue
     })
 
     -- Get all weapon names from Shared.Data.Equipments
@@ -2472,7 +2604,7 @@ local function initItemTab(Window)
     -- Pickaxes border group
     local PickaxesGroup = ItemTab:BorderGroup({ 
         Title = 'Pickaxes',
-        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+        Color = Color3.fromRGB(0, 123, 255) -- Nice blue
     })
 
     -- Get all pickaxe names from Shared.Data.Equipments
@@ -2610,7 +2742,7 @@ local function initItemTab(Window)
     -- Armor border group
     local ArmorGroup = ItemTab:BorderGroup({ 
         Title = 'Armor',
-        Color = Color3.fromRGB(220, 20, 60) -- Bright crimson red
+        Color = Color3.fromRGB(0, 123, 255) -- Nice blue
     })
 
     -- Get all armor names from Shared.Data.Equipments
@@ -2748,6 +2880,254 @@ local function initItemTab(Window)
         end
     })
 
+end
+
+-- Automatic sell NPC visit when script executes
+local function visitSellNPC()
+    local player = game:GetService("Players").LocalPlayer
+    local character = player.Character
+    if not character then return end
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    
+    local RunService = game:GetService("RunService")
+
+    local originalCFrame = hrp.CFrame
+
+    local sellCFrame
+    local undergroundHeight
+    if game.PlaceId == 129009554587176 then
+        -- World 2: Forgotten Kingdom
+        sellCFrame = CFrame.new(-140.06, 21.30, -26.24)
+        undergroundHeight = -25.33
+    else
+        -- World 1: Stonewake's Cross
+        sellCFrame = CFrame.new(-112.75, 37.52, -37.29)
+        undergroundHeight = -72.79
+    end
+    
+    -- Helper: Allow anti-teleport bypass
+    local function bypassAntiTeleport(seconds)
+        if getgenv().allowMovement then
+            getgenv().allowMovement(seconds)
+        end
+    end
+    
+    -- Helper: Enable noclip
+    local noclipConn = nil
+    local function enableNoclip()
+        if noclipConn then return end
+        noclipConn = RunService.Stepped:Connect(function()
+            pcall(function()
+                local char = player.Character
+                if not char then return end
+                local humanoid = char:FindFirstChild("Humanoid")
+                if humanoid then humanoid.PlatformStand = false end
+                for _, part in pairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                    end
+                end
+            end)
+        end)
+    end
+    
+    local function disableNoclip()
+        if noclipConn then
+            noclipConn:Disconnect()
+            noclipConn = nil
+        end
+        pcall(function()
+            local char = player.Character
+            if char then
+                for _, part in pairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = true
+                    end
+                end
+            end
+        end)
+    end
+    
+    -- Helper: Smooth move using RunService.Heartbeat (keeps height and stays smooth)
+    local function moveSmoothTo(targetCFrame, maxSpeed)
+        maxSpeed = maxSpeed or 50
+        bypassAntiTeleport( (targetCFrame.Position - hrp.Position).Magnitude / maxSpeed + 1 )
+
+        local arrived = false
+        local conn
+        conn = RunService.Heartbeat:Connect(function(dt)
+            pcall(function()
+                if not hrp or not hrp.Parent then
+                    if conn then conn:Disconnect() end
+                    arrived = true
+                    return
+                end
+
+                local currentPos = hrp.Position
+                local targetPos = targetCFrame.Position
+
+                -- Move in straight line toward target while preserving Y from targetCFrame
+                local dir = targetPos - currentPos
+                local dist = dir.Magnitude
+                if dist <= 1 then
+                    hrp.CFrame = targetCFrame
+                    hrp.Velocity = Vector3.new(0,0,0)
+                    hrp.AssemblyLinearVelocity = Vector3.new(0,0,0)
+                    if conn then conn:Disconnect() end
+                    arrived = true
+                    return
+                end
+
+                local step = math.min(maxSpeed * dt, dist)
+                local newPos = currentPos + dir.Unit * step
+
+                -- Keep the target Y so movement stays at the desired height
+                newPos = Vector3.new(newPos.X, targetPos.Y, newPos.Z)
+
+                hrp.CFrame = CFrame.new(newPos, targetPos)
+                hrp.Velocity = Vector3.new(0,0,0)
+                hrp.AssemblyLinearVelocity = Vector3.new(0,0,0)
+            end)
+        end)
+
+        -- Block until arrival to preserve previous flow (like the old tween)
+        while not arrived do
+            task.wait()
+        end
+    end
+    
+    -- Helper: Instant teleport with anti-teleport bypass
+    local function teleportTo(targetCFrame)
+        bypassAntiTeleport(0.5)
+        hrp.CFrame = targetCFrame
+        hrp.Velocity = Vector3.new(0, 0, 0)
+        hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+        task.wait(0.1)
+    end
+    
+    -- Helper function to check if dialogue UI is open
+    local function isDialogueOpen()
+        local playerGui = player:FindFirstChild("PlayerGui")
+        if not playerGui then return false end
+        
+        for _, gui in pairs(playerGui:GetChildren()) do
+            if gui:IsA("ScreenGui") then
+                local name = gui.Name:lower()
+                if name:find("dialogue") or name:find("dialog") then
+                    if gui.Enabled then return true end
+                end
+                for _, child in pairs(gui:GetDescendants()) do
+                    if child:IsA("Frame") and child.Visible then
+                        local childName = child.Name:lower()
+                        if childName:find("dialogue") or childName:find("dialog") or childName:find("npc") then
+                            return true
+                        end
+                    end
+                end
+            end
+        end
+        return false
+    end
+    
+    -- Calculate distance to NPC
+    local distanceToNPC = (sellCFrame.Position - hrp.Position).Magnitude
+    
+    enableNoclip()
+    
+    if distanceToNPC < 90 then
+        -- Close enough - teleport directly
+        teleportTo(sellCFrame)
+    else
+        -- Far away - use underground route
+        -- Step 1: Teleport down to underground height
+        local undergroundStart = CFrame.new(hrp.Position.X, undergroundHeight, hrp.Position.Z)
+        teleportTo(undergroundStart)
+        
+        -- Step 2: Smooth-move underground toward NPC position
+        local undergroundTarget = CFrame.new(sellCFrame.Position.X, undergroundHeight, sellCFrame.Position.Z)
+        moveSmoothTo(undergroundTarget, 50)
+        
+        -- Step 3: Teleport up to NPC
+        teleportTo(sellCFrame)
+    end
+    
+    -- Start dialogue
+    task.wait(0.3)
+    pcall(function()
+        local greedyCey = workspace:FindFirstChild("Proximity"):FindFirstChild("Greedy Cey")
+        if greedyCey then
+            local prompt = greedyCey:FindFirstChildOfClass("ProximityPrompt")
+            if prompt then
+                prompt:InputHoldBegin()
+                task.wait(0.1)
+                prompt:InputHoldEnd()
+            end
+        end
+    end)
+    
+    -- Wait for dialogue to open (max 3 seconds timeout)
+    local dialogueOpened = false
+    local startTime = tick()
+    while tick() - startTime < 3 do
+        if isDialogueOpen() then
+            dialogueOpened = true
+            break
+        end
+        task.wait(0.1)
+    end
+    
+    -- Once dialogue is detected (or timeout), wait 0.5 seconds then close
+    if dialogueOpened then
+        task.wait(0.5)
+    end
+    
+    pcall(function()
+        local DialogueService = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Knit"):WaitForChild("Services"):WaitForChild("DialogueService")
+        DialogueService:WaitForChild("RE"):WaitForChild("DialogueEvent"):FireServer("Closed")
+    end)
+    
+    task.wait(0.2)
+    
+    -- Return to original position
+    if distanceToNPC < 90 then
+        -- Was close - teleport directly back
+        teleportTo(originalCFrame)
+    else
+        -- Was far - use underground route back
+        -- Step 1: Teleport down to underground
+        local undergroundNPC = CFrame.new(sellCFrame.Position.X, undergroundHeight, sellCFrame.Position.Z)
+        teleportTo(undergroundNPC)
+        
+        -- Step 2: Smooth-move underground toward original position
+        local undergroundOriginal = CFrame.new(originalCFrame.Position.X, undergroundHeight, originalCFrame.Position.Z)
+        moveSmoothTo(undergroundOriginal, 50)
+        
+        -- Step 3: Teleport up to original position
+        teleportTo(originalCFrame)
+    end
+    
+    disableNoclip()
+end
+
+-- Execute the sell NPC visit automatically when script runs
+if game:GetService("Players").LocalPlayer then
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local flagName = "ItemTabSellRoutineRan"
+    local sellFlag = ReplicatedStorage:FindFirstChild(flagName)
+    if not sellFlag then
+        sellFlag = Instance.new("BoolValue")
+        sellFlag.Name = flagName
+        sellFlag.Value = false
+        sellFlag.Parent = ReplicatedStorage
+    end
+
+    if not sellFlag.Value then
+        sellFlag.Value = true
+        pcall(function()
+            visitSellNPC()
+        end)
+    end
 end
 
 return initItemTab
