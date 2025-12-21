@@ -62,9 +62,11 @@ local function initAutoFarmTab(Window, syde)
     local TELEPORT_THRESHOLD = 50 -- studs (game teleports > this get blocked)
     local lastSafeCFrame = nil
     local allowUntil = 0
+    local allowedMovementBuffer = 0.1 -- Extra buffer to prevent blocking legitimate movements
+    local antiTeleportEnabled = true -- Can be disabled during death/respawn
 
     local function allowMovement(seconds)
-        allowUntil = tick() + seconds
+        allowUntil = tick() + seconds + allowedMovementBuffer
     end
     
     -- Expose allowMovement globally for other scripts (like Item.lua sell NPC)
@@ -76,19 +78,34 @@ local function initAutoFarmTab(Window, syde)
     local hrp = character:WaitForChild("HumanoidRootPart")
     lastSafeCFrame = hrp.CFrame
 
-    RunService.Heartbeat:Connect(function()
-        if not hrp then return end
+    -- Setup death detection to disable anti-teleport
+    local function setupDeathDetection(char)
+        local hum = char:WaitForChild("Humanoid")
+        hum.Died:Connect(function()
+            -- DISABLE anti-teleport immediately when player dies
+            antiTeleportEnabled = false
+        end)
+    end
+    
+    setupDeathDetection(character)
+
+    -- Use RenderStepped for faster/more frequent checks (runs before rendering each frame)
+    RunService.RenderStepped:Connect(function()
+        -- Skip entirely if anti-teleport is disabled
+        if not antiTeleportEnabled then return end
+        if not hrp or not hrp.Parent then return end
 
         local currentCF = hrp.CFrame
         local distance = (currentCF.Position - lastSafeCFrame.Position).Magnitude
+        local currentTime = tick()
 
-        -- Block forced teleport
-        if distance > TELEPORT_THRESHOLD and tick() > allowUntil then
+        -- Block forced teleport only if distance exceeds threshold and not within allowed window
+        if distance > TELEPORT_THRESHOLD and currentTime > allowUntil then
             hrp.CFrame = lastSafeCFrame
             return
         end
 
-        -- Accept movement
+        -- Accept movement and update safe position
         lastSafeCFrame = currentCF
     end)
 
@@ -96,7 +113,20 @@ local function initAutoFarmTab(Window, syde)
     player.CharacterAdded:Connect(function(char)
         character = char
         hrp = char:WaitForChild("HumanoidRootPart")
+        
+        -- Setup death detection for new character
+        setupDeathDetection(char)
+        
+        -- Wait for character to fully load and spawn
+        task.wait(1)
+        
+        -- Reset safe position after respawn
         lastSafeCFrame = hrp.CFrame
+        
+        -- Give extra time after respawn then re-enable anti-teleport
+        allowMovement(2)
+        task.wait(2.5)
+        antiTeleportEnabled = true
     end)
 
     -- Anti-teleport guard enabled
@@ -366,7 +396,7 @@ local function initAutoFarmTab(Window, syde)
             local rockPos = rockPivot.Position
             -- Use locked offset values (updated in real-time by sliders)
             local desiredPos = rockPos - (rockPivot.LookVector * lockedRockDistanceOffset) + Vector3.new(0, lockedRockHeightOffset, 0)
-            allowMovement(0.10)
+            allowMovement(0.2)
             hrp.CFrame = CFrame.new(desiredPos, rockPos)
             
             -- Clear velocities to prevent drifting/shaking
@@ -385,7 +415,8 @@ local function initAutoFarmTab(Window, syde)
         local currentHeight = hrp.Position.Y
         local desiredHeight = math.min(currentHeight + TELEPORT_UP_AMOUNT, MAX_HEIGHT)
         if desiredHeight > currentHeight then
-            allowMovement(0.10)
+            -- Give extra time for large vertical teleports
+            allowMovement(0.5)
             hrp.CFrame = CFrame.new(hrp.Position.X, desiredHeight, hrp.Position.Z)
             hrp.Velocity = zeroVec
             hrp.RotVelocity = zeroVec
@@ -634,7 +665,7 @@ local function initAutoFarmTab(Window, syde)
         end
         
         -- Move away instantly
-        allowMovement(0.10) -- whitelist only this movement
+        allowMovement(0.3) -- whitelist movement with buffer
         hrp.CFrame = CFrame.new(targetPosition)
     end
 
@@ -1552,8 +1583,7 @@ local function initAutoFarmTab(Window, syde)
             miningDeathConnection = localPlayer.CharacterAdded:Connect(function(newChar)
                 if not autoMineEnabled then return end
                 
-                -- Turn off anti-teleport immediately to allow respawn
-                antiTeleportProtectionActive = false
+                -- Anti-teleport already disabled by Died event, will re-enable after respawn complete
                 
                 -- Cancel any active mining tween and rock lock
                 if currentMiningTween then
@@ -1700,7 +1730,7 @@ local function initAutoFarmTab(Window, syde)
                             local targetPos = mobPos + (mobLookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
                             
                             -- Lock onto mob and face it
-                            allowMovement(0.10)
+                            allowMovement(0.2)
                             humanoidRootPart.CFrame = CFrame.new(targetPos, mobPos)
                             
                             -- Clear velocities
@@ -1831,7 +1861,7 @@ local function initAutoFarmTab(Window, syde)
                                     end
                                 end)
                             else
-                                allowMovement(0.10) -- whitelist only this movement
+                                allowMovement(0.3) -- whitelist movement with buffer
                                 humanoidRootPart.CFrame = CFrame.new(targetPosition, rockPosition)
                                 -- Clear velocities
                                 humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
@@ -2098,8 +2128,8 @@ local function initAutoFarmTab(Window, syde)
                 local hum = pl.Character:FindFirstChildOfClass("Humanoid")
                 if hum then
                     deathConnection = hum.Died:Connect(function()
-                        -- Turn off anti-teleport immediately to allow respawn
-                        antiTeleportProtectionActive = false
+                        -- Disable anti-teleport immediately to allow game respawn
+                        antiTeleportEnabled = false
                         
                         -- Complete cleanup
                         stopAutoKill()
@@ -2256,7 +2286,7 @@ local function initAutoFarmTab(Window, syde)
                             local lockedMobPos = lockedPivot.Position
                             local lockedTargetPos = lockedMobPos + (lockedPivot.LookVector * lockedMobDistanceOffset) + Vector3.new(0, lockedMobHeightOffset, 0)
                             
-                            allowMovement(0.10) -- whitelist only this movement
+                            allowMovement(0.2) -- whitelist movement with buffer
                             humanoidRootPart.CFrame = CFrame.new(lockedTargetPos, lockedMobPos)
                             
                             -- Clear velocities
@@ -2300,7 +2330,7 @@ local function initAutoFarmTab(Window, syde)
                             local lockedMobPos = lockedPivot.Position
                             local lockedTargetPos = lockedMobPos + (lockedPivot.LookVector * lockedMobDistanceOffset) + Vector3.new(0, lockedMobHeightOffset, 0)
                             
-                            allowMovement(0.10) -- whitelist only this movement
+                            allowMovement(0.2) -- whitelist movement with buffer
                             humanoidRootPart.CFrame = CFrame.new(lockedTargetPos, lockedMobPos)
                             
                             -- Clear velocities
@@ -2468,7 +2498,7 @@ local function initAutoFarmTab(Window, syde)
                                 end)
                             else
                                 -- Close enough, teleport and lock on immediately
-                                allowMovement(0.10) -- whitelist only this movement
+                                allowMovement(0.3) -- whitelist movement with buffer
                                 humanoidRootPart.CFrame = CFrame.new(targetPosition, mobPosition)
                                 humanoidRootPart.Velocity = Vector3.new(0, 0, 0)
                                 humanoidRootPart.RotVelocity = Vector3.new(0, 0, 0)
@@ -2742,8 +2772,6 @@ local function initAutoFarmTab(Window, syde)
                 removeSkyPlatform()
                 enableNoclipCam()
             end
-            
-            toggleAntiTeleport(value == 'Tween')
         end,
     })
 
