@@ -274,6 +274,9 @@ local function initAutoFarmTab(Window, syde)
     local lastPositionedRock = nil
     local lastUsedDistanceOffset = 0
     local lastUsedHeightOffset = 0
+    -- Captured offsets for mob lock (prevents fling when sliders adjusted mid-lock)
+    local lockedMobDistanceOffset = 0
+    local lockedMobHeightOffset = 0
 
     -- Weapon variables
     local equippedWeapon = nil
@@ -324,6 +327,10 @@ local function initAutoFarmTab(Window, syde)
         -- Store the rock we're locking to for validation
         local lockedRock = rock
         
+        -- Capture offset values at lock start to prevent fling when sliders are adjusted
+        local lockedDistanceOffset = distanceOffset
+        local lockedHeightOffset = heightOffset
+        
         rockLockConnection = RunService.RenderStepped:Connect(function()
             -- Skip if respawn is paused (prevents shaking during respawn)
             if miningRespawnPaused then return end
@@ -353,7 +360,8 @@ local function initAutoFarmTab(Window, syde)
             
             local rockPivot = lockedRock:GetPivot()
             local rockPos = rockPivot.Position
-            local desiredPos = rockPos - (rockPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+            -- Use captured offset values instead of current slider values
+            local desiredPos = rockPos - (rockPivot.LookVector * lockedDistanceOffset) + Vector3.new(0, lockedHeightOffset, 0)
             allowMovement(0.10)
             hrp.CFrame = CFrame.new(desiredPos, rockPos)
             
@@ -2239,10 +2247,10 @@ local function initAutoFarmTab(Window, syde)
                     if lastPositionedMob.Parent then
                         local lockedMobHum = lastPositionedMob:FindFirstChildOfClass("Humanoid")
                         if lockedMobHum and lockedMobHum.Health > 0 then
-                            -- Mob still alive, stay locked and follow
+                            -- Mob still alive, stay locked and follow (use captured offsets)
                             local lockedPivot = lastPositionedMob:GetPivot()
                             local lockedMobPos = lockedPivot.Position
-                            local lockedTargetPos = lockedMobPos + (lockedPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                            local lockedTargetPos = lockedMobPos + (lockedPivot.LookVector * lockedMobDistanceOffset) + Vector3.new(0, lockedMobHeightOffset, 0)
                             
                             allowMovement(0.10) -- whitelist only this movement
                             humanoidRootPart.CFrame = CFrame.new(lockedTargetPos, lockedMobPos)
@@ -2283,10 +2291,10 @@ local function initAutoFarmTab(Window, syde)
                     if lastPositionedMob.Parent then
                         local lockedMobHum = lastPositionedMob:FindFirstChildOfClass("Humanoid")
                         if lockedMobHum and lockedMobHum.Health > 0 then
-                            -- Mob still alive, stay locked and follow
+                            -- Mob still alive, stay locked and follow (use captured offsets)
                             local lockedPivot = lastPositionedMob:GetPivot()
                             local lockedMobPos = lockedPivot.Position
-                            local lockedTargetPos = lockedMobPos + (lockedPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                            local lockedTargetPos = lockedMobPos + (lockedPivot.LookVector * lockedMobDistanceOffset) + Vector3.new(0, lockedMobHeightOffset, 0)
                             
                             allowMovement(0.10) -- whitelist only this movement
                             humanoidRootPart.CFrame = CFrame.new(lockedTargetPos, lockedMobPos)
@@ -2450,6 +2458,9 @@ local function initAutoFarmTab(Window, syde)
                                     
                                     lastPositionedMob = closestMob
                                     isLockedOnMob = true
+                                    -- Capture offsets at lock time
+                                    lockedMobDistanceOffset = distanceOffset
+                                    lockedMobHeightOffset = heightOffset
                                 end)
                             else
                                 -- Close enough, teleport and lock on immediately
@@ -2461,6 +2472,9 @@ local function initAutoFarmTab(Window, syde)
                                 humanoidRootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
                                 lastPositionedMob = closestMob
                                 isLockedOnMob = true
+                                -- Capture offsets at lock time
+                                lockedMobDistanceOffset = distanceOffset
+                                lockedMobHeightOffset = heightOffset
                             end
                         elseif farmingMode == 'Teleport' then
                             -- Keep current high position (we already teleported up)
@@ -2523,8 +2537,11 @@ local function initAutoFarmTab(Window, syde)
                                         
                                         lastPositionedMob = closestMob
                                         isLockedOnMob = true
+                                        -- Capture offsets at lock time
+                                        lockedMobDistanceOffset = distanceOffset
+                                        lockedMobHeightOffset = heightOffset
                                         
-                                        -- Start lock-on loop to follow mob
+                                        -- Start lock-on loop to follow mob (uses captured offsets)
                                         task.spawn(function()
                                             while isLockedOnMob and closestMob and closestMob.Parent and autoKillEnabled and farmingMode == 'Teleport' do
                                                 local pl = Players.LocalPlayer
@@ -2543,7 +2560,7 @@ local function initAutoFarmTab(Window, syde)
                                                 local mobPos = mobPiv.Position
                                                 local mobLook = mobPiv.LookVector
                                                 
-                                                local followPos = mobPos + (mobLook * distanceOffset) + Vector3.new(0, heightOffset, 0)
+                                                local followPos = mobPos + (mobLook * lockedMobDistanceOffset) + Vector3.new(0, lockedMobHeightOffset, 0)
                                                 local followDist = (followPos - hrp.Position).Magnitude
                                                 
                                                 -- Check if mob teleported away
