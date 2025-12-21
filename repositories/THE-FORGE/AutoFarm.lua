@@ -274,9 +274,13 @@ local function initAutoFarmTab(Window, syde)
     local lastPositionedRock = nil
     local lastUsedDistanceOffset = 0
     local lastUsedHeightOffset = 0
-    -- Captured offsets for mob lock (prevents fling when sliders adjusted mid-lock)
+    -- Captured offsets for mob lock (can be updated via sliders during lock)
     local lockedMobDistanceOffset = 0
     local lockedMobHeightOffset = 0
+    
+    -- Captured offsets for rock lock (can be updated via sliders during lock)
+    local lockedRockDistanceOffset = 0
+    local lockedRockHeightOffset = 0
 
     -- Weapon variables
     local equippedWeapon = nil
@@ -327,9 +331,9 @@ local function initAutoFarmTab(Window, syde)
         -- Store the rock we're locking to for validation
         local lockedRock = rock
         
-        -- Capture offset values at lock start to prevent fling when sliders are adjusted
-        local lockedDistanceOffset = distanceOffset
-        local lockedHeightOffset = heightOffset
+        -- Capture offset values at lock start (can be updated via sliders)
+        lockedRockDistanceOffset = distanceOffset
+        lockedRockHeightOffset = heightOffset
         
         rockLockConnection = RunService.RenderStepped:Connect(function()
             -- Skip if respawn is paused (prevents shaking during respawn)
@@ -360,8 +364,8 @@ local function initAutoFarmTab(Window, syde)
             
             local rockPivot = lockedRock:GetPivot()
             local rockPos = rockPivot.Position
-            -- Use captured offset values instead of current slider values
-            local desiredPos = rockPos - (rockPivot.LookVector * lockedDistanceOffset) + Vector3.new(0, lockedHeightOffset, 0)
+            -- Use locked offset values (updated in real-time by sliders)
+            local desiredPos = rockPos - (rockPivot.LookVector * lockedRockDistanceOffset) + Vector3.new(0, lockedRockHeightOffset, 0)
             allowMovement(0.10)
             hrp.CFrame = CFrame.new(desiredPos, rockPos)
             
@@ -2654,6 +2658,16 @@ local function initAutoFarmTab(Window, syde)
                 StarterValue = 5,
                 CallBack = function(value)
                     distanceOffset = value
+                    
+                    -- Update locked mob offsets if currently locked on a mob
+                    if isLockedOnMob then
+                        lockedMobDistanceOffset = value
+                    end
+                    
+                    -- Update locked rock offsets if currently locked on a rock
+                    if rockLockConnection then
+                        lockedRockDistanceOffset = value
+                    end
                 end,
             },
             {
@@ -2663,6 +2677,52 @@ local function initAutoFarmTab(Window, syde)
                 StarterValue = 0,
                 CallBack = function(value)
                     heightOffset = value
+                    
+                    -- Update locked mob offsets if currently locked on a mob
+                    if isLockedOnMob then
+                        lockedMobHeightOffset = value
+                    end
+                    
+                    -- Update locked rock offsets if currently locked on a rock
+                    if rockLockConnection then
+                        lockedRockHeightOffset = value
+                    end
+                end,
+            },
+            {
+                Title = 'Movement Speed',
+                Range = {1, 300},
+                Increment = 1,
+                StarterValue = 50,
+                CallBack = function(value)
+                    movementSpeed = value
+                    
+                    -- Cancel active tweens when speed changes to allow farming to restart with new speed
+                    if currentMobTween then
+                        currentMobTween:Cancel()
+                        currentMobTween = nil
+                        isTweeningToMob = false
+                        lastPositionedMob = nil
+                        isLockedOnMob = false
+                    end
+                    
+                    if currentMiningTween then
+                        currentMiningTween:Cancel()
+                        currentMiningTween = nil
+                        isTweeningToRock = false
+                        lastPositionedRock = nil
+                    end
+                    
+                    -- Disconnect lock connections to allow re-targeting
+                    if mobLockConnection then
+                        mobLockConnection:Disconnect()
+                        mobLockConnection = nil
+                    end
+                    
+                    if rockLockConnection then
+                        rockLockConnection:Disconnect()
+                        rockLockConnection = nil
+                    end
                 end,
             }
         }
