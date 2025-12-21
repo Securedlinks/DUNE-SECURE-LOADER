@@ -2893,6 +2893,7 @@ local function initAutoFarmTab(Window, syde)
         Description = 'Automatically claims unclaimed ores and equipment from the codex',
         Value = false,
         CallBack = function(Value)
+            autoClaimIndexEnabled = Value
             if Value then
                 startAutoClaimIndex()
             else
