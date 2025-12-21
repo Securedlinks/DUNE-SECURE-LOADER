@@ -1547,6 +1547,11 @@ local function initAutoFarmTab(Window, syde)
                 task.spawn(function()
                     local humanoid = newChar:WaitForChild("Humanoid", 5)
                     if humanoid then
+                        -- Reset camera to follow new humanoid
+                        local camera = workspace.CurrentCamera
+                        camera.CameraType = Enum.CameraType.Custom
+                        camera.CameraSubject = humanoid
+                        
                         -- Equip pickaxe while waiting
                         task.wait(0.5)
                         equipPickaxeFromHotbar()
@@ -1685,9 +1690,12 @@ local function initAutoFarmTab(Window, syde)
                 local camera = workspace.CurrentCamera
                 if lookAtRockEnabled and autoMineEnabled then
                     camera.CameraType = Enum.CameraType.Follow
-                    local closestRock = findClosestRockInZone(selectedRocks, pickaxeCaveEnabled and selectedCaveLocation or nil)
-                    if closestRock then
-                        camera.CameraSubject = closestRock
+                    if lastPositionedRock and not isTweeningToRock then
+                        -- Follow the rock when positioned and not moving
+                        camera.CameraSubject = lastPositionedRock
+                    else
+                        -- Follow the player when moving or not positioned
+                        camera.CameraSubject = humanoid
                     end
                 else
                     camera.CameraType = Enum.CameraType.Custom
