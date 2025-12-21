@@ -320,14 +320,22 @@ local function initAutoFarmTab(Window, syde)
             rockLockConnection:Disconnect()
             rockLockConnection = nil
         end
+        
+        -- Store the rock we're locking to for validation
+        local lockedRock = rock
+        
         rockLockConnection = RunService.RenderStepped:Connect(function()
-            if not rock or not rock.Parent then
+            -- Skip if respawn is paused (prevents shaking during respawn)
+            if miningRespawnPaused then return end
+            
+            -- Validate rock still exists and matches
+            if not lockedRock or not lockedRock.Parent then
                 if rockLockConnection then rockLockConnection:Disconnect(); rockLockConnection = nil end
                 lastPositionedRock = nil
                 isTweeningToRock = false
                 return
             end
-            local hp = rock:GetAttribute("Health")
+            local hp = lockedRock:GetAttribute("Health")
             if not hp or hp <= 0 then
                 if rockLockConnection then rockLockConnection:Disconnect(); rockLockConnection = nil end
                 lastPositionedRock = nil
@@ -338,11 +346,22 @@ local function initAutoFarmTab(Window, syde)
             if not char then return end
             local hrp = char:FindFirstChild("HumanoidRootPart")
             if not hrp then return end
-            local rockPivot = rock:GetPivot()
+            
+            -- Skip if character is dead
+            local humanoid = char:FindFirstChildOfClass("Humanoid")
+            if not humanoid or humanoid.Health <= 0 then return end
+            
+            local rockPivot = lockedRock:GetPivot()
             local rockPos = rockPivot.Position
             local desiredPos = rockPos - (rockPivot.LookVector * distanceOffset) + Vector3.new(0, heightOffset, 0)
             allowMovement(0.10)
             hrp.CFrame = CFrame.new(desiredPos, rockPos)
+            
+            -- Clear velocities to prevent drifting/shaking
+            hrp.Velocity = Vector3.new(0, 0, 0)
+            hrp.RotVelocity = Vector3.new(0, 0, 0)
+            hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+            hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
         end)
     end
 
@@ -1546,11 +1565,22 @@ local function initAutoFarmTab(Window, syde)
                 -- Wait for humanoid to exist, then equip pickaxe while waiting
                 task.spawn(function()
                     local humanoid = newChar:WaitForChild("Humanoid", 5)
-                    if humanoid then
+                    local newHRP = newChar:WaitForChild("HumanoidRootPart", 5)
+                    if humanoid and newHRP then
                         -- Reset camera to follow new humanoid
                         local camera = workspace.CurrentCamera
                         camera.CameraType = Enum.CameraType.Custom
                         camera.CameraSubject = humanoid
+                        
+                        -- Clear any residual velocities on new character
+                        newHRP.Velocity = Vector3.new(0, 0, 0)
+                        newHRP.RotVelocity = Vector3.new(0, 0, 0)
+                        newHRP.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                        newHRP.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                        
+                        -- Re-enable noclip and noclip camera after respawn
+                        enableNoclip()
+                        enableNoclipCam()
                         
                         -- Equip pickaxe while waiting
                         task.wait(0.5)
@@ -1559,6 +1589,16 @@ local function initAutoFarmTab(Window, syde)
                         -- Wait additional time after respawn (longer for Teleport mode)
                         local waitTime = (farmingMode == 'Teleport') and 5 or 2
                         task.wait(waitTime)
+                        
+                        -- In teleport mode, teleport up before resuming mining
+                        if farmingMode == 'Teleport' then
+                            teleportUp(newHRP)
+                            -- Clear velocities again after teleport
+                            newHRP.Velocity = Vector3.new(0, 0, 0)
+                            newHRP.RotVelocity = Vector3.new(0, 0, 0)
+                            newHRP.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                            newHRP.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                        end
                     end
                     
                     -- Resume mining
@@ -1750,10 +1790,12 @@ local function initAutoFarmTab(Window, syde)
                                 allowMovement(tweenTime + 1)
                                 
                                 currentMiningTween = TweenService:Create(humanoidRootPart, TweenInfo.new(tweenTime, Enum.EasingStyle.Linear), {CFrame = CFrame.new(targetPosition, rockPosition)})
+                                isTweeningToRock = true
                                 currentMiningTween:Play()
                                 
                                 -- When over rock, start locking onto rock
                                 currentMiningTween.Completed:Connect(function(playbackState)
+                                    isTweeningToRock = false
                                     if playbackState ~= Enum.PlaybackState.Completed then return end
                                     if farmingMode ~= 'Tween' then return end
                                     if not autoMineEnabled then return end
@@ -2083,6 +2125,11 @@ local function initAutoFarmTab(Window, syde)
                             local newHRP = newCharacter:WaitForChild("HumanoidRootPart", 5)
                             
                             if newHumanoid and newHRP then
+                                -- Reset camera to follow new humanoid
+                                local camera = workspace.CurrentCamera
+                                camera.CameraType = Enum.CameraType.Custom
+                                camera.CameraSubject = newHumanoid
+                                
                                 equipWeaponFromHotbar()
                                 if autoMineEnabled then
                                     equipPickaxeFromHotbar()
@@ -2146,7 +2193,7 @@ local function initAutoFarmTab(Window, syde)
                 end
 
                 local camera = workspace.CurrentCamera
-                if lookAtMobEnabled and autoKillEnabled then
+                if lookAtMobEnabled and autoKillEnabled and not isTweeningToMob then
                     camera.CameraType = Enum.CameraType.Follow
                     local searchMode = nil
                     local closestMob = findClosestMobInZone(priorityMobs1, searchMode) or findClosestMobInZone(priorityMobs2, searchMode) or findClosestMobInZone(priorityMobs3, searchMode) or findClosestMobInZone(otherMobs, searchMode)
