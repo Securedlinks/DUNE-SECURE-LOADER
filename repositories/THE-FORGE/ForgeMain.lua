@@ -8,7 +8,7 @@ local syde = loadstring(game:HttpGet(
 
 local Window = syde:Init({
     Title = "Sufix",
-    SubText = "Forge v2.1.9"
+    SubText = "Forge v2.2.9"
 })
 
 --====================================================
@@ -203,7 +203,7 @@ local MainTab = Window:InitTab({ Title = "Main" })
 
 MainTab:Paragraph({
     Title = "Updates",
-    Content = "+ Fixed Globin Cave\n",
+    Content = "+ Fixed Teleport Mode\n",
     Gradient = ColorSequence.new{
         ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 123, 255)),
         ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
