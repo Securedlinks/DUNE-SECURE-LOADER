@@ -1,7 +1,7 @@
--- Sufix Hub
--- Made by Sufix Team
--- Version 4.0 - The Forge Game Only
--- Updated: 2025-08-02 - Focused on The Forge Game
+-- Pulse Hub
+-- Made by Pulse Team
+-- Version 4.0 - The Forge & Bronx Games
+-- Updated: 2025-08-02 - Focused on The Forge and Bronx Games
 
 -- Configuration
 local KEYLESS_MODE = true -- Set to true to run without key validation
@@ -16,7 +16,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- Function to create notification GUI
 local function createNotification(title, message, isError)
     local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "SufixNotification"
+    screenGui.Name = "PulseNotification"
     screenGui.Parent = playerGui
     screenGui.ResetOnSpawn = false
     screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -102,8 +102,8 @@ end
 
 -- Check for unsupported executors
 if executorName == "Xeno" then
-    createNotification("❌ Unsupported Executor", "Xeno executor is not supported by Sufix Hub.\nPlease use a different executor.", true)
-    error("Sufix Hub: Xeno executor is not supported.")
+    createNotification("❌ Unsupported Executor", "Xeno executor is not supported by Pulse Hub.\nPlease use a different executor.", true)
+    error("Pulse Hub: Xeno executor is not supported.")
 end
 
 -- Game Detection
@@ -111,6 +111,7 @@ local gameId = game.PlaceId
 local gameGameId = game.GameId
 local gameIds = {
     theforge = {76558904092080, 129009554587176}, -- The Forge game IDs (PlaceIds)
+    bronx = {16472538603}, -- Bronx game ID
 }
 
 -- Function to validate key with server
@@ -150,13 +151,27 @@ local function executeScript(validatedKey)
             break
         end
     end
+    
+    -- Bronx detection
+    local isBronx = false
+    for _, placeId in ipairs(gameIds.bronx) do
+        if gameId == placeId then
+            isBronx = true
+            break
+        end
+    end
+    
     if isTheForge or gameName:find("FORGE") or gameName:find("THE FORGE") then
         scriptUrl = "https://dune-secure-loader.onrender.com/raw/THE-FORGE/ForgeLoader.lua?key=" .. serverKey
-        scriptName = "Sufix The Forge Hub"
-        print("Sufix Hub: Detected The Forge game. Loading The Forge loader...")
+        scriptName = "Pulse The Forge Hub"
+        print("Pulse Hub: Detected The Forge game. Loading The Forge loader...")
+    elseif isBronx or gameName:find("BRONX") then
+        scriptUrl = "https://dune-secure-loader.onrender.com/raw/Bronx/BrxLoader?key=" .. serverKey
+        scriptName = "Pulse Bronx Hub"
+        print("Pulse Hub: Detected Bronx game. Loading Bronx loader...")
     else
-        createNotification("❌ Unsupported Game", "This hub only supports The Forge games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
-        error("Sufix Hub: This game is not supported. Only The Forge games are supported.")
+        createNotification("❌ Unsupported Game", "This hub only supports The Forge and Bronx games.\nGame: " .. (gameName ~= "" and gameName or "Unknown"), true)
+        error("Pulse Hub: This game is not supported. Only The Forge and Bronx games are supported.")
         return
     end
 
@@ -168,7 +183,7 @@ local function executeScript(validatedKey)
         if success then
             -- Script loaded successfully
         else
-            warn("Sufix Hub: Failed to load script.")
+            warn("Pulse Hub: Failed to load script.")
         end
     end)
 end
@@ -177,7 +192,7 @@ end
 local function main()
     -- Check if keyless mode is enabled
     if KEYLESS_MODE then
-        print("Sufix Hub: Running in keyless mode...")
+        print("Pulse Hub: Running in keyless mode...")
         
         -- Show notification for keyless execution
         local gameName = ""
@@ -195,8 +210,19 @@ local function main()
                 break
             end
         end
+        
+        local isBronx = false
+        for _, placeId in ipairs(gameIds.bronx) do
+            if gameId == placeId then
+                isBronx = true
+                break
+            end
+        end
+        
         if isTheForge or gameName:find("FORGE") or gameName:find("THE FORGE") then
-            createNotification("🔓 Keyless Mode", "Loading Sufix The Forge Hub...", false)
+            createNotification("🔓 Keyless Mode", "Loading Pulse The Forge Hub...", false)
+        elseif isBronx or gameName:find("BRONX") then
+            createNotification("🔓 Keyless Mode", "Loading Pulse Bronx Hub...", false)
         else
             createNotification("🔓 Keyless Mode", "Checking game support...", false)
         end
@@ -211,25 +237,25 @@ local function main()
     -- Check if script_key variable exists
     if not userKey then
         createNotification("⚠️ No Key Provided", "Please use the format:\nscript_key=\"YOUR_KEY_HERE\";\n(loadstring...)()", true)
-        error("Sufix Hub: No key provided! Please use the format:\n" ..
+        error("Pulse Hub: No key provided! Please use the format:\n" ..
               'script_key="YOUR_KEY_HERE";\n' ..
-              '(loadstring or load)(game:HttpGet("https://ry-zen.studio/raw/SufixHub/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
+              '(loadstring or load)(game:HttpGet("https://ry-zen.studio/raw/PulseHub/Hub.lua?key=U2VjdXJlQXV0aEtleQ"))()')
         return
     end
     
     -- Check if key is empty or placeholder
     if userKey == "" or userKey == "PASTEKEYHERE" then
         createNotification("⚠️ Invalid Key Format", "Please replace PASTEKEYHERE with your actual key.\nGet a key from: https://ry-zen.studio/", true)
-        error("Sufix Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
+        error("Pulse Hub: Invalid key! Please replace PASTEKEYHERE with your actual key.\n" ..
               "Get a valid key from: https://ry-zen.studio/getkey")
         return
     end
     
-    print("Sufix Hub: Validating key...")
+    print("Pulse Hub: Validating key...")
     
     -- Validate key with server
     if validateKeyWithServer(userKey) then
-        print("Sufix Hub: Key validated successfully!")
+        print("Pulse Hub: Key validated successfully!")
 
         -- Show correct notification for the detected game
         local gameName = ""
@@ -247,22 +273,31 @@ local function main()
                 break
             end
         end
+        
+        local isBronx = false
+        for _, placeId in ipairs(gameIds.bronx) do
+            if gameId == placeId then
+                isBronx = true
+                break
+            end
+        end
+        
         if isTheForge or gameName:find("FORGE") or gameName:find("THE FORGE") then
-            createNotification("✅ Key Valid", "Loading Sufix The Forge Hub...", false)
+            createNotification("✅ Key Valid", "Loading Pulse The Forge Hub...", false)
+        elseif isBronx or gameName:find("BRONX") then
+            createNotification("✅ Key Valid", "Loading Pulse Bronx Hub...", false)
         else
             createNotification("✅ Key Valid", "Checking game support...", false)
         end
 
         executeScript(userKey)
     else
-        print("Sufix Hub: Invalid key!")
+        print("Pulse Hub: Invalid key!")
         createNotification("❌ Invalid Key", "Please check your key and try again.\nGet a valid key from: https://ry-zen.studio", true)
-        error("Sufix Hub: Invalid key! Please check your key and try again.\n" ..
+        error("Pulse Hub: Invalid key! Please check your key and try again.\n" ..
               "Get a valid key from: https://ry-zen.studio/getkey")
     end
 end
 
 -- Execute main function
 main()
-
-
