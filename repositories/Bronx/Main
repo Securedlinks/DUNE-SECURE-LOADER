@@ -69,6 +69,7 @@ Config.Silent = Config.Silent or {
     Snapline = false,
     SnaplineColor = Color3.new(1, 1, 1),
     SnaplineThickness = 1,
+    BulletTravel = false,
 }
 Config.Aimlock = Config.Aimlock or {
     Enabled = false,
@@ -584,6 +585,16 @@ SilentAimSnaplineBox:CreateSlider({
         Config.Silent.SnaplineThickness = Value
     end,
 }, "SilentAim_SnaplineThickness")
+
+SilentAimSnaplineBox:CreateToggle({
+    Name = "Bullet Travel",
+    Icon = NebulaIcons:GetIcon('timeline', 'Material'),
+    Style = 2,
+    CurrentValue = false,
+    Callback = function(Value)
+        Config.Silent.BulletTravel = Value
+    end,
+}, "SilentAim_BulletTravel")
 
 local AimlockGeneralBox = AimlockTab:CreateGroupbox({
     Name = "General",
@@ -2261,6 +2272,8 @@ __namecall = hookmetamethod(Workspace, "__namecall", LPH_NO_VIRTUALIZE(function(
         return __namecall(...)
     end
 
+    local ShouldDrawBulletTravel = Script and Script.Name == "BulletVisualizerClientScript"
+
     local RandomPart = Config.Silent.TargetPart[1] and Config.Silent.TargetPart[math.random(1, #Config.Silent.TargetPart)] or "Head"
 
     if Method == "Raycast" then
@@ -2273,6 +2286,23 @@ __namecall = hookmetamethod(Workspace, "__namecall", LPH_NO_VIRTUALIZE(function(
                     local Direction = (TargetPart.Position - Origin).Unit * 1000
 
                     Arguments[3] = Direction
+
+                    if Config.Silent.BulletTravel and ShouldDrawBulletTravel and TargetPart and Origin then
+                        task.spawn(function()
+                            local BulletPart = Instance.new("Part")
+                            BulletPart.Size = Vector3.new(0.2, 0.2, (TargetPart.Position - Origin).Magnitude)
+                            BulletPart.CFrame = CFrame.new(Origin, TargetPart.Position) * CFrame.new(0, 0, -BulletPart.Size.Z / 2)
+                            BulletPart.Color = Color3.fromRGB(0, 100, 255)
+                            BulletPart.Material = Enum.Material.Neon
+                            BulletPart.Anchored = true
+                            BulletPart.CanCollide = false
+                            BulletPart.Transparency = 0.3
+                            BulletPart.Parent = Workspace
+                            
+                            task.wait(0.5)
+                            BulletPart:Destroy()
+                        end)
+                    end
                 end
 
                 if Config.Silent.WallBang then
@@ -2294,6 +2324,29 @@ __namecall = hookmetamethod(Workspace, "__namecall", LPH_NO_VIRTUALIZE(function(
                 end
 
                 return __namecall(unpack(Arguments))
+            elseif Config.Silent.BulletTravel and ShouldDrawBulletTravel and SilentTarget then
+                local Target = SilentTarget
+                if Target and Target.Character and FindFirstChild(Target.Character, RandomPart) and FindFirstChild(Target.Character, "Humanoid") and FindFirstChild(Target.Character, "Humanoid").Health ~= 0 then
+                    local TargetPart = FindFirstChild(Target.Character, RandomPart)
+                    local Origin = Arguments[2]
+                    
+                    if TargetPart and Origin then
+                        task.spawn(function()
+                            local BulletPart = Instance.new("Part")
+                            BulletPart.Size = Vector3.new(0.2, 0.2, (TargetPart.Position - Origin).Magnitude)
+                            BulletPart.CFrame = CFrame.new(Origin, TargetPart.Position) * CFrame.new(0, 0, -BulletPart.Size.Z / 2)
+                            BulletPart.Color = Color3.fromRGB(0, 100, 255)
+                            BulletPart.Material = Enum.Material.Neon
+                            BulletPart.Anchored = true
+                            BulletPart.CanCollide = false
+                            BulletPart.Transparency = 0.3
+                            BulletPart.Parent = Workspace
+                            
+                            task.wait(0.5)
+                            BulletPart:Destroy()
+                        end)
+                    end
+                end
             end
         end
     end
@@ -2309,11 +2362,51 @@ __namecall = hookmetamethod(Workspace, "__namecall", LPH_NO_VIRTUALIZE(function(
 
                     Arguments[2] = Ray.new(Origin, Direction)
 
+                    if Config.Silent.BulletTravel and ShouldDrawBulletTravel and TargetPart and Origin then
+                        task.spawn(function()
+                            local BulletPart = Instance.new("Part")
+                            BulletPart.Size = Vector3.new(0.2, 0.2, (TargetPart.Position - Origin).Magnitude)
+                            BulletPart.CFrame = CFrame.new(Origin, TargetPart.Position) * CFrame.new(0, 0, -BulletPart.Size.Z / 2)
+                            BulletPart.Color = Color3.fromRGB(0, 100, 255)
+                            BulletPart.Material = Enum.Material.Neon
+                            BulletPart.Anchored = true
+                            BulletPart.CanCollide = false
+                            BulletPart.Transparency = 0.3
+                            BulletPart.Parent = Workspace
+                            
+                            task.wait(0.5)
+                            BulletPart:Destroy()
+                        end)
+                    end
+
                     if Config.Silent.WallBang then
                         return TargetPart, TargetPart.Position, Vector3.new(0, 0, 0)
                     end
 
                     return __namecall(unpack(Arguments))
+                end
+            elseif Config.Silent.BulletTravel and ShouldDrawBulletTravel and SilentTarget then
+                local Target = SilentTarget
+                if Target and Target.Character and FindFirstChild(Target.Character, RandomPart) and FindFirstChild(Target.Character, "Humanoid") and FindFirstChild(Target.Character, "Humanoid").Health ~= 0 then
+                    local TargetPart = FindFirstChild(Target.Character, RandomPart)
+                    local Origin = Arguments[2].Origin
+                    
+                    if TargetPart and Origin then
+                        task.spawn(function()
+                            local BulletPart = Instance.new("Part")
+                            BulletPart.Size = Vector3.new(0.2, 0.2, (TargetPart.Position - Origin).Magnitude)
+                            BulletPart.CFrame = CFrame.new(Origin, TargetPart.Position) * CFrame.new(0, 0, -BulletPart.Size.Z / 2)
+                            BulletPart.Color = Color3.fromRGB(0, 100, 255)
+                            BulletPart.Material = Enum.Material.Neon
+                            BulletPart.Anchored = true
+                            BulletPart.CanCollide = false
+                            BulletPart.Transparency = 0.3
+                            BulletPart.Parent = Workspace
+                            
+                            task.wait(0.5)
+                            BulletPart:Destroy()
+                        end)
+                    end
                 end
             end
         end
