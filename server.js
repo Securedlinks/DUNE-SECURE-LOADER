@@ -42,6 +42,11 @@ let accessLogs = [];
 let activeUsers = new Map(); // IP -> user data
 const MAX_LOGS = 1000; // Keep last 1000 log entries
 
+// Secure token system for script delivery (prevents URL extraction)
+let scriptTokens = new Map(); // token -> {scriptPath, ip, expiresAt, used}
+const TOKEN_EXPIRY = 30 * 1000; // 30 seconds
+const MAX_TOKENS_PER_IP = 5; // Max concurrent tokens per IP
+
 // Key generation configuration
 const KEY_CONFIG = {
     POOL_SIZE: 25, // Number of active keys at once
@@ -183,6 +188,39 @@ function performKeyRotation() {
     }
     
     return { rotatedCount, expiredCount };
+}
+
+// Generate one-time use token for script access
+function generateScriptToken(scriptPath, clientIP) {
+    // Clean up expired tokens first
+    const now = Date.now();
+    for (const [token, data] of scriptTokens.entries()) {
+        if (now >= data.expiresAt || data.used) {
+            scriptTokens.delete(token);
+        }
+    }
+    
+    // Check IP rate limit
+    const ipTokenCount = Array.from(scriptTokens.values())
+        .filter(data => data.ip === clientIP && !data.used)
+        .length;
+    
+    if (ipTokenCount >= MAX_TOKENS_PER_IP) {
+        return null; // Rate limit exceeded
+    }
+    
+    // Generate secure token
+    const token = crypto.randomBytes(32).toString('hex');
+    
+    scriptTokens.set(token, {
+        scriptPath,
+        ip: clientIP,
+        expiresAt: now + TOKEN_EXPIRY,
+        used: false,
+        createdAt: now
+    });
+    
+    return token;
 }
 
 // Cleanup old expired keys from memory
@@ -511,6 +549,120 @@ app.delete('/api/repositories/:repo/files/:filename', requireAuth, (req, res) =>
         res.json({ success: true });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to delete file' });
+    }
+});
+
+// Request script token endpoint (prevents URL extraction)
+app.get('/request-script-token', (req, res) => {
+    const { key, gameId, scriptType } = req.query;
+    const clientIP = req.ip;
+    const userAgent = req.get('User-Agent') || '';
+    
+    console.log(`[TOKEN-REQUEST] Request from ${clientIP} for ${scriptType}`);
+    
+    // Set CORS headers
+    res.setHeader('Content-Type', 'text/plain');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    
+    // Check maintenance mode
+    if (systemSettings.maintenanceMode) {
+        return res.status(503).send('MAINTENANCE');
+    }
+    
+    // Verify access key
+    if (key !== ACCESS_KEY) {
+        console.log(`[TOKEN-REQUEST] Invalid access key`);
+        return res.status(403).send('INVALID_KEY');
+    }
+    
+    // Determine script path based on game/type
+    let scriptPath = '';
+    
+    if (scriptType === 'forge-loader') {
+        scriptPath = 'repositories/THE-FORGE/ForgeLoader.lua';
+    } else if (scriptType === 'bronx-loader') {
+        scriptPath = 'repositories/Bronx/BrxLoader';
+    } else {
+        return res.status(400).send('INVALID_SCRIPT_TYPE');
+    }
+    
+    // Check if script exists
+    if (!fs.existsSync(scriptPath)) {
+        console.log(`[TOKEN-REQUEST] Script not found: ${scriptPath}`);
+        return res.status(404).send('SCRIPT_NOT_FOUND');
+    }
+    
+    // Generate one-time token
+    const token = generateScriptToken(scriptPath, clientIP);
+    
+    if (!token) {
+        console.log(`[TOKEN-REQUEST] Rate limit exceeded for ${clientIP}`);
+        return res.status(429).send('RATE_LIMIT');
+    }
+    
+    console.log(`[TOKEN-REQUEST] Token generated for ${scriptPath}`);
+    
+    // Return token
+    res.send(token);
+});
+
+// Secure script delivery using one-time tokens
+app.get('/secure-script/:token', (req, res) => {
+    const { token } = req.params;
+    const clientIP = req.ip;
+    const userAgent = req.get('User-Agent') || '';
+    
+    console.log(`[SECURE-SCRIPT] Request from ${clientIP} with token`);
+    
+    // Set CORS headers
+    res.setHeader('Content-Type', 'text/plain');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    
+    // Check if token exists
+    const tokenData = scriptTokens.get(token);
+    
+    if (!tokenData) {
+        console.log(`[SECURE-SCRIPT] Invalid or expired token`);
+        return res.status(403).send('-- Invalid or expired token');
+    }
+    
+    // Verify IP matches
+    if (tokenData.ip !== clientIP) {
+        console.log(`[SECURE-SCRIPT] IP mismatch: ${clientIP} vs ${tokenData.ip}`);
+        scriptTokens.delete(token);
+        return res.status(403).send('-- IP mismatch');
+    }
+    
+    // Check if already used
+    if (tokenData.used) {
+        console.log(`[SECURE-SCRIPT] Token already used`);
+        scriptTokens.delete(token);
+        return res.status(403).send('-- Token already used');
+    }
+    
+    // Check if expired
+    if (Date.now() >= tokenData.expiresAt) {
+        console.log(`[SECURE-SCRIPT] Token expired`);
+        scriptTokens.delete(token);
+        return res.status(403).send('-- Token expired');
+    }
+    
+    // Mark token as used
+    tokenData.used = true;
+    
+    // Read and serve script
+    try {
+        const content = fs.readFileSync(tokenData.scriptPath, 'utf8');
+        console.log(`[SECURE-SCRIPT] Serving ${tokenData.scriptPath} (${content.length} chars)`);
+        
+        // Delete token after use
+        setTimeout(() => scriptTokens.delete(token), 1000);
+        
+        res.send(content);
+    } catch (error) {
+        console.error(`[SECURE-SCRIPT] Error reading script:`, error);
+        scriptTokens.delete(token);
+        res.status(500).send('-- Error loading script');
     }
 });
 

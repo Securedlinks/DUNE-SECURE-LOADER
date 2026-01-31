@@ -130,9 +130,10 @@ end
 
 -- Function to execute script after successful key validation
 local function executeScript(validatedKey)
-    local scriptUrl = ""
+    local scriptType = ""
     local scriptName = ""
     local serverKey = "U2VjdXJlQXV0aEtleQ" -- Use server access key for script loading
+    local baseUrl = "https://dune-secure-loader.onrender.com"
 
     -- Get game name for additional detection methods
     local gameName = ""
@@ -162,11 +163,11 @@ local function executeScript(validatedKey)
     end
     
     if isTheForge or gameName:find("FORGE") or gameName:find("THE FORGE") then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/THE-FORGE/ForgeLoader.lua?key=" .. serverKey
+        scriptType = "forge-loader"
         scriptName = "Pulse The Forge Hub"
         print("Pulse Hub: Detected The Forge game. Loading The Forge loader...")
     elseif isBronx or gameName:find("BRONX") then
-        scriptUrl = "https://dune-secure-loader.onrender.com/raw/Bronx/BrxLoader?key=" .. serverKey
+        scriptType = "bronx-loader"
         scriptName = "Pulse Bronx Hub"
         print("Pulse Hub: Detected Bronx game. Loading Bronx loader...")
     else
@@ -177,13 +178,36 @@ local function executeScript(validatedKey)
 
     spawn(function()
         local success, errorMsg = pcall(function()
+            -- Request a secure one-time token from the server
+            print("Pulse Hub: Requesting secure token...")
+            local tokenUrl = baseUrl .. "/request-script-token?key=" .. serverKey .. "&gameId=" .. tostring(gameId) .. "&scriptType=" .. scriptType
+            local token = game:HttpGet(tokenUrl)
+            
+            -- Check if token request was successful
+            if token == "MAINTENANCE" then
+                createNotification("⚠️ Maintenance Mode", "System is under maintenance. Please try again later.", true)
+                error("Pulse Hub: System under maintenance")
+                return
+            elseif token == "INVALID_KEY" or token == "RATE_LIMIT" or token == "SCRIPT_NOT_FOUND" then
+                createNotification("❌ Access Error", "Failed to access script. Please try again.", true)
+                error("Pulse Hub: Failed to get script token")
+                return
+            end
+            
+            print("Pulse Hub: Token received, loading script...")
+            
+            -- Use the one-time token to fetch the actual script
+            local scriptUrl = baseUrl .. "/secure-script/" .. token
             local scriptContent = game:HttpGet(scriptUrl)
+            
+            -- Execute the script
             loadstring(scriptContent)()
         end)
         if success then
             -- Script loaded successfully
         else
             warn("Pulse Hub: Failed to load script.")
+            createNotification("❌ Load Error", "Failed to load script. Please try again.", true)
         end
     end)
 end
