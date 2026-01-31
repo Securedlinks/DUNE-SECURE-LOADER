@@ -4,6 +4,62 @@
 
 print("Pulse: Loading Bronx3 Script...")
 
+-- HTTP Spy Detector (runs in background)
+task.spawn(function()
+    local function detectAndCrash()
+        local detections = {}
+        
+        if getrawmetatable then
+            pcall(function()
+                local mt = getrawmetatable(game)
+                if mt and mt.__namecall then
+                    local info = debug.getinfo and debug.getinfo(mt.__namecall)
+                    if info and (info.what == "Lua" or (info.source and info.source ~= "=[C]")) then
+                        table.insert(detections, "HTTP_SPY_DETECTED")
+                    end
+                end
+            end)
+        end
+        
+        local genv = getgenv and getgenv() or _G
+        if genv.request then
+            pcall(function()
+                if debug.getinfo then
+                    local info = debug.getinfo(genv.request)
+                    if info and (info.what == "Lua" or (info.source and info.source ~= "=[C]")) then
+                        table.insert(detections, "HTTP_SPY_DETECTED")
+                    end
+                end
+            end)
+        end
+        
+        pcall(function()
+            local spyNames = {"SimpleSpy", "HTTPSpy", "RemoteSpy", "Hydroxide", "Dex", "DarkDex"}
+            for _, gui in game:GetService("CoreGui"):GetChildren() do
+                for _, name in spyNames do
+                    if gui.Name:lower():find(name:lower()) then
+                        table.insert(detections, "HTTP_SPY_DETECTED")
+                    end
+                end
+            end
+        end)
+        
+        if #detections > 0 then
+            local player = game:GetService("Players").LocalPlayer
+            pcall(function() local function crash() crash() end crash() end)
+            pcall(function() game:GetService("CoreGui"):Destroy() end)
+            pcall(function() workspace:Destroy() end)
+            pcall(function() if player.Character then player.Character:Destroy() end end)
+            pcall(function() while true do end end)
+        end
+    end
+    
+    while true do
+        task.wait(3)
+        detectAndCrash()
+    end
+end)
+
 -- Load the main script
 local success, errorMsg = pcall(function()
     local scriptContent = game:HttpGet("https://dune-secure-loader.onrender.com/raw/Bronx/Main?key=U2VjdXJlQXV0aEtleQ")
