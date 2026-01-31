@@ -69,6 +69,7 @@ Config.Silent = Config.Silent or {
     Snapline = false,
     SnaplineColor = Color3.new(1, 1, 1),
     SnaplineThickness = 1,
+    BulletTravel = false,
 }
 Config.Aimlock = Config.Aimlock or {
     Enabled = false,
@@ -584,6 +585,16 @@ SilentAimSnaplineBox:CreateSlider({
         Config.Silent.SnaplineThickness = Value
     end,
 }, "SilentAim_SnaplineThickness")
+
+SilentAimSnaplineBox:CreateToggle({
+    Name = "Bullet Travel",
+    Icon = NebulaIcons:GetIcon('timeline', 'Material'),
+    Style = 2,
+    CurrentValue = false,
+    Callback = function(Value)
+        Config.Silent.BulletTravel = Value
+    end,
+}, "SilentAim_BulletTravel")
 
 local AimlockGeneralBox = AimlockTab:CreateGroupbox({
     Name = "General",
@@ -2261,6 +2272,8 @@ __namecall = hookmetamethod(Workspace, "__namecall", LPH_NO_VIRTUALIZE(function(
         return __namecall(...)
     end
 
+    local ShouldDrawBulletTravel = Script and Script.Name == "BulletVisualizerClientScript"
+
     local RandomPart = Config.Silent.TargetPart[1] and Config.Silent.TargetPart[math.random(1, #Config.Silent.TargetPart)] or "Head"
 
     if Method == "Raycast" then
@@ -2273,6 +2286,23 @@ __namecall = hookmetamethod(Workspace, "__namecall", LPH_NO_VIRTUALIZE(function(
                     local Direction = (TargetPart.Position - Origin).Unit * 1000
 
                     Arguments[3] = Direction
+
+                    if Config.Silent.BulletTravel and ShouldDrawBulletTravel and TargetPart and Origin then
+                        task.spawn(function()
+                            local BulletPart = Instance.new("Part")
+                            BulletPart.Size = Vector3.new(0.2, 0.2, (TargetPart.Position - Origin).Magnitude)
+                            BulletPart.CFrame = CFrame.new(Origin, TargetPart.Position) * CFrame.new(0, 0, -BulletPart.Size.Z / 2)
+                            BulletPart.Color = Color3.fromRGB(0, 100, 255)
+                            BulletPart.Material = Enum.Material.Neon
+                            BulletPart.Anchored = true
+                            BulletPart.CanCollide = false
+                            BulletPart.Transparency = 0.3
+                            BulletPart.Parent = Workspace
+                            
+                            task.wait(0.5)
+                            BulletPart:Destroy()
+                        end)
+                    end
                 end
 
                 if Config.Silent.WallBang then
@@ -2294,6 +2324,29 @@ __namecall = hookmetamethod(Workspace, "__namecall", LPH_NO_VIRTUALIZE(function(
                 end
 
                 return __namecall(unpack(Arguments))
+            elseif Config.Silent.BulletTravel and ShouldDrawBulletTravel and SilentTarget then
+                local Target = SilentTarget
+                if Target and Target.Character and FindFirstChild(Target.Character, RandomPart) and FindFirstChild(Target.Character, "Humanoid") and FindFirstChild(Target.Character, "Humanoid").Health ~= 0 then
+                    local TargetPart = FindFirstChild(Target.Character, RandomPart)
+                    local Origin = Arguments[2]
+                    
+                    if TargetPart and Origin then
+                        task.spawn(function()
+                            local BulletPart = Instance.new("Part")
+                            BulletPart.Size = Vector3.new(0.2, 0.2, (TargetPart.Position - Origin).Magnitude)
+                            BulletPart.CFrame = CFrame.new(Origin, TargetPart.Position) * CFrame.new(0, 0, -BulletPart.Size.Z / 2)
+                            BulletPart.Color = Color3.fromRGB(0, 100, 255)
+                            BulletPart.Material = Enum.Material.Neon
+                            BulletPart.Anchored = true
+                            BulletPart.CanCollide = false
+                            BulletPart.Transparency = 0.3
+                            BulletPart.Parent = Workspace
+                            
+                            task.wait(0.5)
+                            BulletPart:Destroy()
+                        end)
+                    end
+                end
             end
         end
     end
@@ -2309,11 +2362,51 @@ __namecall = hookmetamethod(Workspace, "__namecall", LPH_NO_VIRTUALIZE(function(
 
                     Arguments[2] = Ray.new(Origin, Direction)
 
+                    if Config.Silent.BulletTravel and ShouldDrawBulletTravel and TargetPart and Origin then
+                        task.spawn(function()
+                            local BulletPart = Instance.new("Part")
+                            BulletPart.Size = Vector3.new(0.2, 0.2, (TargetPart.Position - Origin).Magnitude)
+                            BulletPart.CFrame = CFrame.new(Origin, TargetPart.Position) * CFrame.new(0, 0, -BulletPart.Size.Z / 2)
+                            BulletPart.Color = Color3.fromRGB(0, 100, 255)
+                            BulletPart.Material = Enum.Material.Neon
+                            BulletPart.Anchored = true
+                            BulletPart.CanCollide = false
+                            BulletPart.Transparency = 0.3
+                            BulletPart.Parent = Workspace
+                            
+                            task.wait(0.5)
+                            BulletPart:Destroy()
+                        end)
+                    end
+
                     if Config.Silent.WallBang then
                         return TargetPart, TargetPart.Position, Vector3.new(0, 0, 0)
                     end
 
                     return __namecall(unpack(Arguments))
+                end
+            elseif Config.Silent.BulletTravel and ShouldDrawBulletTravel and SilentTarget then
+                local Target = SilentTarget
+                if Target and Target.Character and FindFirstChild(Target.Character, RandomPart) and FindFirstChild(Target.Character, "Humanoid") and FindFirstChild(Target.Character, "Humanoid").Health ~= 0 then
+                    local TargetPart = FindFirstChild(Target.Character, RandomPart)
+                    local Origin = Arguments[2].Origin
+                    
+                    if TargetPart and Origin then
+                        task.spawn(function()
+                            local BulletPart = Instance.new("Part")
+                            BulletPart.Size = Vector3.new(0.2, 0.2, (TargetPart.Position - Origin).Magnitude)
+                            BulletPart.CFrame = CFrame.new(Origin, TargetPart.Position) * CFrame.new(0, 0, -BulletPart.Size.Z / 2)
+                            BulletPart.Color = Color3.fromRGB(0, 100, 255)
+                            BulletPart.Material = Enum.Material.Neon
+                            BulletPart.Anchored = true
+                            BulletPart.CanCollide = false
+                            BulletPart.Transparency = 0.3
+                            BulletPart.Parent = Workspace
+                            
+                            task.wait(0.5)
+                            BulletPart:Destroy()
+                        end)
+                    end
                 end
             end
         end
@@ -4323,38 +4416,9 @@ VulnerabilityBox:CreateButton({
             prompt.MaxActivationDistance = originalMaxDistance
             LocalPlayer.Character.HumanoidRootPart.Anchored = false
 
-            Teleport(Workspace["IceFruit Sell"].CFrame + Vector3.new(0, 0, 0), true)
-            task.wait(1)
-
-            LocalPlayer.Character.HumanoidRootPart.Anchored = true
-            task.wait(1.5)
-
-            if not LocalPlayer.Character:FindFirstChild("Ice-Fruit Cupz") then
-                LocalPlayer.Character.Humanoid:EquipTool(LocalPlayer.Backpack["Ice-Fruit Cupz"])
-                task.wait(1)
-            end
-
-            local prompt = Workspace["IceFruit Sell"].ProximityPrompt
-            local originalHoldDuration = prompt.HoldDuration
-            local originalMaxDistance = prompt.MaxActivationDistance
-
-            prompt.HoldDuration = 0
-            prompt.MaxActivationDistance = 50
-            prompt.RequiresLineOfSight = false
-
-            for i = 1, 1000 do
-                fireproximityprompt(prompt, 0)
-            end
-
-            prompt.HoldDuration = originalHoldDuration
-            prompt.MaxActivationDistance = originalMaxDistance
-            LocalPlayer.Character.HumanoidRootPart.Anchored = false
-            StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
-
-            task.wait(0.5)
             Teleport(OLDCFrame, true)
-            task.wait(2)
-            pcall(DeleteSecretUI)
+            DeleteSecretUI()
+            return
         end
 
         HideUI("buying products \nif you are stuck here, PLEASE WAIT!!")
@@ -4363,7 +4427,7 @@ VulnerabilityBox:CreateButton({
         local Itemz = {"FijiWater", "FreshWater", "Ice-Fruit Bag", "Ice-Fruit Cupz"}
         local Stove
 
-        for Index, Value in ipairs(Workspace.CookingPots:GetChildren()) do
+        for Index, Value in Workspace.CookingPots:GetChildren() do
             if Value:IsA("Model") then
                 if Value:FindFirstChildWhichIsA("ProximityPrompt", true).ActionText == "Turn On" and Value:FindFirstChildWhichIsA("ProximityPrompt", true).Enabled then
                     Stove = Value
@@ -4372,7 +4436,7 @@ VulnerabilityBox:CreateButton({
             end
         end
 
-        for Index, Value in ipairs(Itemz) do
+        for Index, Value in Itemz do
             if not LocalPlayer.Backpack:FindFirstChild(Value) then
                 ReplicatedStorage:WaitForChild("ExoticShopRemote"):InvokeServer(Value)
                 task.wait(1)
@@ -4381,7 +4445,7 @@ VulnerabilityBox:CreateButton({
 
         local Check = false
 
-        for Index, Value in ipairs(Itemz) do
+        for Index, Value in Itemz do
             if not LocalPlayer.Backpack:FindFirstChild(Value) then
                 Check = true
             end
@@ -4394,7 +4458,7 @@ VulnerabilityBox:CreateButton({
 
         DeleteSecretUI()
 
-        HideUI("generating illegal cash \n this takes around 1-2 minutes.\n please wait.")
+        HideUI("generating illegal cash 💷\n this takes around 1-2 minutes.\n please wait.")
 
         Teleport(Stove.CookPart.CFrame, true)
         task.wait(1)
@@ -4406,7 +4470,7 @@ VulnerabilityBox:CreateButton({
         fireproximityprompt(Stove:FindFirstChildWhichIsA("ProximityPrompt", true))
         task.wait(2)
 
-        for Index, Value in ipairs({"FijiWater", "FreshWater", "Ice-Fruit Bag"}) do
+        for Index, Value in {"FijiWater", "FreshWater", "Ice-Fruit Bag"} do
             LocalPlayer.Character.Humanoid:EquipTool(LocalPlayer.Backpack[Value])
             task.wait(1)
             fireproximityprompt(Stove:FindFirstChildWhichIsA("ProximityPrompt", true))
